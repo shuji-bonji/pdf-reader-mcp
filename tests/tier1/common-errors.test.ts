@@ -8,13 +8,19 @@
  * 実ファイルで作れる状況は tests/e2e/18-common-errors.test.ts が測る。
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/services/page-renderer.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/services/page-renderer.js')>();
   return { ...original, rendererAvailable: async () => false };
 });
 
+import {
+  MAX_DOWNLOAD_SIZE_ENV,
+  MAX_FILE_SIZE_ENV,
+  maxDownloadSizeBytes,
+  maxFileSizeBytes,
+} from '../../src/constants.js';
 import { type LawErrorCode, makeError } from '../../src/errors.js';
 import { handleStructuredError } from '../../src/utils/error-handler.js';
 
@@ -49,11 +55,11 @@ const ALL_CODES: Record<LawErrorCode, boolean> = {
   SOURCE_TIMEOUT: true,
   SOURCE_UNAVAILABLE: true,
   RENDERER_NOT_AVAILABLE: true,
+  FILE_TOO_LARGE: true,
   DOC_NOT_FOUND: false,
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
-  FILE_TOO_LARGE: false,
   SOURCE_API_ERROR: false,
   INTERNAL_ERROR: false,
 };
@@ -110,5 +116,42 @@ describe('SPEC-READER-COMMON-ERRORS-008 入力を読めないファイルシス�
 
   it('SPEC-READER-COMMON-ERRORS-008 存在しないパスは今までどおり DOC_NOT_FOUND', () => {
     expect(handleStructuredError(errno('ENOENT', '/tmp/none.pdf')).code).toBe('DOC_NOT_FOUND');
+  });
+});
+
+describe('SPEC-READER-COMMON-ERRORS-009 サイズの上限は環境変数で変えられ、FILE_TOO_LARGE は実際の上限と変え方を書く', () => {
+  const saved = {
+    file: process.env[MAX_FILE_SIZE_ENV],
+    download: process.env[MAX_DOWNLOAD_SIZE_ENV],
+  };
+  const set = (name: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+  afterEach(() => {
+    set(MAX_FILE_SIZE_ENV, saved.file);
+    set(MAX_DOWNLOAD_SIZE_ENV, saved.download);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 設定が無いときの上限は 50 MiB', () => {
+    set(MAX_FILE_SIZE_ENV, undefined);
+    set(MAX_DOWNLOAD_SIZE_ENV, undefined);
+    expect(maxFileSizeBytes()).toBe(52_428_800);
+    expect(maxDownloadSizeBytes()).toBe(52_428_800);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 正の数でない値は 50 MiB として扱う', () => {
+    for (const value of ['abc', '0', '-5', '', '  ', 'Infinity', 'NaN', '10MB']) {
+      set(MAX_FILE_SIZE_ENV, value);
+      expect(maxFileSizeBytes(), JSON.stringify(value)).toBe(52_428_800);
+    }
+    // 対照: 正の数は効く（上の期待が「何を入れても 50」で通っているのではない）
+    set(MAX_FILE_SIZE_ENV, '1');
+    expect(maxFileSizeBytes()).toBe(1_048_576);
+    set(MAX_FILE_SIZE_ENV, '53.6');
+    expect(maxFileSizeBytes()).toBe(Math.floor(53.6 * 1_048_576));
+    // ローカルの値は read_url の上限を変えない
+    set(MAX_DOWNLOAD_SIZE_ENV, undefined);
+    expect(maxDownloadSizeBytes()).toBe(52_428_800);
   });
 });

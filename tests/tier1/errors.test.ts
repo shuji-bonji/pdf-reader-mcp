@@ -61,8 +61,11 @@ describe('NEXT_ACTIONS presets', () => {
     expect(a.example).toBeUndefined();
   });
 
-  it('splitPdf returns correct action', () => {
-    expect(NEXT_ACTIONS.splitPdf().action).toBe('split_pdf');
+  it('raiseSizeLimit names the variable and a value that is enough (#56)', () => {
+    const a = NEXT_ACTIONS.raiseSizeLimit('PDF_READER_MAX_FILE_SIZE_MB', 54);
+    expect(a.action).toBe('raise_size_limit');
+    expect(a.example).toEqual({ env: { PDF_READER_MAX_FILE_SIZE_MB: '54' } });
+    expect(NEXT_ACTIONS.raiseSizeLimit().example).toBeUndefined();
   });
 
   it('retryLater returns correct action', () => {
@@ -92,7 +95,7 @@ describe('handleStructuredError - PdfReaderError mapping', () => {
   it('maps legacy FILE_TOO_LARGE to FILE_TOO_LARGE', () => {
     const err = handleStructuredError(new PdfReaderError('Too big', 'FILE_TOO_LARGE'));
     expect(err.code).toBe('FILE_TOO_LARGE');
-    expect(err.next_actions?.[0].action).toBe('split_pdf');
+    expect(err.next_actions?.[0].action).toBe('raise_size_limit');
   });
 
   it('maps legacy FETCH_FAILED to SOURCE_API_ERROR', () => {
@@ -158,7 +161,10 @@ describe('handleStructuredError - inference from generic Error', () => {
   it('infers FILE_TOO_LARGE from "too large"', () => {
     const err = handleStructuredError(new Error('file too large'));
     expect(err.code).toBe('FILE_TOO_LARGE');
-    expect(err.next_actions?.[0].action).toBe('split_pdf');
+    expect(err.next_actions?.[0].action).toBe('raise_size_limit');
+    // 大きさも上限も分からない経路なので、数字を書かない（#56）
+    expect(err.error).not.toMatch(/50/);
+    expect(JSON.stringify(err)).not.toContain('split_pdf');
   });
 
   it('infers SOURCE_UNAVAILABLE from ECONNREFUSED', () => {
