@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-04
+
+Proposed version: 0.24.0 (the maintainer decides; `retryable` and `next_actions` of
+`FILE_TOO_LARGE` change). OpenSpec change `file-size-limit-from-env`
+(SPEC-READER-COMMON-ERRORS-009 added, 004 and 005 modified).
+
+### Added
+
+- **The size limit can be set with environment variables** (#56).
+  `PDF_READER_MAX_FILE_SIZE_MB` sets the limit of a local file and
+  `PDF_READER_MAX_DOWNLOAD_SIZE_MB` the limit of a `read_url` download, both in MiB. The
+  default of both stays 50, so nothing changes for a server started without them. A value
+  that is not a positive number is ignored. Until 0.23.0 the limit was a constant, and a
+  53.5 MiB specification (S1000D Issue 7, 3,700 pages, distributed as one file) could not be
+  read at all — not one page. ISO 32000-2 does not limit the size of a PDF file (Annex C);
+  the limit is this server's own.
+- README: the environment variables, and the time and peak memory measured with a 44.7 MiB
+  and a 53.5 MiB document.
+
+### Changed
+
+- **`FILE_TOO_LARGE` no longer points to a tool this server does not have** (#56). Its
+  `next_actions` was `split_pdf` and its `hint` said to split the file, but none of the 18
+  tools splits a PDF. `next_actions` is now `raise_size_limit`, with the variable to set and a
+  value that is enough for the file in `example.env`; `hint` names the variable and says the
+  server has no tool that splits a PDF. `error` gives the size of the file and the limit in
+  force instead of a fixed "50MB", and `detail` carries `size_bytes`, `limit_bytes` and
+  `env_var`.
+- **`FILE_TOO_LARGE` is now `retryable: true`.** `retryable` says whether changing the
+  arguments, flags or environment could make the same reading succeed; with the limit in an
+  environment variable, it can.
+- `read_url`: the tool description states the download limit and its variable.
+- Unchanged: the code `FILE_TOO_LARGE`, where the limit is checked, and every other code.
+
+### Known and not changed here
+
+- Every tool still reads the whole file into memory on each call. `summarize` on a document
+  of 3,700 pages was killed by the operating system at 3.7 GiB in a VM with 3.9 GiB of
+  memory; it counts the images of all pages at once. See the README table.
+
 ## [0.23.0] - 2026-11-08
 
 Proposed version: 0.23.0 (filtering by `pages` changes for list items). OpenSpec change

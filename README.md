@@ -183,6 +183,45 @@ Add to your `claude_desktop_config.json`:
 claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 ```
 
+### Environment variables
+
+| Variable | What it sets | Default |
+|---|---|---|
+| `PDF_READER_MAX_FILE_SIZE_MB` | Size limit of a local PDF file, in MiB (1 MiB = 1,048,576 bytes). A file over it is refused with `FILE_TOO_LARGE` before it is read | `50` |
+| `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | Size limit of a `read_url` download, in MiB. Separate from the limit above: raising the local limit does not raise this one | `50` |
+| `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
+| `PDF_READER_RENDER_TIMEOUT_MS` | Time limit, in milliseconds, for rendering one page in `render_page` | `20000` |
+
+A value that is not a positive number (not a number, `0`, negative, empty) is ignored and the default is used. The size limits accept decimals (`53.6`).
+
+```json
+{
+  "mcpServers": {
+    "pdf-reader-mcp": {
+      "command": "npx",
+      "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
+      "env": { "PDF_READER_MAX_FILE_SIZE_MB": "100" }
+    }
+  }
+}
+```
+
+#### What raising the size limit costs (#56)
+
+The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Every tool reads the whole file into memory on every call, even when you ask for one page, so the cost of a large file is paid by each call. Measured on 2026-12-04 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
+
+| Tool | 44.7 MiB, 3,547 pages, tagged | 53.5 MiB, 3,700 pages, untagged (limit raised to 54) |
+|---|---|---|
+| `get_page_count` | 0.1 s, 193 MiB | 0.1 s, 215 MiB |
+| `get_metadata` | 0.5 s, 362 MiB | 0.3 s, 301 MiB |
+| `read_text`, 5 pages | 1.5 s, 670 MiB | 0.4 s, 367 MiB |
+| `render_page`, 1 page | 0.3 s, 329 MiB | 0.2 s, 378 MiB |
+| `inspect_structure` | 1.4 s, 598 MiB | 0.4 s, 353 MiB |
+| `search_text`, whole document | 15.3 s, 1,597 MiB | 7.0 s, 804 MiB |
+| `summarize` | 15.8 s, 3,041 MiB | **did not finish**: the operating system killed the server after about 61 s, at 3,681 MiB |
+
+Each cell is the time of the call and the peak memory of the server process (RSS). Tools that read a few pages stay under 1 s and 700 MiB at both sizes. `summarize` counts the images of every page, and its memory grows with the page count, not with the file size: on a machine with little memory, start a document of thousands of pages with `get_page_count` and `get_metadata`, then `search_text` and `read_text` with `pages`. No tool of this server returns the document outline (bookmarks); `inspect_structure` reports only that `/Outlines` is present.
+
 ### From Source
 
 ```bash
@@ -468,7 +507,7 @@ Every error carries `error` (an English sentence), `code` and `retryable`; `hint
 | `INVALID_PDF` | The file breaks a structural rule of ISO 32000 — empty, not a PDF, or cut short. A finding about the file, not a failure of this server | `false` |
 | `ENCRYPTED_PDF` | The file encryption key cannot be derived from the empty user password. This server takes no password; pass a decrypted copy | `false` |
 | `UNSUPPORTED_PDF_FEATURE` | A PDF feature this server does not handle | `false` |
-| `FILE_TOO_LARGE` | Over the 50 MB limit | `false` |
+| `FILE_TOO_LARGE` | Over the size limit: 50 MiB unless `PDF_READER_MAX_FILE_SIZE_MB` (local files) or `PDF_READER_MAX_DOWNLOAD_SIZE_MB` (`read_url`) says otherwise. `detail` carries `size_bytes`, `limit_bytes` and `env_var`; `next_actions` is `raise_size_limit` with a value that is enough for this file | `true` |
 | `SOURCE_API_ERROR` | `read_url`: the HTTP response was not a success (4xx/5xx), or the TLS connection failed (certificate expired, name mismatch, missing intermediate, untrusted or self-signed CA, no TLS version or cipher in common, or a wrong clock on this machine) | `false` |
 | `SOURCE_TIMEOUT` | `read_url`: the request timed out | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url`: the host refused or closed the connection, or its name could not be resolved | `true` |
