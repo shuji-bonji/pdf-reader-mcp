@@ -23,7 +23,7 @@ export function registerReadUrl(server: McpServer): void {
       title: 'Read PDF from URL',
       description: `Fetch a PDF from a URL and extract its text content. Text is ALL this tool returns — see the scope note below.
 
-Downloads the PDF from the specified URL, then extracts text with Y-coordinate-based reading order. Supports HTTP and HTTPS. Maximum file size: 50MB. Timeout: 30 seconds.
+Downloads the PDF from the specified URL, then extracts text with Y-coordinate-based reading order. Supports HTTP and HTTPS. Maximum download size: 50 MiB unless the server is started with PDF_READER_MAX_DOWNLOAD_SIZE_MB (the limit of local files, PDF_READER_MAX_FILE_SIZE_MB, does not apply here). Timeout: 30 seconds.
 
 **Scope (#25):** the fetched bytes are discarded after extraction; this tool deliberately does not save them. Every other tool of this server takes a \`file_path\`, so to use search_text, inspect_structure, extract_tables, render_page or anything else on a URL's PDF, download the file to local disk FIRST (with whatever fetch capability the calling environment has) and pass its path. This keeps every tool of this server read-only with respect to the file system — writing files is not a reader's job. read_url exists for the one-shot case: "what does the document at this URL say?"
 

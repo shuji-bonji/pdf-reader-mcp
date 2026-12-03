@@ -10,8 +10,45 @@ const packageJson = require('../package.json') as { version: string };
 /** Maximum response size in characters */
 export const CHARACTER_LIMIT = 25_000;
 
-/** Maximum PDF file size in bytes (50MB) */
-export const MAX_FILE_SIZE = 50 * 1024 * 1024;
+/** 1 MiB in bytes. The size limits below are written in this unit. */
+export const MIB = 1024 * 1024;
+
+/** Default size limit, in MiB, for a local file and for a `read_url` download. */
+export const DEFAULT_MAX_SIZE_MIB = 50;
+
+/** Raises or lowers the size limit of a local PDF file. Unit: MiB. */
+export const MAX_FILE_SIZE_ENV = 'PDF_READER_MAX_FILE_SIZE_MB';
+
+/** Raises or lowers the size limit of a `read_url` download. Unit: MiB. */
+export const MAX_DOWNLOAD_SIZE_ENV = 'PDF_READER_MAX_DOWNLOAD_SIZE_MB';
+
+/**
+ * 環境変数から、大きさの上限（バイト）を求める（SPEC-READER-COMMON-ERRORS-009）。
+ *
+ * - 単位は MiB。小数を受け取り、バイトに直すときに切り捨てる
+ * - 設定が無い・正の数でない（数でない・0・負の数・空）ときは既定の 50 MiB
+ * - 呼び出しのたびに読む。受入テストが同じプロセスの中で値を変えられるようにするため
+ *   （利用者から見ると、サーバーを起動する設定を変えて起動し直すことになる）
+ *
+ * 🔴 上限はこの server が決めた値で、PDF の形式の制限ではない
+ * （ISO 32000-2 Annex C の C.1・C.4）。
+ */
+function sizeLimitFromEnv(name: string): number {
+  const raw = process.env[name];
+  const mib = raw === undefined || raw.trim() === '' ? Number.NaN : Number(raw);
+  const effective = Number.isFinite(mib) && mib > 0 ? mib : DEFAULT_MAX_SIZE_MIB;
+  return Math.floor(effective * MIB);
+}
+
+/** Size limit, in bytes, of a local PDF file (`PDF_READER_MAX_FILE_SIZE_MB`). */
+export function maxFileSizeBytes(): number {
+  return sizeLimitFromEnv(MAX_FILE_SIZE_ENV);
+}
+
+/** Size limit, in bytes, of a `read_url` download (`PDF_READER_MAX_DOWNLOAD_SIZE_MB`). */
+export function maxDownloadSizeBytes(): number {
+  return sizeLimitFromEnv(MAX_DOWNLOAD_SIZE_ENV);
+}
 
 /** Default page limit for text extraction */
 export const DEFAULT_PAGE_LIMIT = 50;

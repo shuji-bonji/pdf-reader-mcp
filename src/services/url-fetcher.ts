@@ -7,10 +7,16 @@
  * テスト用に制限なしで呼びたい場合は `fetchPdfFromUrlUnlimited()` を使う。
  */
 
-import { FETCH_CONCURRENCY, MAX_FILE_SIZE, SERVER_NAME, SERVER_VERSION } from '../constants.js';
+import {
+  FETCH_CONCURRENCY,
+  MAX_DOWNLOAD_SIZE_ENV,
+  maxDownloadSizeBytes,
+  SERVER_NAME,
+  SERVER_VERSION,
+} from '../constants.js';
 import { NEXT_ACTIONS } from '../errors.js';
 import { createLimit } from '../utils/concurrency.js';
-import { PdfReaderError } from '../utils/error-handler.js';
+import { fileTooLargeError, PdfReaderError } from '../utils/error-handler.js';
 
 /** module-level shared limiter — 全 read_url 呼び出しが同じ limiter を経由する */
 const fetchLimit = createLimit(FETCH_CONCURRENCY);
@@ -81,22 +87,27 @@ async function fetchBody(url: string, timeoutMs: number): Promise<Uint8Array> {
     );
   }
 
-  const contentLength = response.headers.get('content-length');
-  if (contentLength && parseInt(contentLength, 10) > MAX_FILE_SIZE) {
-    throw new PdfReaderError(
-      `Remote PDF size (${(parseInt(contentLength, 10) / 1024 / 1024).toFixed(1)}MB) exceeds the 50MB limit.`,
-      'FILE_TOO_LARGE',
-      'Try a smaller PDF file.',
-    );
+  // SPEC-READER-COMMON-ERRORS-009: ダウンロードの上限は、ローカルのファイルの上限とは
+  // 別の環境変数で決まる（URL は取得先しだいで大きさが決まる）。
+  const limit = maxDownloadSizeBytes();
+  const declared = Number.parseInt(response.headers.get('content-length') ?? '', 10);
+  if (declared > limit) {
+    throw fileTooLargeError({
+      subject: 'The remote PDF',
+      sizeBytes: declared,
+      limitBytes: limit,
+      envVar: MAX_DOWNLOAD_SIZE_ENV,
+    });
   }
 
   const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_FILE_SIZE) {
-    throw new PdfReaderError(
-      `Downloaded PDF size (${(buffer.byteLength / 1024 / 1024).toFixed(1)}MB) exceeds the 50MB limit.`,
-      'FILE_TOO_LARGE',
-      'Try a smaller PDF file.',
-    );
+  if (buffer.byteLength > limit) {
+    throw fileTooLargeError({
+      subject: 'The downloaded PDF',
+      sizeBytes: buffer.byteLength,
+      limitBytes: limit,
+      envVar: MAX_DOWNLOAD_SIZE_ENV,
+    });
   }
 
   return new Uint8Array(buffer);

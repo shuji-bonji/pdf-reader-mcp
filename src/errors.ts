@@ -20,7 +20,7 @@
  * - リソース未発見: `DOC_NOT_FOUND`
  * - PDF コンテンツ: `INVALID_PDF` / `ENCRYPTED_PDF` / `UNSUPPORTED_PDF_FEATURE`
  * - 外部ソース由来: `SOURCE_API_ERROR` / `SOURCE_TIMEOUT` / `SOURCE_UNAVAILABLE`
- * - PDF 固有: `FILE_TOO_LARGE` (50MB 制限超過)
+ * - PDF 固有: `FILE_TOO_LARGE`（大きさの上限を超えた。上限は環境変数で変えられる）
  * - reader 固有: `RENDERER_NOT_AVAILABLE`（render_page の描画の部品が読み込めない）
  * - システム: `INTERNAL_ERROR`
  *
@@ -84,6 +84,12 @@ export interface LawServiceError {
     reason?: FileSystemReason;
     /** 読めなかったパス */
     path?: string;
+    /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009） */
+    size_bytes?: number;
+    /** そのときの上限 */
+    limit_bytes?: number;
+    /** その上限を変える環境変数の名前 */
+    env_var?: string;
   };
 }
 
@@ -107,6 +113,8 @@ export type FileSystemReason =
  * - `DOC_NOT_FOUND` は false（verify と §2.3 の例に合わせた。2026-11-05 決定）
  * - `ENCRYPTED_PDF` は false（reader には password 引数が無い。verify は true）
  * - `SOURCE_API_ERROR` は false（HTTP の失敗の多くは URL の誤り。2026-11-05 決定）
+ * - `FILE_TOO_LARGE` は true（#56。上限を環境変数で変えられる。verify・writer は
+ *   変える手段が無いので false のまま）
  *
  * `Record` なので、code を足して値を書き忘れると型検査で落ちる。
  * SPEC-READER-COMMON-ERRORS-004
@@ -116,11 +124,11 @@ export const RETRYABLE: Readonly<Record<LawErrorCode, boolean>> = {
   SOURCE_TIMEOUT: true,
   SOURCE_UNAVAILABLE: true,
   RENDERER_NOT_AVAILABLE: true,
+  FILE_TOO_LARGE: true,
   DOC_NOT_FOUND: false,
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
-  FILE_TOO_LARGE: false,
   SOURCE_API_ERROR: false,
   INTERNAL_ERROR: false,
 };
@@ -184,9 +192,16 @@ export const NEXT_ACTIONS = {
       'Look at the catalog and the page tree to see where the file stops following the specification.',
     example: filePath ? { file_path: filePath } : undefined,
   }),
-  splitPdf: (): NextAction => ({
-    action: 'split_pdf',
-    reason: 'The file is over the 50 MB limit. Split it, then call again with a part.',
+  /**
+   * 🔴 0.23.x までは `split_pdf` を案内していたが、この server に分割のツールは無い（#56）。
+   * この server に無いツールの名前を `action` に書かない（SPEC-READER-COMMON-ERRORS-005）。
+   */
+  raiseSizeLimit: (envVar?: string, mib?: number): NextAction => ({
+    action: 'raise_size_limit',
+    reason: envVar
+      ? `Set the environment variable ${envVar} (in MiB) in the configuration that starts this server, then start the server again.`
+      : 'Raise the size limit of this server with its environment variables, then start the server again.',
+    example: envVar && mib !== undefined ? { env: { [envVar]: String(mib) } } : undefined,
   }),
   retryLater: (): NextAction => ({
     action: 'retry_later',

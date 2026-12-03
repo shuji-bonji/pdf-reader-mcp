@@ -3,22 +3,27 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
-import { MAX_FILE_SIZE } from '../constants.js';
-import { PdfReaderError, validatePdfPath } from './error-handler.js';
+import { MAX_FILE_SIZE_ENV, maxFileSizeBytes } from '../constants.js';
+import { fileTooLargeError, PdfReaderError, validatePdfPath } from './error-handler.js';
 
 /**
  * Read a PDF file into a Uint8Array with size validation.
+ *
+ * The whole file is read on every call, even when the caller asks for one page.
+ * The limit comes from `PDF_READER_MAX_FILE_SIZE_MB` (SPEC-READER-COMMON-ERRORS-009).
  */
 export async function readPdfFile(filePath: string): Promise<Uint8Array> {
   validatePdfPath(filePath);
 
   const fileStats = await stat(filePath);
-  if (fileStats.size > MAX_FILE_SIZE) {
-    throw new PdfReaderError(
-      `File size (${(fileStats.size / 1024 / 1024).toFixed(1)}MB) exceeds the 50MB limit.`,
-      'FILE_TOO_LARGE',
-      'Split the PDF into smaller parts before processing.',
-    );
+  const limit = maxFileSizeBytes();
+  if (fileStats.size > limit) {
+    throw fileTooLargeError({
+      subject: 'The file',
+      sizeBytes: fileStats.size,
+      limitBytes: limit,
+      envVar: MAX_FILE_SIZE_ENV,
+    });
   }
 
   const buffer = await readFile(filePath);

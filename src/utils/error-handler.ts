@@ -10,6 +10,12 @@
 
 import { isAbsolute, normalize } from 'node:path';
 import {
+  DEFAULT_MAX_SIZE_MIB,
+  MAX_DOWNLOAD_SIZE_ENV,
+  MAX_FILE_SIZE_ENV,
+  MIB,
+} from '../constants.js';
+import {
   type FileSystemReason,
   type LawErrorCode,
   type LawServiceError,
@@ -39,6 +45,45 @@ export class PdfReaderError extends Error {
     super(message);
     this.name = 'PdfReaderError';
   }
+}
+
+const NO_SPLIT_TOOL = 'This server has no tool that splits a PDF.';
+
+/** バイト数を MiB で書く（小数 1 桁。末尾の .0 は書かない）。 */
+function formatMib(bytes: number): string {
+  return `${Number((bytes / MIB).toFixed(1))} MiB`;
+}
+
+/**
+ * 大きさの上限を超えたときの例外（SPEC-READER-COMMON-ERRORS-009。#56）。
+ *
+ * 🔴 文に固定の「50MB」を書かない。上限は環境変数で変わる。
+ * 🔴 ファイルを分割する手を案内しない。この server に分割のツールは無い。
+ *
+ * `example.env` の値は、大きさを MiB に直して切り上げた整数。判定は「上限より大きい」
+ * なので、大きさがちょうど整数の MiB のときもその値で通る。
+ */
+export function fileTooLargeError(params: {
+  /** 文の主語（"The file"・"The remote PDF" など） */
+  subject: string;
+  sizeBytes: number;
+  limitBytes: number;
+  envVar: string;
+}): PdfReaderError {
+  const { subject, sizeBytes, limitBytes, envVar } = params;
+  const enough = Math.ceil(sizeBytes / MIB);
+  return new PdfReaderError(
+    `${subject} is ${formatMib(sizeBytes)}, over this server's limit of ${formatMib(limitBytes)}.`,
+    'FILE_TOO_LARGE',
+    "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
+      `Annex C). To read this file, set the environment variable ${envVar} (in MiB) to ` +
+      `${enough} or more in the configuration that starts this server, then start the server ` +
+      'again. A tool reads the whole file into memory even when you ask for one page, so time ' +
+      `and memory grow with the file. ${NO_SPLIT_TOOL}`,
+    'FILE_TOO_LARGE',
+    [NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
+    { size_bytes: sizeBytes, limit_bytes: limitBytes, env_var: envVar },
+  );
 }
 
 /**
@@ -177,7 +222,7 @@ function defaultNextActionsForLegacy(legacyCode: string): NextAction[] | undefin
     case 'INVALID_PAGE_NUMBER':
       return [NEXT_ACTIONS.useGetPageCount()];
     case 'FILE_TOO_LARGE':
-      return [NEXT_ACTIONS.splitPdf()];
+      return [NEXT_ACTIONS.raiseSizeLimit()];
     case 'FETCH_FAILED':
       // SOURCE_API_ERROR は retryable: false（多くは URL の誤り）。
       // 同じ URL への再試行を勧めない（SPEC-READER-COMMON-ERRORS-005）。
@@ -346,9 +391,13 @@ function buildInferredError(
         },
       );
     case 'FILE_TOO_LARGE':
-      return makeError(code, 'File exceeds the 50MB size limit.', {
-        hint: 'Split the PDF into smaller files, then call again with one of them.',
-        next_actions: [NEXT_ACTIONS.splitPdf()],
+      // 文の照合でここへ来る例外は、大きさも上限も持たない。数字を書かない
+      return makeError(code, 'The file is over a size limit of this server.', {
+        hint:
+          `The limit of a local file is set with ${MAX_FILE_SIZE_ENV} and the limit of a ` +
+          `read_url download with ${MAX_DOWNLOAD_SIZE_ENV} (both in MiB, default ` +
+          `${DEFAULT_MAX_SIZE_MIB}). ${NO_SPLIT_TOOL}`,
+        next_actions: [NEXT_ACTIONS.raiseSizeLimit()],
         detail: { cause: original.message },
       });
     case 'SOURCE_UNAVAILABLE':
