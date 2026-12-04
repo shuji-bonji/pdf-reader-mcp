@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`render_page` reads only the byte ranges the renderer asks for** (#59, stage 3). The
+  optional dependency `@hyzyla/pdfium` is now `^3.0.1` (was `^2.1.13`). This server opens the
+  file and passes the open file to the rendering worker, which gives PDFium a read callback
+  (`FPDF_LoadCustomDocument`); PDFium follows the cross-reference table from the end of the
+  file (ISO 32000-2 §7.5.5) and asks only for the objects the page needs. Previously the
+  whole file was read and copied into the renderer's memory. No output changes: the images
+  are byte-for-byte the same as when the whole file is passed. Measured at 150 dpi, before
+  (whole file) → after (ranges): S1000D Issue 7 (53.5 MiB), page 1,500: read 53.5 → 0.99
+  MiB, peak memory 303 → 222 MiB; a one-page file padded to 800 MiB: read 800 → 0.00 MiB,
+  peak memory 1,760 → 176 MiB, 0.43 → 0.09 s. The file is closed after the worker has
+  stopped. With a renderer that has no range-read entry point, the whole file is read as
+  before. The size limit (`PDF_READER_MAX_FILE_SIZE_MB`) still applies.
+- **A file of 4 GiB or more is refused by `render_page` with `FILE_TOO_LARGE`.** The
+  renderer's file length and offsets are 32-bit. Before, such a file could not be rendered
+  either (the renderer's memory is limited to 2 GiB).
+- **The example of a page that does not finish rendering changed** in the `render_page`
+  description and in the reason given for a page stopped by the time limit. `@hyzyla/pdfium`
+  3.x returns a tiling pattern whose `/YStep` is near zero (ISO 32000-2 §8.7.3.1) in a few
+  milliseconds, drawing nothing for it. The example is now a function-based shading
+  (§8.7.4.5.2) whose PostScript calculator function (§7.10.5) is evaluated for every pixel.
+  The time limit itself is unchanged.
+
+### Fixed
+
+- **An empty file given to `render_page` stays `INVALID_PDF` with `@hyzyla/pdfium` 3.x.**
+  3.x rejects an empty buffer with a new message ("The PDF data is empty"), which this server
+  did not classify, so the upgrade alone turned it into `INTERNAL_ERROR`
+  (SPEC-READER-COMMON-ERRORS-003). The message is now classified. With range reading the
+  renderer reports an empty file as not a PDF, as 2.x did.
+
 ## [0.25.0] - 2026-12-05
 
 Proposed version: 0.25.0 (the maintainer decides). No tool output changes, but Node 20 is no
