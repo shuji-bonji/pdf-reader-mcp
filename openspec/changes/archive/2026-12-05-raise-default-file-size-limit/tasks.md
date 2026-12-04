@@ -15,7 +15,7 @@
 - [x] 2.1 `src/constants.ts`: 既定を `DEFAULT_MAX_FILE_SIZE_MIB`（200）と `DEFAULT_MAX_DOWNLOAD_SIZE_MIB`（50）に分ける
 - [x] 2.2 `src/utils/error-handler.ts`: 文の照合で来る `FILE_TOO_LARGE` の `hint` に 2 つの既定を別々に書く
 - [x] 2.3 README（英語・日本語）の環境変数の表・設定例・`FILE_TOO_LARGE` の行
-- [x] 2.4 CHANGELOG・版（0.27.0 案）
+- [x] 2.4 CHANGELOG・版（0.27.0）
 - [x] 2.5 変更前後の `tools/list` を比べ、18 ツールとも同じであることを確かめる
 - [x] 2.6 CI の一覧（check:engines・lint・format・typecheck・build・check:public-types・test:fixtures・test・test:e2e・`openspec validate --all`・`spec-ids check`）が Node 22 で終了コード 0（Node 24 は PR の CI で確かめる）
 

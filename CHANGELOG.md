@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.27.0] - 2026-12-05
 
-Proposed version: 0.27.0 (the maintainer decides). Not 0.26.2: the default behaviour changes.
+Not 0.26.2: the default behaviour changes.
 Tool inputs and the shape of successful responses do not change.
 
 ### Changed
