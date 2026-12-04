@@ -208,19 +208,19 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
 
 #### What raising the size limit costs (#56)
 
-The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Every tool reads the whole file into memory on every call, even when you ask for one page, so the cost of a large file is paid by each call. Measured on 2026-12-04 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
+The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Every tool reads the whole file into memory on every call, even when you ask for one page, so the cost of a large file is paid by each call. Measured on 2026-12-05 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
 
 | Tool | 44.7 MiB, 3,547 pages, tagged | 53.5 MiB, 3,700 pages, untagged (limit raised to 54) |
 |---|---|---|
-| `get_page_count` | 0.1 s, 193 MiB | 0.1 s, 215 MiB |
-| `get_metadata` | 0.5 s, 362 MiB | 0.3 s, 301 MiB |
-| `read_text`, 5 pages | 1.5 s, 670 MiB | 0.4 s, 367 MiB |
-| `render_page`, 1 page | 0.3 s, 329 MiB | 0.2 s, 378 MiB |
-| `inspect_structure` | 1.4 s, 598 MiB | 0.4 s, 353 MiB |
-| `search_text`, whole document | 15.3 s, 1,597 MiB | 7.0 s, 804 MiB |
-| `summarize` | 15.8 s, 3,041 MiB | **did not finish**: the operating system killed the server after about 61 s, at 3,681 MiB |
+| `get_page_count` | 0.2 s, 193 MiB | 0.1 s, 217 MiB |
+| `get_metadata` | 0.6 s, 418 MiB | 0.3 s, 301 MiB |
+| `read_text`, 5 pages | 1.5 s, 502 MiB | 0.4 s, 373 MiB |
+| `render_page`, 1 page | 0.3 s, 333 MiB | 0.3 s, 377 MiB |
+| `inspect_structure` | 1.3 s, 566 MiB | 0.5 s, 371 MiB |
+| `search_text`, whole document | 12.6 s, 786 MiB | 6.1 s, 423 MiB |
+| `summarize` | 10.0 s, 1,245 MiB | 8.3 s, 891 MiB |
 
-Each cell is the time of the call and the peak memory of the server process (RSS). Tools that read a few pages stay under 1 s and 700 MiB at both sizes. `summarize` counts the images of every page, and its memory grows with the page count, not with the file size: on a machine with little memory, start a document of thousands of pages with `get_page_count` and `get_metadata`, then `search_text` and `read_text` with `pages`. No tool of this server returns the document outline (bookmarks); `inspect_structure` reports only that `/Outlines` is present.
+Each cell is the time of the call and the peak memory of the server process (RSS). Tools that read a few pages take 1.5 s or less and under 600 MiB at both sizes; `search_text` and `summarize` look at every page and take 6 to 13 s. The tagged document costs more than the untagged one although it is smaller: time and memory follow what a tool has to read (every page, the structure tree), not the size of the file. Until 0.23.0 `summarize` used 3.0 GiB on the first document and was killed by the operating system at 3.7 GiB on the second (#58). No tool of this server returns the document outline (bookmarks); `inspect_structure` reports only that `/Outlines` is present.
 
 ### From Source
 

@@ -44,3 +44,19 @@ pdf-writer-mcp 0.28.1 の `dist` を同じ VM で起動し、Issue 7（56,107,16
 | --- | --- |
 | `extract_pages`（`pages: "1500"`） | 4.08 秒、2,263 MiB で成功。ただし、1 ページだけの出力が 65,750,567 バイトで、入力より大きい。reader の 50 MiB の上限を超えたままなので、分割しても reader では読めない |
 | `split_pdf`（`ranges: ["1-1850", "1851-"]`） | 失敗。V8 のヒープが足りず、プロセスが SIGABRT で終了（そのときの RSS は 2,222 MiB）。出力は 0 件 |
+
+## 追記（2026-12-05）: #58 の修正を同じ版にまとめた
+
+上の「読み取れること」の 2 点目（`summarize` のメモリー）は #58 に起票し、同じ PR（#57）に入れて 0.24.0 にまとめた。全ページを回る処理を、1 ページずつ処理して解放する形にした（`src/utils/page-walk.ts`）。同じ VM で、この PR の最後の `dist`（`PDF_READER_MAX_FILE_SIZE_MB=54`）を測り直した値:
+
+| ツール | S1000D Issue 4.2 | S1000D Issue 7 |
+| --- | --- | --- |
+| `get_page_count` | 0.16 秒、193 MiB | 0.10 秒、217 MiB |
+| `get_metadata` | 0.57 秒、418 MiB | 0.31 秒、301 MiB |
+| `read_text`（`pages: "1500-1504"`） | 1.47 秒、502 MiB | 0.43 秒、373 MiB |
+| `render_page`（`pages: "1500"`） | 0.28 秒、333 MiB | 0.25 秒、377 MiB |
+| `inspect_structure` | 1.26 秒、566 MiB | 0.51 秒、371 MiB |
+| `search_text`（文書全体） | 12.55 秒、786 MiB | 6.05 秒、423 MiB |
+| `summarize` | 9.97 秒、1,245 MiB | 8.29 秒、891 MiB |
+
+60 秒を超えた呼び出しは無い。README の表はこの値。変更の前後で応答の本文が一致することは、`summarize`（Issue 4.2）・`search_text`（両方）・`read_text`（Issue 7 の 201 ページ）・`extract_structured_text`（Issue 4.2 の 3 ページ）・`inspect_annotations`（Issue 4.2）で `cmp` により確かめた。
