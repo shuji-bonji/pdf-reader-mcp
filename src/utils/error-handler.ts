@@ -10,7 +10,8 @@
 
 import { isAbsolute, normalize } from 'node:path';
 import {
-  DEFAULT_MAX_SIZE_MIB,
+  DEFAULT_MAX_DOWNLOAD_SIZE_MIB,
+  DEFAULT_MAX_FILE_SIZE_MIB,
   MAX_DOWNLOAD_SIZE_ENV,
   MAX_FILE_SIZE_ENV,
   MIB,
@@ -400,9 +401,10 @@ function buildInferredError(
       // 文の照合でここへ来る例外は、大きさも上限も持たない。数字を書かない
       return makeError(code, 'The file is over a size limit of this server.', {
         hint:
-          `The limit of a local file is set with ${MAX_FILE_SIZE_ENV} and the limit of a ` +
-          `read_url download with ${MAX_DOWNLOAD_SIZE_ENV} (both in MiB, default ` +
-          `${DEFAULT_MAX_SIZE_MIB}). ${NO_SPLIT_TOOL}`,
+          `The limit of a local file is set with ${MAX_FILE_SIZE_ENV} ` +
+          `(in MiB, default ${DEFAULT_MAX_FILE_SIZE_MIB}) and the limit of a read_url ` +
+          `download with ${MAX_DOWNLOAD_SIZE_ENV} (in MiB, default ` +
+          `${DEFAULT_MAX_DOWNLOAD_SIZE_MIB}). ${NO_SPLIT_TOOL}`,
         next_actions: [NEXT_ACTIONS.raiseSizeLimit()],
         detail: { cause: original.message },
       });

@@ -134,19 +134,37 @@ describe('SPEC-READER-COMMON-ERRORS-009 サイズの上限は環境変数で変�
     set(MAX_DOWNLOAD_SIZE_ENV, saved.download);
   });
 
+  // 🔴 0.27.0 から 2 つの既定は別の値（ローカル 200 MiB・read_url 50 MiB）。
+  // 50 MiB の 2 つの Scenario は名前を残し、read_url について確かめる
+  // （OpenSpec 1.14.1 は MODIFIED で Scenario を消せない。change raise-default-file-size-limit）
   it('SPEC-READER-COMMON-ERRORS-009 設定が無いときの上限は 50 MiB', () => {
-    set(MAX_FILE_SIZE_ENV, undefined);
     set(MAX_DOWNLOAD_SIZE_ENV, undefined);
-    expect(maxFileSizeBytes()).toBe(52_428_800);
     expect(maxDownloadSizeBytes()).toBe(52_428_800);
   });
 
   it('SPEC-READER-COMMON-ERRORS-009 正の数でない値は 50 MiB として扱う', () => {
     for (const value of ['abc', '0', '-5', '', '  ', 'Infinity', 'NaN', '10MB']) {
-      set(MAX_FILE_SIZE_ENV, value);
-      expect(maxFileSizeBytes(), JSON.stringify(value)).toBe(52_428_800);
+      set(MAX_DOWNLOAD_SIZE_ENV, value);
+      expect(maxDownloadSizeBytes(), JSON.stringify(value)).toBe(52_428_800);
     }
-    // 対照: 正の数は効く（上の期待が「何を入れても 50」で通っているのではない）
+    // 対照: 正の数は効く
+    set(MAX_DOWNLOAD_SIZE_ENV, '1');
+    expect(maxDownloadSizeBytes()).toBe(1_048_576);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 設定が無いときのローカルのファイルの上限は 200 MiB', () => {
+    set(MAX_FILE_SIZE_ENV, undefined);
+    set(MAX_DOWNLOAD_SIZE_ENV, undefined);
+    expect(maxFileSizeBytes()).toBe(209_715_200);
+    expect(maxDownloadSizeBytes()).toBe(52_428_800);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 ローカルのファイルの上限も正の数でない値は既定として扱う', () => {
+    for (const value of ['abc', '0', '-5', '', '  ', 'Infinity', 'NaN', '10MB']) {
+      set(MAX_FILE_SIZE_ENV, value);
+      expect(maxFileSizeBytes(), JSON.stringify(value)).toBe(209_715_200);
+    }
+    // 対照: 正の数は効く（上の期待が「何を入れても 200」で通っているのではない）
     set(MAX_FILE_SIZE_ENV, '1');
     expect(maxFileSizeBytes()).toBe(1_048_576);
     set(MAX_FILE_SIZE_ENV, '53.6');
@@ -154,6 +172,14 @@ describe('SPEC-READER-COMMON-ERRORS-009 サイズの上限は環境変数で変�
     // ローカルの値は read_url の上限を変えない
     set(MAX_DOWNLOAD_SIZE_ENV, undefined);
     expect(maxDownloadSizeBytes()).toBe(52_428_800);
+  });
+
+  it('文の照合で来る FILE_TOO_LARGE の hint は、2 つの既定を別々に書く', () => {
+    const err = handleStructuredError(new Error('The file is too large'));
+    expect(err.code).toBe('FILE_TOO_LARGE');
+    expect(err.hint).toContain(`${MAX_FILE_SIZE_ENV} (in MiB, default 200)`);
+    expect(err.hint).toContain(`${MAX_DOWNLOAD_SIZE_ENV} (in MiB, default 50)`);
+    expect(err.hint).not.toContain('both in MiB');
   });
 
   /**

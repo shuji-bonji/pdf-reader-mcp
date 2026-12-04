@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0] - 2026-12-05
+
+Proposed version: 0.27.0 (the maintainer decides). Not 0.26.2: the default behaviour changes.
+Tool inputs and the shape of successful responses do not change.
+
+### Changed
+
+- **The default size limit of a local file is now 200 MiB (was 50 MiB).** A file between 50
+  and 200 MiB is now read without setting `PDF_READER_MAX_FILE_SIZE_MB`
+  (SPEC-READER-COMMON-ERRORS-009, OpenSpec change `raise-default-file-size-limit`, #56 and the
+  fifth stage of #59). The value comes from measurements after #59's stages 2a, 2b and 3: with
+  an 800 MiB file of filler data, a tool that reads the whole file used about 1.2 to 2.2 times
+  the file size. It has not been measured on a real document of about 200 MiB, and tools that go
+  through every page (`search_text`, `summarize`) depend more on the number of pages than on the
+  file size.
+- **The default limit of a `read_url` download stays at 50 MiB.** The two defaults are now
+  separate values; how large a download is depends on the remote host.
+- The `FILE_TOO_LARGE` hint that is built without a size (when an error is classified by its
+  message) now states the two defaults separately instead of "both in MiB, default 50".
+- README: the environment variable table, the `FILE_TOO_LARGE` row, the configuration example
+  (`400`, above the new default) and the section on what raising the limit costs.
+
 ## [0.26.1] - 2026-12-05
 
 Proposed version: 0.26.1 (the maintainer decides).

@@ -52,5 +52,5 @@ introduced_by: render-page-retry-after-install
 
 #### Scenario: 上限を上げていなければ FILE_TOO_LARGE
 
-- **WHEN** 大きさの上限を既定（50 MiB）のままにして、上限を超える 4 GiB 未満のファイル（64 MiB）を `render_page` に渡す
+- **WHEN** 大きさの上限を既定（200 MiB）のままにして、上限を超える 4 GiB 未満のファイル（256 MiB）を `render_page` に渡す
 - **THEN** `code` は `FILE_TOO_LARGE`

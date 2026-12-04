@@ -189,7 +189,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 
 | Variable | What it sets | Default |
 |---|---|---|
-| `PDF_READER_MAX_FILE_SIZE_MB` | Size limit of a local PDF file, in MiB (1 MiB = 1,048,576 bytes). A file over it is refused with `FILE_TOO_LARGE` before it is read | `50` |
+| `PDF_READER_MAX_FILE_SIZE_MB` | Size limit of a local PDF file, in MiB (1 MiB = 1,048,576 bytes). A file over it is refused with `FILE_TOO_LARGE` before it is read | `200` (`50` up to 0.26.1) |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | Size limit of a `read_url` download, in MiB. Separate from the limit above: raising the local limit does not raise this one | `50` |
 | `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
 | `PDF_READER_RENDER_TIMEOUT_MS` | Time limit, in milliseconds, for rendering one page in `render_page` | `20000` |
@@ -202,7 +202,7 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
     "pdf-reader-mcp": {
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
-      "env": { "PDF_READER_MAX_FILE_SIZE_MB": "100" }
+      "env": { "PDF_READER_MAX_FILE_SIZE_MB": "400" }
     }
   }
 }
@@ -210,7 +210,7 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
 
 #### What raising the size limit costs (#56)
 
-The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Most tools read the whole file into memory on every call, so the cost of a large file is paid by each call. Since 0.25.0, `get_page_count`, `render_page`, and `read_images` / `inspect_annotations` given `pages` read only the byte ranges they need. The table below was measured with 0.24.0, before that change, on 2026-12-05 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
+The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). The default is 200 MiB since 0.27.0 (50 MiB until 0.26.1). It was chosen from a measurement with an 800 MiB file of filler data on 0.25.0: a tool that reads the whole file used about 1.2 to 2.2 times the file size. It has not been measured on a real document of about 200 MiB. Tools that go through every page (`search_text`, `summarize`) depend more on the number of pages and their content than on the size of the file, as the table below shows. Most tools read the whole file into memory on every call, so the cost of a large file is paid by each call. Since 0.25.0, `get_page_count`, `render_page`, and `read_images` / `inspect_annotations` given `pages` read only the byte ranges they need. The table below was measured with 0.24.0, before that change, on 2026-12-05 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
 
 | Tool | 44.7 MiB, 3,547 pages, tagged | 53.5 MiB, 3,700 pages, untagged (limit raised to 54) |
 |---|---|---|
@@ -509,7 +509,7 @@ Every error carries `error` (an English sentence), `code` and `retryable`; `hint
 | `INVALID_PDF` | The file breaks a structural rule of ISO 32000 — empty, not a PDF, or cut short. A finding about the file, not a failure of this server | `false` |
 | `ENCRYPTED_PDF` | The file encryption key cannot be derived from the empty user password. This server takes no password; pass a decrypted copy | `false` |
 | `UNSUPPORTED_PDF_FEATURE` | A PDF feature this server does not handle | `false` |
-| `FILE_TOO_LARGE` | Over the size limit: 50 MiB unless `PDF_READER_MAX_FILE_SIZE_MB` (local files) or `PDF_READER_MAX_DOWNLOAD_SIZE_MB` (`read_url`) says otherwise. `detail` carries `size_bytes`, `limit_bytes` and `env_var`; `next_actions` is `raise_size_limit` with a value that is enough for this file | `true` |
+| `FILE_TOO_LARGE` | Over the size limit: 200 MiB for local files and 50 MiB for `read_url` unless `PDF_READER_MAX_FILE_SIZE_MB` (local files) or `PDF_READER_MAX_DOWNLOAD_SIZE_MB` (`read_url`) says otherwise. `detail` carries `size_bytes`, `limit_bytes` and `env_var`; `next_actions` is `raise_size_limit` with a value that is enough for this file | `true` |
 | `SOURCE_API_ERROR` | `read_url`: the HTTP response was not a success (4xx/5xx), or the TLS connection failed (certificate expired, name mismatch, missing intermediate, untrusted or self-signed CA, no TLS version or cipher in common, or a wrong clock on this machine) | `false` |
 | `SOURCE_TIMEOUT` | `read_url`: the request timed out | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url`: the host refused or closed the connection, or its name could not be resolved | `true` |

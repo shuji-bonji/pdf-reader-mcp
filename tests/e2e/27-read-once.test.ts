@@ -440,10 +440,10 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
   });
 
   it('SPEC-READER-RENDER-PAGE-003 上限を上げていなければ FILE_TOO_LARGE', async () => {
-    // 上限（既定 50 MiB）を超え、4 GiB より小さい疎なファイル
+    // 上限（既定 200 MiB。0.26.1 までは 50 MiB）を超え、4 GiB より小さい疎なファイル
     const big = join(mkdtempSync(join(tmpdir(), 'render-big-')), 'big.pdf');
     writeFileSync(big, '%PDF-1.7\n');
-    truncateSync(big, 64 * 1024 * 1024);
+    truncateSync(big, 256 * 1024 * 1024);
     const res = await withSizeLimit(undefined, () =>
       call('render_page', { file_path: big, pages: '1' }),
     );
