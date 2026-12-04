@@ -30,6 +30,7 @@ import type {
   PdfMetadata,
   SearchMatch,
 } from '../types.js';
+import { mapPagesInOrder } from '../utils/page-walk.js';
 import { getFileSize, readPdfFile, resolvePageNumbers } from '../utils/pdf-helpers.js';
 import {
   buildSpanActualTextMap,
@@ -305,6 +306,11 @@ async function loadActualTextResolution(
   }
 }
 
+/** 1 から最後のページまでの番号 */
+function allPageNumbers(doc: PDFDocumentProxy): number[] {
+  return Array.from({ length: doc.numPages }, (_, i) => i + 1);
+}
+
 /**
  * Extract text from a pre-loaded PDFDocumentProxy.
  * Does NOT destroy the document — caller is responsible for lifecycle.
@@ -317,16 +323,11 @@ export async function extractTextFromDoc(
 ): Promise<PageText[]> {
   const pageNumbers = resolvePageNumbers(pages, doc.numPages);
 
-  // 全ページを並列に処理（pdfjs-dist は並列ページアクセスが安全）
-  const results = await Promise.all(
-    pageNumbers.map(async (pageNum) => {
-      const page = await doc.getPage(pageNum);
-      const { text } = await extractPageText(page, options, resolution);
-      return { page: pageNum, text };
-    }),
-  );
-
-  return results;
+  // 1 ページずつ処理して解放する（#58。同時に開くとメモリーがページ数に応じて増える）
+  return mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
+    const { text } = await extractPageText(page, options, resolution);
+    return { page: pageNum, text };
+  });
 }
 
 /**
@@ -393,18 +394,11 @@ export async function searchText(
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
 
-    // 全ページのテキストを並列に抽出
-    const pageTexts = await Promise.all(
-      pageNumbers.map(async (pageNum) => {
-        const page = await doc.getPage(pageNum);
-        const { text: fullText, markedContentResolved } = await extractPageText(
-          page,
-          {},
-          resolution,
-        );
-        return { pageNum, fullText, markedContentResolved };
-      }),
-    );
+    // 1 ページずつ抽出して解放する（#58）
+    const pageTexts = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
+      const { text: fullText, markedContentResolved } = await extractPageText(page, {}, resolution);
+      return { pageNum, fullText, markedContentResolved };
+    });
 
     const unresolvedPages = pageTexts.filter((p) => !p.markedContentResolved).map((p) => p.pageNum);
     // 鍵が導けないことは文書全体で 2 つの経路を止めるので、ページごとの
@@ -463,20 +457,18 @@ export async function searchText(
 export async function countImagesFromDoc(doc: PDFDocumentProxy, pages?: string): Promise<number> {
   const pageNumbers = resolvePageNumbers(pages, doc.numPages);
 
-  // 全ページのオペレータリストを並列取得し、画像数を集計
-  const counts = await Promise.all(
-    pageNumbers.map(async (pageNum) => {
-      const page = await doc.getPage(pageNum);
-      const opList = await page.getOperatorList();
-      let count = 0;
-      for (const op of opList.fnArray) {
-        if (op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject) {
-          count++;
-        }
+  // 1 ページずつオペレーターの一覧を取り、数だけを残して解放する（#58）。
+  // 🔴 0.23.0 までは全ページの一覧を同時に持ち、3,700 ページの文書で 3.7 GiB に達した
+  const counts = await mapPagesInOrder(doc, pageNumbers, async (page) => {
+    const opList = await page.getOperatorList();
+    let count = 0;
+    for (const op of opList.fnArray) {
+      if (op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject) {
+        count++;
       }
-      return count;
-    }),
-  );
+    }
+    return count;
+  });
 
   return counts.reduce((sum, c) => sum + c, 0);
 }
@@ -1169,13 +1161,10 @@ export function resolveLineBreaks(text: string): string {
 export async function buildDocumentIdToTextMap(
   doc: PDFDocumentProxy,
 ): Promise<Map<string, string>> {
-  const perPage = await Promise.all(
-    Array.from({ length: doc.numPages }, async (_, i) => {
-      const page = await doc.getPage(i + 1);
-      const content = await page.getTextContent({ includeMarkedContent: true });
-      return buildIdToTextMap(content.items as TextContentItemLike[]);
-    }),
-  );
+  const perPage = await mapPagesInOrder(doc, allPageNumbers(doc), async (page) => {
+    const content = await page.getTextContent({ includeMarkedContent: true });
+    return buildIdToTextMap(content.items as TextContentItemLike[]);
+  });
 
   const merged = new Map<string, string>();
   for (const map of perPage) {
@@ -1380,16 +1369,13 @@ export function buildIdToBoxMap(
 export async function buildDocumentIdToBoxMap(
   doc: PDFDocumentProxy,
 ): Promise<Map<string, MarkedContentExtent>> {
-  const perPage = await Promise.all(
-    Array.from({ length: doc.numPages }, async (_, i) => {
-      const page = await doc.getPage(i + 1);
-      const content = await page.getTextContent({ includeMarkedContent: true });
-      return buildIdToBoxMap(
-        content.items as PositionedTextItem[],
-        content.styles as Record<string, TextStyleLike>,
-      );
-    }),
-  );
+  const perPage = await mapPagesInOrder(doc, allPageNumbers(doc), async (page) => {
+    const content = await page.getTextContent({ includeMarkedContent: true });
+    return buildIdToBoxMap(
+      content.items as PositionedTextItem[],
+      content.styles as Record<string, TextStyleLike>,
+    );
+  });
 
   const merged = new Map<string, MarkedContentExtent>();
   for (const map of perPage) {
@@ -1488,48 +1474,45 @@ export async function analyzeAnnotations(
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
 
-    // 全ページのアノテーションを並列取得
-    const pageResults = await Promise.all(
-      pageNumbers.map(async (pageNum) => {
-        const page = await doc.getPage(pageNum);
-        const annots = await page.getAnnotations();
+    // 1 ページずつ注釈を取って解放する（#58）
+    const pageResults = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
+      const annots = await page.getAnnotations();
 
-        const pageAnnotations: AnnotationInfo[] = [];
-        const pageBySubtype: Record<string, number> = {};
-        let pageHasLinks = false;
-        let pageHasForms = false;
-        let pageHasMarkup = false;
+      const pageAnnotations: AnnotationInfo[] = [];
+      const pageBySubtype: Record<string, number> = {};
+      let pageHasLinks = false;
+      let pageHasForms = false;
+      let pageHasMarkup = false;
 
-        for (const annot of annots) {
-          const subtype: string = annot.subtype ?? 'Unknown';
+      for (const annot of annots) {
+        const subtype: string = annot.subtype ?? 'Unknown';
 
-          pageBySubtype[subtype] = (pageBySubtype[subtype] ?? 0) + 1;
+        pageBySubtype[subtype] = (pageBySubtype[subtype] ?? 0) + 1;
 
-          if (subtype === 'Link') pageHasLinks = true;
-          if (subtype === 'Widget') pageHasForms = true;
-          if (isMarkupAnnotation(subtype)) pageHasMarkup = true;
+        if (subtype === 'Link') pageHasLinks = true;
+        if (subtype === 'Widget') pageHasForms = true;
+        if (isMarkupAnnotation(subtype)) pageHasMarkup = true;
 
-          pageAnnotations.push({
-            subtype,
-            page: pageNum,
-            rect: annot.rect ?? null,
-            contents: asStringOrNull(annot.contentsObj?.str) ?? asStringOrNull(annot.contents),
-            author: asStringOrNull(annot.titleObj?.str) ?? null,
-            modificationDate: asStringOrNull(annot.modificationDate) ?? null,
-            hasAppearance: annot.hasAppearance === true,
-          });
-        }
+        pageAnnotations.push({
+          subtype,
+          page: pageNum,
+          rect: annot.rect ?? null,
+          contents: asStringOrNull(annot.contentsObj?.str) ?? asStringOrNull(annot.contents),
+          author: asStringOrNull(annot.titleObj?.str) ?? null,
+          modificationDate: asStringOrNull(annot.modificationDate) ?? null,
+          hasAppearance: annot.hasAppearance === true,
+        });
+      }
 
-        return {
-          pageNum,
-          annotations: pageAnnotations,
-          bySubtype: pageBySubtype,
-          hasLinks: pageHasLinks,
-          hasForms: pageHasForms,
-          hasMarkup: pageHasMarkup,
-        };
-      }),
-    );
+      return {
+        pageNum,
+        annotations: pageAnnotations,
+        bySubtype: pageBySubtype,
+        hasLinks: pageHasLinks,
+        hasForms: pageHasForms,
+        hasMarkup: pageHasMarkup,
+      };
+    });
 
     // 各ページの結果を集約
     const annotations: AnnotationInfo[] = [];
