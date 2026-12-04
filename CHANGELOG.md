@@ -11,6 +11,21 @@ Proposed version: 0.24.1 (the maintainer decides; no output changes).
 
 ### Fixed
 
+- **A read that does not walk every page now reads only the byte ranges it needs** (#59,
+  stage 2b). The text extraction library can follow the cross-reference table from the
+  end of the file (ISO 32000-2 §7.5.4, §7.5.5, §7.5.8) and ask for the bytes of the objects
+  it needs; this server now answers those requests from the open file instead of reading
+  the whole file first. Applies to `get_page_count`, `get_metadata`, and to `read_text`,
+  `search_text`, `read_images` and `inspect_annotations` when `pages` is given. A read that
+  walks every page (no `pages`, `summarize`, `extract_structured_text`, `extract_tables`)
+  still reads the whole file: it needs every byte anyway, and reading in ranges was 1.5 to
+  2 s slower on a 3,700-page document. Measured on the 800 MiB file, before → after:
+  `get_page_count` 956 → 153 MiB (0.69 → 0.08 s), `read_images` of one page 957 → 155 MiB,
+  `get_metadata` 1,756 → 955 MiB, `read_text` of one page 1,758 → 957 MiB (the rest is the
+  object-level reader, which still reads the whole file). The size limit still applies.
+  The file is opened once and closed when the document is released; its size comes from
+  the open file, so a symbolic link is measured by its target.
+
 - **A tool call read the file up to 10 times and copied it each time** (#61). Memory was two
   to five times the size of the file: on a one-page file padded to 800 MiB, `read_text` of
   one page used 4.1 GiB. Three changes, none of which changes any output:
