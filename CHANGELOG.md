@@ -5,7 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.26.0] - 2026-12-05
+
+Not 0.25.1: the optional dependency `@hyzyla/pdfium` moves to a new major version and the
+`render_page` description changes.
 
 ### Changed
 
@@ -30,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   milliseconds, drawing nothing for it. The example is now a function-based shading
   (§8.7.4.5.2) whose PostScript calculator function (§7.10.5) is evaluated for every pixel.
   The time limit itself is unchanged.
+- **The `render_page` description says that a rendered page may have a tiling pattern left
+  unpainted.** `@hyzyla/pdfium` 3.x skips a tiling pattern whose cell is so small that the
+  area would need an extremely large number of tiles (measured: `/YStep` 0.01 over a
+  500-point square is drawn, 0.001 or smaller is not). The page is still returned as rendered
+  and the response cannot tell; the description now says so and points to
+  `inspect_structure` / `locate_objects`.
 
 ### Fixed
 
