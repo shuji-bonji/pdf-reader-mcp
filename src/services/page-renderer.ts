@@ -246,6 +246,9 @@ export async function renderPages(
 /**
  * 描画の部品のファイルの長さと位置は 32 ビットの符号なし整数（`FPDF_FILEACCESS` の
  * `unsigned long`。この WASM は 32 ビット）。4 GiB 以上のファイルは位置を表せない。
+ * 断るときの code は `RENDERER_LIMIT_EXCEEDED`（`retryable: false`）。大きさの上限を
+ * 上げても通らないので、`FILE_TOO_LARGE`（`retryable: true`）にはしない
+ * （SPEC-READER-RENDER-PAGE-003）。
  */
 export const MAX_RENDERER_FILE_BYTES = 0xffff_ffff;
 
@@ -253,11 +256,11 @@ function rendererFileTooLargeError(size: number): PdfReaderError {
   return new PdfReaderError(
     `The file is ${size.toLocaleString()} bytes. render_page can address at most ` +
       `${MAX_RENDERER_FILE_BYTES.toLocaleString()} bytes (4 GiB - 1).`,
-    'FILE_TOO_LARGE',
+    'RENDERER_LIMIT_EXCEEDED',
     'This is a limit of the renderer this server uses (its file offsets are 32-bit), not a ' +
       'limit of the PDF format and not a setting of this server. The other tools are not ' +
       'affected by it.',
-    'FILE_TOO_LARGE',
+    'RENDERER_LIMIT_EXCEEDED',
     undefined,
     { size_bytes: size, limit_bytes: MAX_RENDERER_FILE_BYTES },
   );

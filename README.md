@@ -514,6 +514,7 @@ Every error carries `error` (an English sentence), `code` and `retryable`; `hint
 | `SOURCE_TIMEOUT` | `read_url`: the request timed out | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url`: the host refused or closed the connection, or its name could not be resolved | `true` |
 | `RENDERER_NOT_AVAILABLE` | `render_page`: the optional `@hyzyla/pdfium` is not installed. Install it and call again; no restart is needed | `true` |
+| `RENDERER_LIMIT_EXCEEDED` | `render_page`: the file is 4 GiB or larger, which the renderer cannot address (its file offsets are 32-bit). Raising the size limit does not help; the other tools are not affected. `detail` carries `size_bytes` and `limit_bytes` | `false` |
 | `INTERNAL_ERROR` | A failure inside this server | `false` |
 
 ### Migration note (v0.5.x → v0.6.0)

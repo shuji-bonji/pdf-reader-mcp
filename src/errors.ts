@@ -22,6 +22,8 @@
  * - 外部ソース由来: `SOURCE_API_ERROR` / `SOURCE_TIMEOUT` / `SOURCE_UNAVAILABLE`
  * - PDF 固有: `FILE_TOO_LARGE`（大きさの上限を超えた。上限は環境変数で変えられる）
  * - reader 固有: `RENDERER_NOT_AVAILABLE`（render_page の描画の部品が読み込めない）
+ * - reader 固有: `RENDERER_LIMIT_EXCEEDED`（render_page の描画の部品が扱えない大きさのファイル。
+ *   4 GiB 以上。部品のファイルの位置が 32 ビット。SPEC-READER-RENDER-PAGE-003）
  * - システム: `INTERNAL_ERROR`
  *
  * 共通語彙と同じ意味の別名を作らない（pdf-agent-stack docs/specs/06 §2.3）。
@@ -42,6 +44,7 @@ export type LawErrorCode =
   // pdf-reader-mcp 固有
   | 'FILE_TOO_LARGE'
   | 'RENDERER_NOT_AVAILABLE'
+  | 'RENDERER_LIMIT_EXCEEDED'
   // システム
   | 'INTERNAL_ERROR';
 
@@ -115,6 +118,8 @@ export type FileSystemReason =
  * - `SOURCE_API_ERROR` は false（HTTP の失敗の多くは URL の誤り。2026-11-05 決定）
  * - `FILE_TOO_LARGE` は true（#56。上限を環境変数で変えられる。verify・writer は
  *   変える手段が無いので false のまま）
+ * - `RENDERER_LIMIT_EXCEEDED` は false（大きさの上限を上げても、描画の部品が扱える
+ *   大きさは変わらない。#59 の段階 3）
  *
  * `Record` なので、code を足して値を書き忘れると型検査で落ちる。
  * SPEC-READER-COMMON-ERRORS-004
@@ -129,6 +134,7 @@ export const RETRYABLE: Readonly<Record<LawErrorCode, boolean>> = {
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
+  RENDERER_LIMIT_EXCEEDED: false,
   SOURCE_API_ERROR: false,
   INTERNAL_ERROR: false,
 };

@@ -494,6 +494,7 @@ pdf-reader-mcp/
 | `SOURCE_TIMEOUT` | `read_url` のタイムアウト | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url` で接続を拒まれた・切られた、またはホスト名を引けない | `true` |
 | `RENDERER_NOT_AVAILABLE` | `render_page` の任意の部品 `@hyzyla/pdfium` が無い。入れてから再度呼べばよく、再起動は要らない | `true` |
+| `RENDERER_LIMIT_EXCEEDED` | `render_page` に 4 GiB 以上のファイルを渡した。描画の部品はファイルの位置を 32 ビットで扱うので描けない。大きさの上限を上げても通らず、ほかのツールには当たらない。`detail` に `size_bytes`・`limit_bytes` | `false` |
 | `INTERNAL_ERROR` | サーバー内部の故障 | `false` |
 
 ### 移行ノート (v0.5.x → v0.6.0)

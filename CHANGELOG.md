@@ -24,9 +24,15 @@ Not 0.25.1: the optional dependency `@hyzyla/pdfium` moves to a new major versio
   peak memory 1,760 → 176 MiB, 0.43 → 0.09 s. The file is closed after the worker has
   stopped. With a renderer that has no range-read entry point, the whole file is read as
   before. The size limit (`PDF_READER_MAX_FILE_SIZE_MB`) still applies.
-- **A file of 4 GiB or more is refused by `render_page` with `FILE_TOO_LARGE`.** The
-  renderer's file length and offsets are 32-bit. Before, such a file could not be rendered
-  either (the renderer's memory is limited to 2 GiB).
+- **New error code `RENDERER_LIMIT_EXCEEDED` (`retryable: false`).** `render_page` refuses a
+  file of 4 GiB or more with it: the renderer's file length and offsets are 32-bit, so it
+  cannot address such a file. Raising `PDF_READER_MAX_FILE_SIZE_MB` does not help, which is
+  why this is not `FILE_TOO_LARGE` (`retryable: true`). The size limit is still checked first.
+  `detail` carries `size_bytes` and `limit_bytes` (4,294,967,295). The file is not read.
+  Before, a file over about 2 GiB could not be rendered either: the whole file was copied
+  into the renderer's memory, which is limited to 2 GiB. The PDF format itself has no such
+  limit (ISO 32000-2 Annex C). SPEC-READER-RENDER-PAGE-003, SPEC-READER-COMMON-ERRORS-002 and
+  004 (OpenSpec change `renderer-limit-exceeded`).
 - **The example of a page that does not finish rendering changed** in the `render_page`
   description and in the reason given for a page stopped by the time limit. `@hyzyla/pdfium`
   3.x returns a tiling pattern whose `/YStep` is near zero (ISO 32000-2 §8.7.3.1) in a few
