@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.24.0] - 2026-12-04
+## [0.24.0] - 2026-12-05
 
 Proposed version: 0.24.0 (the maintainer decides; `retryable` and `next_actions` of
 `FILE_TOO_LARGE` change). OpenSpec change `file-size-limit-from-env`
@@ -39,11 +39,30 @@ Proposed version: 0.24.0 (the maintainer decides; `retryable` and `next_actions`
 - `read_url`: the tool description states the download limit and its variable.
 - Unchanged: the code `FILE_TOO_LARGE`, where the limit is checked, and every other code.
 
+### Fixed
+
+- **Tools that walk every page opened all pages at once and never released them** (#58).
+  Memory grew with the page count: `summarize` on a 3,700-page document (53.5 MiB, with the
+  size limit raised) reached 3.7 GiB and was killed by the operating system in a VM with
+  3.9 GiB of memory, and on a 3,547-page document inside the default limit it used 3.0 GiB.
+  Pages are now handled one at a time and released (`page.cleanup()`) before the next one is
+  opened. Measured in the same VM, one run each, before → after:
+  - `summarize`, 3,700 pages: killed at 3,694 MiB → 8.5 s, 818 MiB
+  - `summarize`, 3,547 pages (tagged): 16.5 s, 3,071 MiB → 10.7 s, 1,388 MiB
+  - `search_text`, 3,700 pages: 7.4 s, 802 MiB → 6.0 s, 419 MiB
+  - `search_text`, 3,547 pages (tagged): 15.6 s, 1,093 MiB → 12.7 s, 780 MiB
+  - `extract_structured_text`, 3 pages of the tagged document: 16.4 s, 1,230 MiB → 12.4 s, 889 MiB
+- Affected: `summarize` (image count), `read_text` / `read_url` / `search_text` (text),
+  `inspect_annotations`, and the tools that read the structure tree
+  (`extract_structured_text`, `extract_tables`). Their output is unchanged: the responses of
+  the old and the new build were compared byte for byte on both documents.
+
 ### Known and not changed here
 
-- Every tool still reads the whole file into memory on each call. `summarize` on a document
-  of 3,700 pages was killed by the operating system at 3.7 GiB in a VM with 3.9 GiB of
-  memory; it counts the images of all pages at once. See the README table.
+- Every tool still reads the whole file into memory on each call, even when one page is
+  asked for (#59).
+- `read_images` still opens the pages it is asked for at once; the memory it uses is the
+  decoded images it returns.
 
 ## [0.23.0] - 2026-11-08
 
