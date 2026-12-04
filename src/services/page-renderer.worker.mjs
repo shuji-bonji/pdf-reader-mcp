@@ -48,7 +48,9 @@ function awaitPageNumbers() {
 const specifier = '@hyzyla/pdfium';
 const module_ = await import(specifier);
 const library = await module_.PDFiumLibrary.init();
-const document_ = await library.loadDocument(new Uint8Array(workerData.bytes));
+// `workerData.bytes` は、メインのスレッドから複製なしで渡された Uint8Array（#61）。
+// 描画の部品は自分のメモリーに写しを取るので、ここでは複製しない。
+const document_ = await library.loadDocument(workerData.bytes);
 
 try {
   post({ t: 'pagecount', pageCount: document_.getPageCount() });

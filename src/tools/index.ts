@@ -3,6 +3,7 @@
  * Registers all available tools with the MCP server.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
+import { withSharedReads } from '../utils/pdf-helpers.js';
 import { registerGetMetadata } from './tier1/get-metadata.js';
 // Tier 1: Basic tools
 import { registerGetPageCount } from './tier1/get-page-count.js';
@@ -26,9 +27,28 @@ import { registerLocateObjects } from './tier2/locate-objects.js';
 import { registerCompareStructure } from './tier3/compare-structure.js';
 
 /**
+ * `registerTool` に渡るハンドラを、1 回の呼び出しごとに `withSharedReads` で包む（#61）。
+ * 同じ呼び出しの中で同じファイルを何度も読む読み口が、1 回だけ読むようになる。
+ * ツールの定義（名前・説明・スキーマ）には触れない。
+ */
+function sharingReads(server: McpServer): McpServer {
+  const scoped: McpServer = Object.create(server);
+  // biome-ignore lint/suspicious/noExplicitAny: ツールごとに違うハンドラの型を、そのまま通す
+  scoped.registerTool = ((name: string, config: unknown, handler: (...args: any[]) => unknown) =>
+    (server.registerTool as (...args: unknown[]) => unknown)(
+      name,
+      config,
+      // biome-ignore lint/suspicious/noExplicitAny: 同上
+      (...args: any[]) => withSharedReads(() => handler(...args)),
+    )) as McpServer['registerTool'];
+  return scoped;
+}
+
+/**
  * Register all tools with the MCP server.
  */
-export function registerAllTools(server: McpServer): void {
+export function registerAllTools(target: McpServer): void {
+  const server = sharingReads(target);
   // Tier 1: Basic PDF operations
   registerGetPageCount(server);
   registerGetMetadata(server);
