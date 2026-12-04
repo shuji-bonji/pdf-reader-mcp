@@ -186,7 +186,8 @@ Examples:
       // 🔴 4 つの読みは別々に失敗しうる。Promise.all に入れると、先に失敗した
       // ものの理由だけが残り、ほかの 3 つの答えが捨てられる。
       // 3 つは同じ pdfjs の文書から取るので、文書が開けなければ 3 つとも同じ理由になる。
-      const docHalf = await half(() => loadDocument(params.file_path));
+      // 画像の数を数えるために全ページを回る
+      const docHalf = await half(() => loadDocument(params.file_path, { readsEveryPage: true }));
       let metadataOutcome: PartOutcome = docHalf.outcome;
       let previewOutcome: PartOutcome = docHalf.outcome;
       let imagesOutcome: PartOutcome = docHalf.outcome;

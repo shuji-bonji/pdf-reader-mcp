@@ -43,17 +43,26 @@ export async function readPdfFile(filePath: string): Promise<Uint8Array<ArrayBuf
   validatePdfPath(filePath);
 
   const fileStats = await stat(filePath);
+  assertWithinFileSizeLimit(fileStats.size);
+
+  return ownedBytes(await readFile(filePath));
+}
+
+/**
+ * ローカルのファイルの大きさを上限と比べ、超えていれば `FILE_TOO_LARGE` を投げる
+ * （SPEC-READER-COMMON-ERRORS-009）。ファイル全体を読む口と、範囲ごとに読む口
+ * （`pdf-file-source.ts`）の両方が使う。
+ */
+export function assertWithinFileSizeLimit(sizeBytes: number): void {
   const limit = maxFileSizeBytes();
-  if (fileStats.size > limit) {
+  if (sizeBytes > limit) {
     throw fileTooLargeError({
       subject: 'The file',
-      sizeBytes: fileStats.size,
+      sizeBytes,
       limitBytes: limit,
       envVar: MAX_FILE_SIZE_ENV,
     });
   }
-
-  return ownedBytes(await readFile(filePath));
 }
 
 /**
