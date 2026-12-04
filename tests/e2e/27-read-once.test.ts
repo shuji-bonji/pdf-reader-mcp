@@ -383,27 +383,67 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     }
   });
 
-  it('描画の部品が位置を表せない 4 GiB 以上のファイルは、FILE_TOO_LARGE で断る', async () => {
-    // 中身の無い（疎な）ファイル。ディスクは使わない
+  /** 4 GiB + 1 バイトの疎なファイル（中身は先頭の数バイトだけ。ディスクは使わない） */
+  function hugeSparseFile(): string {
     const huge = join(mkdtempSync(join(tmpdir(), 'render-huge-')), 'huge.pdf');
     writeFileSync(huge, '%PDF-1.7\n');
     truncateSync(huge, MAX_RENDERER_FILE_BYTES + 1);
+    return huge;
+  }
+
+  async function withSizeLimit<T>(mib: string | undefined, run: () => Promise<T>): Promise<T> {
     const saved = process.env.PDF_READER_MAX_FILE_SIZE_MB;
-    process.env.PDF_READER_MAX_FILE_SIZE_MB = '8192';
+    if (mib === undefined) delete process.env.PDF_READER_MAX_FILE_SIZE_MB;
+    else process.env.PDF_READER_MAX_FILE_SIZE_MB = mib;
     try {
-      const error = await renderPages(huge, '1').then(
-        () => null,
-        (e: unknown) => e,
-      );
-      const structured = handleStructuredError(error);
-      expect(structured.code).toBe('FILE_TOO_LARGE');
-      expect(structured.error).toContain('render_page can address at most');
-      // 開いたが、1 バイトも読まずに閉じている
-      expect(ranged.bytes).toBe(0);
-      expect(ranged.closed).toBe(ranged.opened.length);
+      return await run();
     } finally {
       if (saved === undefined) delete process.env.PDF_READER_MAX_FILE_SIZE_MB;
       else process.env.PDF_READER_MAX_FILE_SIZE_MB = saved;
     }
+  }
+
+  it('SPEC-READER-RENDER-PAGE-003 上限を上げても 4 GiB 以上は描画の部品の限界として断る', async () => {
+    const huge = hugeSparseFile();
+    const res = await withSizeLimit('8192', () =>
+      call('render_page', { file_path: huge, pages: '1' }),
+    );
+    expect(res.isError, res.text).toBe(true);
+    const body = JSON.parse(res.text);
+    expect(body.code).toBe('RENDERER_LIMIT_EXCEEDED');
+    expect(body.retryable).toBe(false);
+    expect(body.detail).toEqual({
+      size_bytes: MAX_RENDERER_FILE_BYTES + 1,
+      limit_bytes: 4294967295,
+    });
+    expect(body.error).toContain('render_page can address at most');
+    expect(body.next_actions).toBeUndefined();
+    // 開いたが、1 バイトも読まずに閉じている
+    expect(ranged.opened).toEqual([huge]);
+    expect(ranged.bytes).toBe(0);
+    expect(ranged.closed).toBe(1);
+  });
+
+  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなければ FILE_TOO_LARGE', async () => {
+    const huge = hugeSparseFile();
+    const res = await withSizeLimit(undefined, () =>
+      call('render_page', { file_path: huge, pages: '1' }),
+    );
+    expect(JSON.parse(res.text).code).toBe('FILE_TOO_LARGE');
+    expect(ranged.bytes).toBe(0);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-002 描画の部品が扱えない大きさのファイルは RENDERER_LIMIT_EXCEEDED', async () => {
+    const res = await withSizeLimit('8192', () =>
+      call('render_page', { file_path: hugeSparseFile(), pages: '1' }),
+    );
+    expect(JSON.parse(res.text).code).toBe('RENDERER_LIMIT_EXCEEDED');
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-004 描画の部品の限界は再試行できない', async () => {
+    const res = await withSizeLimit('8192', () =>
+      call('render_page', { file_path: hugeSparseFile(), pages: '1' }),
+    );
+    expect(JSON.parse(res.text).retryable).toBe(false);
   });
 });

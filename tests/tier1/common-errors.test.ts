@@ -60,6 +60,7 @@ const ALL_CODES: Record<LawErrorCode, boolean> = {
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
+  RENDERER_LIMIT_EXCEEDED: false,
   SOURCE_API_ERROR: false,
   INTERNAL_ERROR: false,
 };
