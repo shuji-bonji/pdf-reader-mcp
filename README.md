@@ -150,6 +150,8 @@ answers yes for fonts whose dictionary has none.
 
 ## Installation
 
+Requires Node.js 22 or later (0.25.0 and later; earlier versions also ran on Node 20).
+
 ### npx (recommended)
 
 ```bash

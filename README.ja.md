@@ -149,6 +149,8 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 
 ## インストール
 
+Node.js 22 以降が必要です（0.25.0 から。それより前の版は Node 20 でも動きました）。
+
 ### npx（推奨）
 
 ```bash

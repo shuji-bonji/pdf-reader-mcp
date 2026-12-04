@@ -5,9 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.24.1] - 2026-12-05
+## [0.25.0] - 2026-12-05
 
-Proposed version: 0.24.1 (the maintainer decides; no output changes).
+Proposed version: 0.25.0 (the maintainer decides). No tool output changes, but Node 20 is no
+longer supported, which is why this is not 0.24.1.
+
+### Removed
+
+- **Node 20 is no longer supported.** `engines.node` is `>=22` (was `>=20`), and CI runs on
+  Node 22 and 24 (was 20 and 22). Node 20 reached its end of life in April 2026. The next
+  step of #59 — rendering a page without reading the whole file — needs `@hyzyla/pdfium`
+  3.x, which requires Node 22 or later.
 
 ### Fixed
 
