@@ -2,6 +2,25 @@
 /**
  * 描画が終わらないページを持つ検体（#27）。
  *
+ * 🔴 2026-12-05（#59 の段階 3）: 描画の部品を @hyzyla/pdfium 3.0.1 に上げると、
+ * 下のタイリングパターンの検体は 2 ページ目を **4 ミリ秒で、何も描かずに**返すように
+ * なった（インク 0。/YStep が 1e-3 でも同じ。0.01 なら描く）。PDFium がタイルの数に
+ * 上限を設け、越えたら敷かないようにしたと見られる。条文（§8.7.3.1）にそういう定めは
+ * 無いので、これは部品の作りである。そのため時間切れの試験には、もう 1 つの検体
+ * `render-page2-exceeds-timeout.pdf` を使う。こちらは関数型シェーディング
+ * （§8.7.4.5.2）の色を、命令を 30 万個並べた PostScript 計算機関数（§7.10.5）で
+ * 決める。シェーディングは描く画素ごとに関数を評価するので、時間は命令の数 ×
+ * 画素の数に比例する。§7.10.5.1 はプログラムの長さに上限を書いていない。
+ *
+ * 実測（3.0.1、Linux arm64、500 ポイント四方を 36 dpi 相当）: 1,000 命令で 0.19 秒、
+ * 10,000 命令で 1.6 秒、100,000 命令で 15 秒を越える、1,000,000 命令で 60 秒を越える
+ * （メモリーは 141 MB で増えない）。30 万命令なら 36 dpi でも 45 秒ほどかかる見込み。
+ * 入れ子のフォーム XObject で時間をかける形は、3.0.1 では時間より先に WASM の
+ * メモリー（2 GiB）を使い切って abort したので使わない。
+ *
+ * ---
+ *
+ * 以下は最初の検体（タイリングパターン）の説明。
  * veraPDF コーパスの `TWG test suite A018-pdfa2-pass-b.pdf`（3,461 バイト）と
  * `...-fail-b.pdf` は、`render_page` が返らない。20 分待っても終わらず、
  * プロセスごと落とすしかなかった。検体自身が理由を書いている。
@@ -28,6 +47,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -67,7 +87,44 @@ const stream = (dict, data) => {
   ]);
 };
 
+/** PostScript 計算機関数の命令の数（上の説明を参照） */
+const PS_OPERATIONS = 300_000;
+
 const specimens = [
+  {
+    name: 'render-page2-exceeds-timeout.pdf',
+    axes: ['render:page-does-not-finish', 'function-shading', 'postscript-calculator-function'],
+    note:
+      '3 ページの文書。1 ページ目は普通に描ける。2 ページ目は関数型シェーディング' +
+      '（§8.7.4.5.2）で塗られており、色を決める PostScript 計算機関数（§7.10.5）が' +
+      `命令を ${PS_OPERATIONS.toLocaleString()} 個持つ。画素ごとにそれを評価するので、` +
+      '36 dpi でも数十秒かかる。3 ページ目は普通に描けるが、2 ページ目で止まるので' +
+      '**始まらない** —— 「描けなかった」と「始めなかった」を分けて申告できるかを測る。' +
+      '@hyzyla/pdfium 3.x の時間切れの試験はこちらを使う',
+    build: () =>
+      buildPdf([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R 5 0 R 9 0 R] /Count 3 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] ' +
+          '/Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>',
+        stream('', 'BT /F1 12 Tf 40 440 Td (Page one renders normally) Tj ET\n'),
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] ' +
+          '/Resources << /Shading << /Sh1 8 0 R >> >> /Contents 6 0 R >>',
+        stream('', '/Sh1 sh\n'),
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        // Domain [0 1 0 1] をページ全体（500 ポイント四方）へ写す（Table 78 の Matrix）
+        '<< /ShadingType 1 /ColorSpace /DeviceGray /Domain [0 1 0 1] ' +
+          '/Matrix [500 0 0 500 0 0] /Function 10 0 R >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] ' +
+          '/Resources << /Font << /F1 7 0 R >> >> /Contents 11 0 R >>',
+        // 2 入力 1 出力。x を捨て、y に 1 を 30 万回掛ける（値は y のまま）
+        stream(
+          '/FunctionType 4 /Domain [0 1 0 1] /Range [0 1] /Filter /FlateDecode',
+          deflateSync(L(`{ pop ${'1 mul '.repeat(PS_OPERATIONS)}}`), { level: 9 }),
+        ),
+        stream('', 'BT /F1 12 Tf 40 440 Td (Page three would render too) Tj ET\n'),
+      ]),
+  },
   {
     name: 'render-page2-never-finishes.pdf',
     axes: ['render:page-does-not-finish', 'tiling-pattern', 'ystep-smallest-float'],
@@ -76,7 +133,9 @@ const specimens = [
       '（§8.7.3.1）で塗られており、その /YStep が -1.175e-38 —— float32 で表せる' +
       '最小の大きさ。条文の「0 であってはならない」には反しないが、敷き詰めが終わらない。' +
       '3 ページ目は普通に描けるが、2 ページ目で止まるので**始まらない** —— ' +
-      '「描けなかった」と「始めなかった」を分けて申告できるかを測る',
+      '「描けなかった」と「始めなかった」を分けて申告できるかを測る。' +
+      '🔴 @hyzyla/pdfium 3.0.1 では 2 ページ目を何も描かずに 4 ミリ秒で返す' +
+      '（2026-12-05 実測）。時間切れの試験には使えない',
     build: () =>
       buildPdf([
         '<< /Type /Catalog /Pages 2 0 R >>',

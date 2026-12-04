@@ -11,7 +11,7 @@
  * ファイルの `read`（範囲を読む）・`close` を、数えてから本物を呼ぶものに差し替える。
  */
 
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -58,6 +58,10 @@ const { readPdfFile, readPdfFileShared, withSharedReads } = await import(
   '../../src/utils/pdf-helpers.js'
 );
 const { loadDocument } = await import('../../src/services/pdfjs-service.js');
+const { renderPages, MAX_RENDERER_FILE_BYTES } = await import(
+  '../../src/services/page-renderer.js'
+);
+const { handleStructuredError } = await import('../../src/utils/error-handler.js');
 const { FIXTURES } = await import('./setup.js');
 
 let client: Client;
@@ -109,7 +113,9 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
     ['read_images', { file_path: p, pages: '1' }, 0, 1],
     ['inspect_annotations', { file_path: p }, 1, 0],
     ['inspect_annotations', { file_path: p, pages: '1' }, 0, 1],
-    ['render_page', { file_path: p, pages: '1' }, 1, 0],
+    // 描画の部品は、開いたファイルから要る範囲だけを読む（#59 の段階 3）。
+    // 読むのは worker なので、ここで数える `read` には現れない（読んだ量は下の節で確かめる）
+    ['render_page', { file_path: p, pages: '1' }, 0, 1],
     // 範囲の 1 回は、ヘッダーの版（§7.5.2）を読むために先頭の数バイトだけを読む分
     ['inspect_structure', { file_path: p }, 1, 1],
     ['inspect_catalog', { file_path: p }, 1, 0],
@@ -285,6 +291,114 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
       expect(res.isError).toBe(true);
       expect(JSON.parse(res.text).code).toBe('FILE_TOO_LARGE');
       // 上限を超えたファイルは、開いても読まずに閉じる
+      expect(ranged.bytes).toBe(0);
+      expect(ranged.closed).toBe(ranged.opened.length);
+    } finally {
+      if (saved === undefined) delete process.env.PDF_READER_MAX_FILE_SIZE_MB;
+      else process.env.PDF_READER_MAX_FILE_SIZE_MB = saved;
+    }
+  });
+});
+
+describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () => {
+  let padded = '';
+  let empty = '';
+
+  beforeAll(() => {
+    const dir = mkdtempSync(join(tmpdir(), 'render-range-'));
+    padded = join(dir, 'padded-8mib.pdf');
+    // 段階 2b の節と同じ形: どこからも参照されない 8 MiB のストリームの後ろに 1 ページ
+    const content = 'BT /F1 24 Tf 72 720 Td (Hello range rendering) Tj ET';
+    const head = '%PDF-1.7\n';
+    const pad = 8 * 1024 * 1024;
+    const objects: Buffer[] = [
+      Buffer.concat([
+        Buffer.from(`1 0 obj\n<< /Length ${pad} >>\nstream\n`, 'latin1'),
+        Buffer.alloc(pad, 0x20),
+        Buffer.from('\nendstream\nendobj\n', 'latin1'),
+      ]),
+      Buffer.from('2 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj\n', 'latin1'),
+      Buffer.from('3 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n', 'latin1'),
+      Buffer.from(
+        '4 0 obj\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595 842] /Contents 5 0 R ' +
+          '/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>\nendobj\n',
+        'latin1',
+      ),
+      Buffer.from(
+        `5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`,
+        'latin1',
+      ),
+    ];
+    let at = head.length;
+    const offsets = objects.map((o) => {
+      const here = at;
+      at += o.length;
+      return here;
+    });
+    const xref =
+      'xref\n0 6\n0000000000 65535 f \n' +
+      offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('') +
+      `trailer\n<< /Size 6 /Root 2 0 R >>\nstartxref\n${at}\n%%EOF\n`;
+    writeFileSync(
+      padded,
+      Buffer.concat([Buffer.from(head, 'latin1'), ...objects, Buffer.from(xref, 'latin1')]),
+    );
+    empty = join(dir, 'empty.pdf');
+    writeFileSync(empty, Buffer.alloc(0));
+  });
+
+  it('render_page は、8 MiB の文書の 1 ページ目を描くのに 1 MiB 未満しか読まない', async () => {
+    const result = await renderPages(padded, '1', { dpi: 36 });
+    expect(result.pages.map((page) => page.page)).toEqual([1]);
+    expect(result.fileRead?.mode).toBe('range');
+    expect(result.fileRead?.bytes).toBeGreaterThan(0);
+    expect(result.fileRead?.bytes).toBeLessThan(1024 * 1024);
+    // 全体を読む口は使わない。開いたファイルは、呼び出しが終わるまでに閉じている
+    expect(reads).toHaveLength(0);
+    expect(ranged.opened).toEqual([padded]);
+    expect(ranged.closed).toBe(1);
+  });
+
+  it('範囲ごとに読んでも、ファイル全体を渡したときと同じ画像を描く', async () => {
+    for (const file of [padded, FIXTURES.tagged]) {
+      const byRange = await renderPages(file, '1', { dpi: 72 });
+      const whole = await renderPages(file, '1', { dpi: 72, readWholeFile: true });
+      expect(byRange.fileRead?.mode).toBe('range');
+      expect(whole.fileRead?.mode).toBe('whole');
+      expect(whole.fileRead?.bytes).toBe(readFileSync(file).length);
+      expect(byRange.pages[0].dataBase64).toBe(whole.pages[0].dataBase64);
+    }
+  });
+
+  it('0 バイトのファイルは、どちらの読み方でも INVALID_PDF の所見になる', async () => {
+    for (const readWholeFile of [false, true]) {
+      const error = await renderPages(empty, '1', { readWholeFile }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error, `readWholeFile=${readWholeFile}`).not.toBeNull();
+      expect(handleStructuredError(error).code, `readWholeFile=${readWholeFile}`).toBe(
+        'INVALID_PDF',
+      );
+    }
+  });
+
+  it('描画の部品が位置を表せない 4 GiB 以上のファイルは、FILE_TOO_LARGE で断る', async () => {
+    // 中身の無い（疎な）ファイル。ディスクは使わない
+    const huge = join(mkdtempSync(join(tmpdir(), 'render-huge-')), 'huge.pdf');
+    writeFileSync(huge, '%PDF-1.7\n');
+    truncateSync(huge, MAX_RENDERER_FILE_BYTES + 1);
+    const saved = process.env.PDF_READER_MAX_FILE_SIZE_MB;
+    process.env.PDF_READER_MAX_FILE_SIZE_MB = '8192';
+    try {
+      const error = await renderPages(huge, '1').then(
+        () => null,
+        (e: unknown) => e,
+      );
+      const structured = handleStructuredError(error);
+      expect(structured.code).toBe('FILE_TOO_LARGE');
+      expect(structured.error).toContain('render_page can address at most');
+      // 開いたが、1 バイトも読まずに閉じている
       expect(ranged.bytes).toBe(0);
       expect(ranged.closed).toBe(ranged.opened.length);
     } finally {
