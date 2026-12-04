@@ -210,7 +210,7 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
 
 #### What raising the size limit costs (#56)
 
-The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Every tool reads the whole file into memory on every call, even when you ask for one page, so the cost of a large file is paid by each call. Measured on 2026-12-05 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
+The limit is this server's own setting; ISO 32000-2 does not limit the size of a PDF file (Annex C). Most tools read the whole file into memory on every call, so the cost of a large file is paid by each call. Since 0.25.0, `get_page_count`, `render_page`, and `read_images` / `inspect_annotations` given `pages` read only the byte ranges they need. The table below was measured with 0.24.0, before that change, on 2026-12-05 with two specifications of about 3,600 pages each, in a Linux arm64 VM with 4 cores and 3.9 GiB of memory, Node 22.23.5, one call per fresh server process, one run each:
 
 | Tool | 44.7 MiB, 3,547 pages, tagged | 53.5 MiB, 3,700 pages, untagged (limit raised to 54) |
 |---|---|---|

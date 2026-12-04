@@ -100,8 +100,15 @@ export class FileRangeTransport extends PDFDataRangeTransport {
  * 当てる（SPEC-READER-COMMON-ERRORS-009。上限の扱いは #59 の段階 5 で決め直す）。
  * パスの検査は呼び出し側（`validatePdfPath`）が済ませている前提。
  * 失敗したときはファイルを閉じてから投げる。成功したときに閉じるのは呼び出し側。
+ *
+ * `beforeSizeLimit` は、大きさの上限を当てる前に大きさを渡して呼ぶ。投げればそれが
+ * 先に返る。`render_page` が、上限を上げても描けない大きさを先に断るのに使う
+ * （SPEC-READER-RENDER-PAGE-003）。
  */
-export async function openPdfFile(filePath: string): Promise<{ handle: FileHandle; size: number }> {
+export async function openPdfFile(
+  filePath: string,
+  options: { beforeSizeLimit?: (size: number) => void } = {},
+): Promise<{ handle: FileHandle; size: number }> {
   const handle = await open(filePath, 'r');
   try {
     const stats = await handle.stat();
@@ -112,6 +119,7 @@ export async function openPdfFile(filePath: string): Promise<{ handle: FileHandl
         path: filePath,
       });
     }
+    options.beforeSizeLimit?.(stats.size);
     assertWithinFileSizeLimit(stats.size);
     return { handle, size: stats.size };
   } catch (error) {

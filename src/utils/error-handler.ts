@@ -78,8 +78,8 @@ export function fileTooLargeError(params: {
     "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
       `Annex C). To read this file, set the environment variable ${envVar} (in MiB) to ` +
       `${enough} or more in the configuration that starts this server, then start the server ` +
-      'again. A tool reads the whole file into memory even when you ask for one page, so time ' +
-      `and memory grow with the file. ${NO_SPLIT_TOOL}`,
+      'again. Most tools read the whole file into memory, so time and memory grow with the ' +
+      `file. ${NO_SPLIT_TOOL}`,
     'FILE_TOO_LARGE',
     [NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
     { size_bytes: sizeBytes, limit_bytes: limitBytes, env_var: envVar },

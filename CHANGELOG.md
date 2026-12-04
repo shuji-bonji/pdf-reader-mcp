@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.1] - 2026-12-05
+
+Proposed version: 0.26.1 (the maintainer decides).
+
+### Fixed
+
+- **`render_page` no longer tells you to raise the size limit for a file it can never
+  render.** In 0.26.0, a file of 4 GiB or more that was also over the size limit got
+  `FILE_TOO_LARGE`, whose `next_actions` said to raise `PDF_READER_MAX_FILE_SIZE_MB`; after
+  raising it, the same file got `RENDERER_LIMIT_EXCEEDED` (`retryable: false`). The renderer's
+  limit is now checked before the size limit (SPEC-READER-RENDER-PAGE-003, OpenSpec change
+  `render-page-limit-before-size-limit`). A file under 4 GiB that is over the size limit still
+  gets `FILE_TOO_LARGE`.
+- **The `FILE_TOO_LARGE` hint no longer says that every tool reads the whole file even for one
+  page.** Since 0.25.0 that is not true (`get_page_count`, `render_page`, and `read_images` /
+  `inspect_annotations` given `pages` read only the ranges they need). It now says that most
+  tools read the whole file. The same sentence in the README is corrected, and the README now
+  says its table was measured with 0.24.0.
+
 ## [0.26.0] - 2026-12-05
 
 Not 0.25.1: the optional dependency `@hyzyla/pdfium` moves to a new major version and the

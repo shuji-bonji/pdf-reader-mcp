@@ -227,9 +227,15 @@ export async function renderPages(
   // ファイルは開くだけで読まない。worker が記述子から、描画の部品が求める範囲だけを
   // 読む（#59 の段階 3）。記述子はプロセスで共有されるので、worker からそのまま読める。
   validatePdfPath(filePath);
-  const { handle, size } = await openPdfFile(filePath);
+  // 🔴 描画の部品の限界は、大きさの上限より先に確かめる。上限を超えたときの
+  // FILE_TOO_LARGE は上限を上げるよう案内するが、4 GiB 以上は上げても描けない
+  // （0.26.0 はこの順が逆で、行き止まりの案内をしていた。SPEC-READER-RENDER-PAGE-003）
+  const { handle, size } = await openPdfFile(filePath, {
+    beforeSizeLimit: (bytes) => {
+      if (bytes > MAX_RENDERER_FILE_BYTES) throw rendererFileTooLargeError(bytes);
+    },
+  });
   try {
-    if (size > MAX_RENDERER_FILE_BYTES) throw rendererFileTooLargeError(size);
     return await renderOpenedFile(handle.fd, size, filePath, pages, options, {
       format,
       quality,
