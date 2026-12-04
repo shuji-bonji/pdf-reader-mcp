@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1] - 2026-12-05
+
+Proposed version: 0.24.1 (the maintainer decides; no output changes).
+
+### Fixed
+
+- **A tool call read the file up to 10 times and copied it each time** (#61). Memory was two
+  to five times the size of the file: on a one-page file padded to 800 MiB, `read_text` of
+  one page used 4.1 GiB. Three changes, none of which changes any output:
+  - `readPdfFile` no longer copies what it read (`new Uint8Array(buffer)` made a second copy).
+  - Within one tool call, the reads of the object-level reader (`recover-service`) share one
+    read of the file. `summarize` read the file 5 times and now reads it twice; the text
+    extraction library still reads its own copy, because it detaches the bytes it is given.
+    `compare_structure` read each file 4 to 6 times and now reads each twice.
+  - `render_page` transfers the bytes to its worker instead of copying them twice.
+- Measured on the 800 MiB file (Linux x64, 8 GiB of memory, one run each), 0.24.0 → this
+  version: `get_page_count` 1,749 → 954 MiB, `inspect_structure` 2,539 → 1,745 MiB,
+  `get_metadata` 2,552 → 1,754 MiB, `summarize` 3,355 → 1,758 MiB, `read_text` 4,139 →
+  1,758 MiB, `render_page` 4,179 → 1,815 MiB; every call also became faster (1.4–5.9 s →
+  0.6–1.5 s). On the 53.5 MiB, 3,700-page specification the peak memory fell by 3 to 37 %
+  for tools that read a few pages; tools that walk every page are dominated by the pages,
+  not the file, and changed little. The responses of 0.24.0 and this version were compared
+  byte for byte and are the same.
+
 ## [0.24.0] - 2026-12-05
 
 Proposed version: 0.24.0 (the maintainer decides; `retryable` and `next_actions` of
