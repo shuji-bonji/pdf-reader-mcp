@@ -424,12 +424,32 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     expect(ranged.closed).toBe(1);
   });
 
-  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなければ FILE_TOO_LARGE', async () => {
+  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなくても 4 GiB 以上は描画の部品の限界として断る', async () => {
     const huge = hugeSparseFile();
     const res = await withSizeLimit(undefined, () =>
       call('render_page', { file_path: huge, pages: '1' }),
     );
-    expect(JSON.parse(res.text).code).toBe('FILE_TOO_LARGE');
+    const body = JSON.parse(res.text);
+    // 🔴 0.26.0 は FILE_TOO_LARGE を返し、上限を 4096 以上にするよう案内していた。
+    // 上げても次は RENDERER_LIMIT_EXCEEDED になるので、行き止まりの案内だった
+    expect(body.code).toBe('RENDERER_LIMIT_EXCEEDED');
+    expect(body.retryable).toBe(false);
+    expect(body.next_actions).toBeUndefined();
+    expect(ranged.bytes).toBe(0);
+    expect(ranged.closed).toBe(ranged.opened.length);
+  });
+
+  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなければ FILE_TOO_LARGE', async () => {
+    // 上限（既定 50 MiB）を超え、4 GiB より小さい疎なファイル
+    const big = join(mkdtempSync(join(tmpdir(), 'render-big-')), 'big.pdf');
+    writeFileSync(big, '%PDF-1.7\n');
+    truncateSync(big, 64 * 1024 * 1024);
+    const res = await withSizeLimit(undefined, () =>
+      call('render_page', { file_path: big, pages: '1' }),
+    );
+    const body = JSON.parse(res.text);
+    expect(body.code).toBe('FILE_TOO_LARGE');
+    expect(body.next_actions?.[0]?.action).toBe('raise_size_limit');
     expect(ranged.bytes).toBe(0);
   });
 

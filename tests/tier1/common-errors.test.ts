@@ -22,7 +22,7 @@ import {
   maxFileSizeBytes,
 } from '../../src/constants.js';
 import { type LawErrorCode, makeError } from '../../src/errors.js';
-import { handleStructuredError } from '../../src/utils/error-handler.js';
+import { fileTooLargeError, handleStructuredError } from '../../src/utils/error-handler.js';
 
 const TOP_LEVEL = new Set(['error', 'code', 'retryable', 'hint', 'next_actions', 'detail']);
 
@@ -154,5 +154,23 @@ describe('SPEC-READER-COMMON-ERRORS-009 サイズの上限は環境変数で変�
     // ローカルの値は read_url の上限を変えない
     set(MAX_DOWNLOAD_SIZE_ENV, undefined);
     expect(maxDownloadSizeBytes()).toBe(52_428_800);
+  });
+
+  /**
+   * 🔴 0.25.0（#59 の段階 2b）から、全体を読まないツールがある。hint の文は
+   * 0.26.0 まで「1 ページを頼んでも全体を読む」と書いていたが、テストが固定して
+   * いなかったので古いまま残った（change render-page-limit-before-size-limit）。
+   */
+  it('FILE_TOO_LARGE の hint は、1 ページを頼んでも全体を読むとは書かない', () => {
+    const err = handleStructuredError(
+      fileTooLargeError({
+        subject: 'The file',
+        sizeBytes: 60 * 1_048_576,
+        limitBytes: 50 * 1_048_576,
+        envVar: MAX_FILE_SIZE_ENV,
+      }),
+    );
+    expect(err.hint).not.toContain('even when you ask for one page');
+    expect(err.hint).toContain('Most tools read the whole file into memory');
   });
 });
