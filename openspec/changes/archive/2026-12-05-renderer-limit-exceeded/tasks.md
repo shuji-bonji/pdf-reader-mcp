@@ -20,6 +20,6 @@
 
 ## 3. 承認と取り込み（人が判断する）
 
-- [ ] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
-- [ ] 3.2 `openspec archive renderer-limit-exceeded`。common-errors の Purpose の「reader 固有の `RENDERER_NOT_AVAILABLE`」に `RENDERER_LIMIT_EXCEEDED` を足す
+- [x] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
+- [x] 3.2 `openspec archive renderer-limit-exceeded`。common-errors の Purpose の「reader 固有の `RENDERER_NOT_AVAILABLE`」に `RENDERER_LIMIT_EXCEEDED` を足す
 - [ ] 3.3 pdf-agent-stack 側の追随（proposal の「対象外」の 4 か所）

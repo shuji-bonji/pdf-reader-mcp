@@ -7,8 +7,8 @@ introduced_by: family-error-contract
 
 ## Purpose
 
-18 ツールに共通する、失敗の返し方を定めます。失敗したときの応答だけを読んで、利用者（LLM・Skill・人）が次に何をすればよいかを決められるようにすることが目的です。そのために、ツール結果 `isError: true` の本文を PDF family の規約（pdf-agent-stack `docs/specs/06` §2.3）の形にそろえ、状況ごとに 1 つの `code`（houki-hub family の共通語彙と、reader 固有の `RENDERER_NOT_AVAILABLE`）を返し、`code` ごとに決めた `retryable` を必ず書きます。`hint` と `next_actions` には、reader で実際に取れる手だけを英語で書きます。reader はパスワードを受け取らないので、暗号化文書には「パスワードを渡す」ではなく「復号したファイルを渡す」と案内します。
-受け側は `code` で次の手を分けます。`INVALID_ARGUMENT` は引数を直して呼び直し、`RENDERER_NOT_AVAILABLE` は描画の部品を入れて呼び直します。`INVALID_PDF` は文書についての所見なので、サーバーの故障としてではなく、読めなかった理由として利用者に伝えます。`DOC_NOT_FOUND` と `ENCRYPTED_PDF` は reader の中では解決できず、`INTERNAL_ERROR` だけがサーバーの故障です。`next_actions[].action` の値は受け側の分岐に使うので変えません。SDK がハンドラより前に拒む入力検証の失敗は、この capability の対象外です（§2.11）。
+18 ツールに共通する、失敗の返し方を定めます。失敗したときの応答だけを読んで、利用者（LLM・Skill・人）が次に何をすればよいかを決められるようにすることが目的です。そのために、ツール結果 `isError: true` の本文を PDF family の規約（pdf-agent-stack `docs/specs/06` §2.3）の形にそろえ、状況ごとに 1 つの `code`（houki-hub family の共通語彙と、reader 固有の `RENDERER_NOT_AVAILABLE`・`RENDERER_LIMIT_EXCEEDED`）を返し、`code` ごとに決めた `retryable` を必ず書きます。`hint` と `next_actions` には、reader で実際に取れる手だけを英語で書きます。reader はパスワードを受け取らないので、暗号化文書には「パスワードを渡す」ではなく「復号したファイルを渡す」と案内します。
+受け側は `code` で次の手を分けます。`INVALID_ARGUMENT` は引数を直して呼び直し、`RENDERER_NOT_AVAILABLE` は描画の部品を入れて呼び直します。`RENDERER_LIMIT_EXCEEDED` は描画の部品が扱えない大きさのファイルで、呼び直しても通りません。`INVALID_PDF` は文書についての所見なので、サーバーの故障としてではなく、読めなかった理由として利用者に伝えます。`DOC_NOT_FOUND` と `ENCRYPTED_PDF` は reader の中では解決できず、`INTERNAL_ERROR` だけがサーバーの故障です。`next_actions[].action` の値は受け側の分岐に使うので変えません。SDK がハンドラより前に拒む入力検証の失敗は、この capability の対象外です（§2.11）。
 
 ## Requirements
 
