@@ -90,6 +90,6 @@
     "vitest": "^3.0.0"
   },
   "optionalDependencies": {
-    "@hyzyla/pdfium": "^2.1.13"
+    "@hyzyla/pdfium": "^3.0.1"
   }
 }

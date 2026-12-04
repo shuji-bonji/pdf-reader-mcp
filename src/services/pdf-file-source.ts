@@ -92,13 +92,16 @@ export class FileRangeTransport extends PDFDataRangeTransport {
 }
 
 /**
- * ファイルを開き、大きさを確かめて、範囲を渡す口を返す。
+ * ファイルを開き、通常のファイルであることと大きさの上限を確かめて、開いたファイルと
+ * 大きさを返す。文字の抽出の部品へ範囲を渡す口（`openFileRange`）と、描画の部品へ
+ * 範囲を渡す口（`page-renderer.ts`。#59 の段階 3）が使う。
  *
  * 大きさの上限（`PDF_READER_MAX_FILE_SIZE_MB`）は、ファイル全体を読むときと同じに
  * 当てる（SPEC-READER-COMMON-ERRORS-009。上限の扱いは #59 の段階 5 で決め直す）。
  * パスの検査は呼び出し側（`validatePdfPath`）が済ませている前提。
+ * 失敗したときはファイルを閉じてから投げる。成功したときに閉じるのは呼び出し側。
  */
-export async function openFileRange(filePath: string): Promise<FileRangeTransport> {
+export async function openPdfFile(filePath: string): Promise<{ handle: FileHandle; size: number }> {
   const handle = await open(filePath, 'r');
   try {
     const stats = await handle.stat();
@@ -110,9 +113,15 @@ export async function openFileRange(filePath: string): Promise<FileRangeTranspor
       });
     }
     assertWithinFileSizeLimit(stats.size);
-    return new FileRangeTransport(handle, stats.size, filePath);
+    return { handle, size: stats.size };
   } catch (error) {
     await handle.close().catch(() => undefined);
     throw error;
   }
+}
+
+/** ファイルを開き、大きさを確かめて、文字の抽出の部品へ範囲を渡す口を返す。 */
+export async function openFileRange(filePath: string): Promise<FileRangeTransport> {
+  const { handle, size } = await openPdfFile(filePath);
+  return new FileRangeTransport(handle, size, filePath);
 }

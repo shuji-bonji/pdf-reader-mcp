@@ -176,6 +176,12 @@ function inferFamilyCodeFromMessage(message: string): LawErrorCode | undefined {
   if (message.includes('File not in PDF format or corrupted')) {
     return 'INVALID_PDF';
   }
+  // @hyzyla/pdfium 3.x の `loadDocument` は、0 バイトのバイト列を PDFium に渡す前に
+  // この文で断る（2.x は上の FORMAT の文だった）。範囲読みの入口が無い版の部品で、
+  // 全体を読んで渡す経路だけがここへ来る（#59 の段階 3）。
+  if (message.includes('The PDF data is empty')) {
+    return 'INVALID_PDF';
+  }
   if (message.includes('Unsupported security scheme')) {
     return 'ENCRYPTED_PDF';
   }

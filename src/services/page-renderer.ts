@@ -38,10 +38,11 @@
 
 import { Worker } from 'node:worker_threads';
 import { DEFAULT_IMAGE_QUALITY, MAX_IMAGE_PIXELS, MAX_IMAGE_RESPONSE_BYTES } from '../constants.js';
-import { PdfReaderError } from '../utils/error-handler.js';
-import { readPdfFile, resolvePageNumbers } from '../utils/pdf-helpers.js';
+import { PdfReaderError, validatePdfPath } from '../utils/error-handler.js';
+import { resolvePageNumbers } from '../utils/pdf-helpers.js';
 import { encodeJpeg, encodePng } from './image-encoder.js';
 import { downscale, type Samples } from './image-resampler.js';
+import { openPdfFile } from './pdf-file-source.js';
 
 /** One rendered page, as an encoded image file. */
 export interface RenderedPage {
@@ -74,6 +75,12 @@ export interface RenderResult {
   pages: RenderedPage[];
   omitted: OmittedRender[];
   totalEncodedBytes: number;
+  /**
+   * ファイルをどう読んだか（#59 の段階 3）。`range` は描画の部品が求めた範囲だけを読んだ、
+   * `whole` は全体を読んだ（範囲読みの入口が無い版の部品）。worker が最後まで走らずに
+   * 止まったときは null。応答には出さない。試験が読んだ量を確かめるためのもの。
+   */
+  fileRead: { mode: 'range' | 'whole'; reads: number; bytes: number } | null;
 }
 
 export interface RenderOptions {
@@ -91,6 +98,11 @@ export interface RenderOptions {
   quality?: number;
   /** Response budget override, for tests. */
   maxTotalBytes?: number;
+  /**
+   * 範囲読みの入口があっても、ファイル全体を読んで描画の部品に渡す。範囲読みと
+   * 同じ画像になることを試験で確かめるためのもの（#59 の段階 3）。ツールの引数には無い。
+   */
+  readWholeFile?: boolean;
 }
 
 export const DEFAULT_RENDER_DPI = 150;
@@ -210,9 +222,56 @@ export async function renderPages(
     options.pageTimeoutMs ??
     (Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_PAGE_TIMEOUT_MS);
 
-  // 🔴 ページ番号の解決とファイルの読み込みは、ここで済ませる。Worker は
-  // 型剥がしで動くので、`enum` を持つ constants.js に届く module を import できない。
-  const bytes = await readPdfFile(filePath);
+  // 🔴 ページ番号の解決とファイルを開くのは、ここで済ませる。Worker は src の
+  // module を import しない（冒頭の説明）。
+  // ファイルは開くだけで読まない。worker が記述子から、描画の部品が求める範囲だけを
+  // 読む（#59 の段階 3）。記述子はプロセスで共有されるので、worker からそのまま読める。
+  validatePdfPath(filePath);
+  const { handle, size } = await openPdfFile(filePath);
+  try {
+    if (size > MAX_RENDERER_FILE_BYTES) throw rendererFileTooLargeError(size);
+    return await renderOpenedFile(handle.fd, size, filePath, pages, options, {
+      format,
+      quality,
+      budget,
+      timeoutMs,
+    });
+  } finally {
+    // 🔴 閉じるのは worker が止まった後（`renderOpenedFile` は worker の終了を待って返る）。
+    // 先に閉じると、同じ番号の記述子が別のファイルに使われ、worker が別のファイルを読みうる。
+    await handle.close().catch(() => undefined);
+  }
+}
+
+/**
+ * 描画の部品のファイルの長さと位置は 32 ビットの符号なし整数（`FPDF_FILEACCESS` の
+ * `unsigned long`。この WASM は 32 ビット）。4 GiB 以上のファイルは位置を表せない。
+ */
+export const MAX_RENDERER_FILE_BYTES = 0xffff_ffff;
+
+function rendererFileTooLargeError(size: number): PdfReaderError {
+  return new PdfReaderError(
+    `The file is ${size.toLocaleString()} bytes. render_page can address at most ` +
+      `${MAX_RENDERER_FILE_BYTES.toLocaleString()} bytes (4 GiB - 1).`,
+    'FILE_TOO_LARGE',
+    'This is a limit of the renderer this server uses (its file offsets are 32-bit), not a ' +
+      'limit of the PDF format and not a setting of this server. The other tools are not ' +
+      'affected by it.',
+    'FILE_TOO_LARGE',
+    undefined,
+    { size_bytes: size, limit_bytes: MAX_RENDERER_FILE_BYTES },
+  );
+}
+
+async function renderOpenedFile(
+  fd: number,
+  size: number,
+  filePath: string,
+  pages: string,
+  options: RenderOptions,
+  settings: { format: 'png' | 'jpeg'; quality: number; budget: number; timeoutMs: number },
+): Promise<RenderResult> {
+  const { format, quality, budget, timeoutMs } = settings;
 
   // 🔴 拡張子は .mjs 固定。src からも dist からも、Node がそのまま実行できる形。
   const workerUrl = new URL('./page-renderer.worker.mjs', import.meta.url);
@@ -222,19 +281,19 @@ export async function renderPages(
   let totalEncodedBytes = 0;
   let planned: number[] | null = null;
   let inFlight: number | null = null;
+  let fileRead: RenderResult['fileRead'] = null;
 
   await new Promise<void>((resolve, reject) => {
     const worker = new Worker(workerUrl, {
       workerData: {
-        bytes,
+        fd,
+        size,
+        path: filePath,
+        readWholeFile: options.readWholeFile === true,
         dpi: options.dpi ?? DEFAULT_RENDER_DPI,
         maxWidth: options.maxWidth,
         maxPixels: MAX_IMAGE_PIXELS,
       },
-      // 🔴 バイト列は複製せずに worker へ渡す（#61）。渡した後、こちらの `bytes` は
-      // 使えなくなる（`byteLength` が 0）。0.24.0 までは `workerData` が複製を作り、
-      // worker がもう一度複製していた。
-      transferList: [bytes.buffer],
     });
 
     let timer: NodeJS.Timeout;
@@ -243,9 +302,11 @@ export async function renderPages(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      void worker.terminate();
-      if (error) reject(error);
-      else resolve();
+      // 🔴 worker が止まりきってから返す。呼び出し側はその後でファイルを閉じる。
+      void worker.terminate().finally(() => {
+        if (error) reject(error);
+        else resolve();
+      });
     };
 
     /**
@@ -263,9 +324,10 @@ export async function renderPages(
             page: stuck,
             reason:
               `rendering did not finish within ${timeoutMs} ms and was stopped. ` +
-              'A page can take unbounded time to rasterise — for example a tiling ' +
-              'pattern (ISO 32000-2 §8.7.3.1) whose /XStep or /YStep is a near-zero ' +
-              'magnitude, which asks for an astronomical number of tiles. Lower dpi ' +
+              'A page can take unbounded time to rasterise — for example a ' +
+              'function-based shading (ISO 32000-2 §8.7.4.5.2) whose PostScript ' +
+              'calculator function (§7.10.5) runs a very long program for every pixel, ' +
+              'so the time grows with the program and with the pixels. Lower dpi ' +
               'or pass max_width if the page is merely large; otherwise this page ' +
               'cannot be rasterised here.',
           });
@@ -354,6 +416,7 @@ export async function renderPages(
           omitted.push({ page: message.page as number, reason: message.reason as string });
           return;
         case 'done':
+          fileRead = message.reading as RenderResult['fileRead'];
           finish();
           return;
       }
@@ -363,5 +426,5 @@ export async function renderPages(
     worker.on('exit', () => finish());
   });
 
-  return { requested: planned ?? [], pages: rendered, omitted, totalEncodedBytes };
+  return { requested: planned ?? [], pages: rendered, omitted, totalEncodedBytes, fileRead };
 }
