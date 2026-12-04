@@ -32,7 +32,7 @@ import {
   type PdfDocument,
 } from 'normativepdf';
 import type { ObjectRect } from '../types.js';
-import { readPdfFile } from '../utils/pdf-helpers.js';
+import { readPdfFileShared } from '../utils/pdf-helpers.js';
 
 export type { DocumentScope, OpenedDocument };
 
@@ -42,9 +42,12 @@ export type { DocumentScope, OpenedDocument };
  * pdf-lib 版は `PDFDocument` だけを返していたので、呼び出し側は
  * 「読めたのか」「どこまで読めたのか」を訊けなかった。`scope` は
  * `recovered` / `authenticated` / `chainStop` などを持つ（判定ではなく射程）。
+ *
+ * バイト列は、同じツールの呼び出しの中のほかの読みと共有する（#61）。
+ * `openDocument` は渡したバイト列を書き換えない。
  */
 export async function openPdf(filePath: string): Promise<OpenedDocument> {
-  return openDocument(await readPdfFile(filePath));
+  return openDocument(await readPdfFileShared(filePath));
 }
 
 /** バイト列から開く（`read_url` はパスを持たない）。 */
@@ -106,7 +109,7 @@ export const CATALOG_UNREADABLE_NOTE =
  */
 export async function detectEncryption(filePath: string): Promise<boolean> {
   try {
-    const { scope } = await openDocument(await readPdfFile(filePath));
+    const { scope } = await openDocument(await readPdfFileShared(filePath));
     return scope.encrypted;
   } catch {
     return false;

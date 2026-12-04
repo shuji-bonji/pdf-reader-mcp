@@ -231,6 +231,10 @@ export async function renderPages(
         maxWidth: options.maxWidth,
         maxPixels: MAX_IMAGE_PIXELS,
       },
+      // 🔴 バイト列は複製せずに worker へ渡す（#61）。渡した後、こちらの `bytes` は
+      // 使えなくなる（`byteLength` が 0）。0.24.0 までは `workerData` が複製を作り、
+      // worker がもう一度複製していた。
+      transferList: [bytes.buffer],
     });
 
     let timer: NodeJS.Timeout;

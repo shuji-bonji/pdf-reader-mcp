@@ -2,17 +2,44 @@
  * PDF-specific utility functions.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, stat } from 'node:fs/promises';
 import { MAX_FILE_SIZE_ENV, maxFileSizeBytes } from '../constants.js';
 import { fileTooLargeError, PdfReaderError, validatePdfPath } from './error-handler.js';
+
+/**
+ * `readFile` が返した `Buffer` を、複製を作らずに `Uint8Array` として渡す（#61）。
+ *
+ * 🔴 `new Uint8Array(buffer)` は**複製を作る**。0.24.0 まではこれで、読むたびに
+ * ファイル 2 つ分のメモリーを使っていた（800 MiB の文書の `get_page_count` で 1.7 GiB）。
+ *
+ * 返す配列は、裏の `ArrayBuffer` を丸ごと持つ。受け取った側が別のスレッドへ渡して
+ * 手放してよい（文字の抽出の部品と描画がそうする）。`Buffer` が Node の共有の領域の
+ * 一部だったとき（`byteOffset` が 0 でない、または裏の領域のほうが長い）は、その領域を
+ * 手放させないために複製する。
+ */
+function ownedBytes(buffer: Buffer): Uint8Array<ArrayBuffer> {
+  const backing = buffer.buffer;
+  if (
+    backing instanceof ArrayBuffer &&
+    buffer.byteOffset === 0 &&
+    backing.byteLength === buffer.byteLength
+  ) {
+    return new Uint8Array(backing, 0, buffer.byteLength);
+  }
+  return new Uint8Array(buffer);
+}
 
 /**
  * Read a PDF file into a Uint8Array with size validation.
  *
  * The whole file is read on every call, even when the caller asks for one page.
  * The limit comes from `PDF_READER_MAX_FILE_SIZE_MB` (SPEC-READER-COMMON-ERRORS-009).
+ *
+ * 呼ぶたびに新しい配列を返す。**受け取った側のもの**で、手放しても書き換えてもよい。
+ * 同じ呼び出しの中で何度も読む側（`recover-service`）は `readPdfFileShared` を使う。
  */
-export async function readPdfFile(filePath: string): Promise<Uint8Array> {
+export async function readPdfFile(filePath: string): Promise<Uint8Array<ArrayBuffer>> {
   validatePdfPath(filePath);
 
   const fileStats = await stat(filePath);
@@ -26,8 +53,46 @@ export async function readPdfFile(filePath: string): Promise<Uint8Array> {
     });
   }
 
-  const buffer = await readFile(filePath);
-  return new Uint8Array(buffer);
+  return ownedBytes(await readFile(filePath));
+}
+
+/**
+ * 1 回のツールの呼び出しの中で読んだファイル（パス → バイト列）。#61
+ *
+ * 0.24.0 まで、`recover-service` は呼ばれるたびにファイルを読み直していた
+ * （`summarize` で 4 回、`compare_structure` で 8 回）。呼び出しの間だけ持ち、
+ * 呼び出しが終わると参照が無くなって解放される。呼び出しをまたいでは持たない
+ * （次の呼び出しまでにファイルが変わりうるし、大きなバイト列を抱え続けたくない）。
+ */
+const sharedReads = new AsyncLocalStorage<Map<string, Promise<Uint8Array<ArrayBuffer>>>>();
+
+/**
+ * `run` の間、`readPdfFileShared` が同じパスのファイルを 1 回だけ読むようにする。
+ * ツールのハンドラを 1 回の呼び出しごとに包む（`tools/index.ts`）。
+ */
+export function withSharedReads<T>(run: () => T): T {
+  return sharedReads.run(new Map(), run);
+}
+
+/**
+ * `readPdfFile` と同じ検査をして読むが、`withSharedReads` の中では、同じパスに
+ * 同じ配列を返す。
+ *
+ * 🔴 返った配列を**手放さない・書き換えない**。ほかの読み手と共有している。
+ * 文字の抽出の部品は、渡された配列を呼び出し側から使えなくするので
+ * （渡した後 `byteLength` が 0 になる）、こちらを渡してはいけない。`readPdfFile` を使う。
+ *
+ * `withSharedReads` の外（サービスを直接呼ぶテストなど）では、`readPdfFile` と同じ。
+ */
+export function readPdfFileShared(filePath: string): Promise<Uint8Array<ArrayBuffer>> {
+  const reads = sharedReads.getStore();
+  if (!reads) return readPdfFile(filePath);
+  let pending = reads.get(filePath);
+  if (!pending) {
+    pending = readPdfFile(filePath);
+    reads.set(filePath, pending);
+  }
+  return pending;
 }
 
 /**
