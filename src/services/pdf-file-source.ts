@@ -1,0 +1,118 @@
+/**
+ * ファイルを開いたまま、文字の抽出の部品（pdfjs-dist）が求める範囲だけを読む口（#59 の段階 2b）。
+ *
+ * PDF は末尾の `startxref` から相互参照表を読み、要るオブジェクトのバイト位置だけを
+ * 読めるように作られている（ISO 32000-2 §7.5.4・§7.5.5・§7.5.8）。部品はこの読み方を
+ * 持っていて、範囲を求めてくる。ここはその求めに、開いたファイルから答える。
+ *
+ * 実測（2026-12-05。53.5 MiB・3,700 ページの文書の 1,500 ページ目の文字）: ファイル全体を
+ * 読むと 53.5 MiB、ここを通すと 0.7 MiB。全ページを読むときは読む量は同じで、範囲の
+ * 求めが 600 回ほどになって 1.5〜2 秒遅い。全ページを回る呼び出しは、これまでどおり
+ * ファイル全体を読む（`loadDocument` の `readsEveryPage`）。
+ *
+ * 🔴 部品にファイルのパスを渡せば部品自身が範囲読みをするが、使わない。部品はファイルの
+ * 大きさを `lstat` で取るので、シンボリックリンクではリンク自身の大きさを読み、
+ * 範囲を誤る。ここでは開いたファイルの記述子から `fstat` で取る。開いた後でファイルが
+ * 置き換えられても、開いたファイルを読み続ける。
+ *
+ * 相互参照表が壊れている文書では、部品が組み直しのためにファイル全体を順に求めてくる
+ * （ISO 32000-2 Annex C.4）。その場合も、ここは求められた範囲を読むだけで、結果として
+ * 全体を読むことになる。
+ */
+
+import { type FileHandle, open } from 'node:fs/promises';
+import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { assertWithinFileSizeLimit } from '../utils/pdf-helpers.js';
+
+/** 1 回の求めで読む大きさ。16 KiB〜1 MiB で時間は変わらなかった（2026-12-05 実測）。 */
+export const RANGE_CHUNK_SIZE = 64 * 1024;
+
+/**
+ * 部品へ範囲を渡す口。読み終える（文書を `destroy` する）とファイルを閉じる。
+ *
+ * 読み取りに失敗したら、部品には何も渡さず `failure` に例外を残し、`onFailure` を呼ぶ。
+ * 部品には失敗を伝える口が無く、渡さなければ待ち続けるので、呼び出し側は
+ * `onFailure` で読み込みを止める（`loadDocument` を参照）。
+ */
+export class FileRangeTransport extends PDFDataRangeTransport {
+  failure: Error | null = null;
+  onFailure: ((error: Error) => void) | null = null;
+  private closed = false;
+
+  constructor(
+    private readonly handle: FileHandle,
+    length: number,
+    private readonly path: string,
+  ) {
+    super(length, null);
+  }
+
+  override requestDataRange(begin: number, end: number): void {
+    if (this.closed) return;
+    const chunk = new Uint8Array(end - begin);
+    this.handle.read(chunk, 0, chunk.length, begin).then(
+      ({ bytesRead }) => {
+        if (this.closed) return;
+        if (bytesRead < chunk.length) {
+          this.fail(
+            Object.assign(
+              new Error(
+                `The file "${this.path}" became shorter while it was being read ` +
+                  `(asked for ${chunk.length} bytes at offset ${begin}, got ${bytesRead}).`,
+              ),
+              { path: this.path },
+            ),
+          );
+          return;
+        }
+        this.onDataRange(begin, chunk);
+      },
+      (error: unknown) => {
+        if (!this.closed) this.fail(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  }
+
+  /** 部品が文書を閉じるとき（`destroy`）に呼ぶ。 */
+  override abort(): void {
+    void this.close();
+  }
+
+  /** ファイルを閉じる。何度呼んでもよい。 */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.handle.close().catch(() => undefined);
+  }
+
+  private fail(error: Error): void {
+    this.failure ??= error;
+    this.onFailure?.(error);
+  }
+}
+
+/**
+ * ファイルを開き、大きさを確かめて、範囲を渡す口を返す。
+ *
+ * 大きさの上限（`PDF_READER_MAX_FILE_SIZE_MB`）は、ファイル全体を読むときと同じに
+ * 当てる（SPEC-READER-COMMON-ERRORS-009。上限の扱いは #59 の段階 5 で決め直す）。
+ * パスの検査は呼び出し側（`validatePdfPath`）が済ませている前提。
+ */
+export async function openFileRange(filePath: string): Promise<FileRangeTransport> {
+  const handle = await open(filePath, 'r');
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile()) {
+      // ファイル全体を読む口（readFile）と同じ分類になるように、同じ形の例外にする
+      throw Object.assign(new Error(`EISDIR: illegal operation on a directory, read`), {
+        code: 'EISDIR',
+        path: filePath,
+      });
+    }
+    assertWithinFileSizeLimit(stats.size);
+    return new FileRangeTransport(handle, stats.size, filePath);
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error;
+  }
+}

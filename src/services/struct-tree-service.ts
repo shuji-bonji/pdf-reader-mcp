@@ -755,7 +755,8 @@ export async function extractStructuredText(
 
   const lang = cosTextOf(await resolved(libDoc, get(catalog, 'Lang')));
 
-  const jsDoc = await loadDocument(filePath);
+  // 文書全体の対応表を作るので、全ページを回る
+  const jsDoc = await loadDocument(filePath, { readsEveryPage: true });
   try {
     const idToText = await buildDocumentIdToTextMap(jsDoc);
 
@@ -926,7 +927,8 @@ export async function extractTables(
     };
   }
 
-  const jsDoc = await loadDocument(filePath);
+  // 文書全体の対応表を作るので、全ページを回る
+  const jsDoc = await loadDocument(filePath, { readsEveryPage: true });
   try {
     const idToText = await buildDocumentIdToTextMap(jsDoc);
 

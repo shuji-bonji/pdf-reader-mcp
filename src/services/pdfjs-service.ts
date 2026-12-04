@@ -30,6 +30,7 @@ import type {
   PdfMetadata,
   SearchMatch,
 } from '../types.js';
+import { validatePdfPath } from '../utils/error-handler.js';
 import { mapPagesInOrder } from '../utils/page-walk.js';
 import { getFileSize, readPdfFile, resolvePageNumbers } from '../utils/pdf-helpers.js';
 import {
@@ -45,6 +46,7 @@ import {
   flattenAlphaOverWhite,
   type Samples,
 } from './image-resampler.js';
+import { openFileRange, RANGE_CHUNK_SIZE } from './pdf-file-source.js';
 import { detectEncryption, lockedOut, openPdf } from './recover-service.js';
 import { DOCUMENT_METADATA_FIELDS, readDocumentXmp } from './xmp-service.js';
 
@@ -63,13 +65,56 @@ const PDFJS_VERBOSITY = 0; // VerbosityLevel.ERRORS
  */
 const IMAGE_OBJECT_TIMEOUT_MS = 10_000;
 
+/** `loadDocument` の読み方 */
+export interface LoadOptions {
+  /**
+   * 文書の全ページを回るか。`true` ならファイル全体を読んで渡し、`false`（既定）なら
+   * 部品が求める範囲だけを読む（#59 の段階 2b）。
+   *
+   * 全ページを回るときは、どちらでも読む量は同じで、範囲ごとに読むほうが 1.5〜2 秒
+   * 遅い（3,700 ページの文書で 3.4 秒と 5.3 秒。2026-12-05 実測）。決め方は、呼び出しが
+   * `pages` を受け取ったか。受け取っていなければ全ページを回る。
+   */
+  readsEveryPage?: boolean;
+}
+
 /**
  * Load a PDF document from a file path.
+ *
+ * Without `readsEveryPage`, only the byte ranges the library asks for are read
+ * (see `pdf-file-source.ts`); a page in the middle of a 53.5 MiB file costs well
+ * under 1 MiB of reading.
  */
-export async function loadDocument(filePath: string): Promise<PDFDocumentProxy> {
-  const data = await readPdfFile(filePath);
-  const doc = await getDocument({ data, useSystemFonts: true, verbosity: PDFJS_VERBOSITY }).promise;
-  return doc;
+export async function loadDocument(
+  filePath: string,
+  options: LoadOptions = {},
+): Promise<PDFDocumentProxy> {
+  if (options.readsEveryPage) {
+    const data = await readPdfFile(filePath);
+    return getDocument({ data, useSystemFonts: true, verbosity: PDFJS_VERBOSITY }).promise;
+  }
+
+  validatePdfPath(filePath);
+  const range = await openFileRange(filePath);
+  const task = getDocument({
+    range,
+    rangeChunkSize: RANGE_CHUNK_SIZE,
+    disableAutoFetch: true,
+    disableStream: true,
+    useSystemFonts: true,
+    verbosity: PDFJS_VERBOSITY,
+  });
+  // 部品には読み取りの失敗を伝える口が無い。止めないと、届かない範囲を待ち続ける
+  range.onFailure = () => {
+    void task.destroy();
+  };
+  try {
+    return await task.promise;
+  } catch (error) {
+    await range.close();
+    // 止めた理由（読み取りの失敗）があれば、部品の「止めた」ではなくそちらを投げる
+    throw range.failure ?? error;
+  }
 }
 
 /**
@@ -343,7 +388,7 @@ export async function extractText(
   options: ExtractTextOptions = {},
 ): Promise<PageText[]> {
   const [doc, resolution] = await Promise.all([
-    loadDocument(filePath),
+    loadDocument(filePath, { readsEveryPage: pages === undefined }),
     loadActualTextResolution(filePath),
   ]);
 
@@ -386,7 +431,7 @@ export async function searchText(
   pages?: string,
 ): Promise<SearchTextResult> {
   const [doc, resolution] = await Promise.all([
-    loadDocument(filePath),
+    loadDocument(filePath, { readsEveryPage: pages === undefined }),
     loadActualTextResolution(filePath),
   ]);
   const lowerQuery = query.toLowerCase();
@@ -477,7 +522,7 @@ export async function countImagesFromDoc(doc: PDFDocumentProxy, pages?: string):
  * Count images on specified pages.
  */
 export async function countImages(filePath: string, pages?: string): Promise<number> {
-  const doc = await loadDocument(filePath);
+  const doc = await loadDocument(filePath, { readsEveryPage: pages === undefined });
 
   try {
     return await countImagesFromDoc(doc, pages);
@@ -622,7 +667,7 @@ export async function extractImages(
   pages?: string,
   options: ExtractImagesOptions = {},
 ): Promise<ImageExtractionResult> {
-  const doc = await loadDocument(filePath);
+  const doc = await loadDocument(filePath, { readsEveryPage: pages === undefined });
 
   const format = options.format ?? 'png';
   const quality = options.quality ?? DEFAULT_IMAGE_QUALITY;
@@ -1469,7 +1514,7 @@ export async function analyzeAnnotations(
   filePath: string,
   pages?: string,
 ): Promise<AnnotationsAnalysis> {
-  const doc = await loadDocument(filePath);
+  const doc = await loadDocument(filePath, { readsEveryPage: pages === undefined });
 
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
