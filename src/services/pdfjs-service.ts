@@ -104,12 +104,23 @@ export async function loadDocument(
     useSystemFonts: true,
     verbosity: PDFJS_VERBOSITY,
   });
-  // 部品には読み取りの失敗を伝える口が無い。止めないと、届かない範囲を待ち続ける
-  range.onFailure = () => {
+  // 部品には読み取りの失敗を伝える口が無い。止めないと、届かない範囲を待ち続ける。
+  // 🔴 止めても `task.promise` は決着しない（相互参照表を組み直す途中で止めると、
+  // `destroy` は終わるが `promise` は待ち続ける。2026-12-05 実測）。失敗は別の約束で返す
+  let rejectOnFailure: (error: Error) => void = () => undefined;
+  const failed = new Promise<never>((_, reject) => {
+    rejectOnFailure = reject;
+  });
+  failed.catch(() => undefined);
+  range.onFailure = (error) => {
+    rejectOnFailure(error);
     void task.destroy();
   };
   try {
-    return await task.promise;
+    const doc = await Promise.race([task.promise, failed]);
+    // 開いた後は、求められた量に上限を当てない（SPEC-READER-COMMON-ERRORS-009 の 3）
+    range.opening = false;
+    return doc;
   } catch (error) {
     await range.close();
     // 止めた理由（読み取りの失敗）があれば、部品の「止めた」ではなくそちらを投げる

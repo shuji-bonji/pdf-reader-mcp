@@ -234,7 +234,7 @@ export async function renderPages(
   validatePdfPath(filePath);
   // 🔴 描画の部品の限界は、大きさの上限より先に確かめる。上限を超えたときの
   // FILE_TOO_LARGE は上限を上げるよう案内するが、4 GiB 以上は上げても描けない
-  // （0.26.0 はこの順が逆で、行き止まりの案内をしていた。SPEC-READER-RENDER-PAGE-003）
+  // （0.26.0 はこの順が逆で、行き止まりの案内をしていた。SPEC-READER-RENDER-PAGE-004）
   const { handle, size, mtimeMs } = await openPdfFile(filePath, {
     beforeSizeLimit: (bytes) => {
       if (bytes > MAX_RENDERER_FILE_BYTES) throw rendererFileTooLargeError(bytes);
@@ -259,7 +259,7 @@ export async function renderPages(
  * `unsigned long`。この WASM は 32 ビット）。4 GiB 以上のファイルは位置を表せない。
  * 断るときの code は `RENDERER_LIMIT_EXCEEDED`（`retryable: false`）。大きさの上限を
  * 上げても通らないので、`FILE_TOO_LARGE`（`retryable: true`）にはしない
- * （SPEC-READER-RENDER-PAGE-003）。
+ * （SPEC-READER-RENDER-PAGE-004）。
  */
 export const MAX_RENDERER_FILE_BYTES = 0xffff_ffff;
 

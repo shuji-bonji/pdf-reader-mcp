@@ -39,7 +39,11 @@ function sharingReads(server: McpServer): McpServer {
       name,
       config,
       // biome-ignore lint/suspicious/noExplicitAny: 同上
-      (...args: any[]) => withSharedReads(() => handler(...args)),
+      (...args: any[]) =>
+        withSharedReads(() => handler(...args), {
+          name,
+          args: typeof args[0] === 'object' && args[0] !== null ? args[0] : {},
+        }),
     )) as McpServer['registerTool'];
   return scoped;
 }

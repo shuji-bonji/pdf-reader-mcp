@@ -15,6 +15,7 @@ import {
 } from '../../services/text-extractability-service.js';
 import type { StructuredTextResult } from '../../types.js';
 import { formatStructuredTextMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerExtractStructuredText(server: McpServer): void {
   server.registerTool(
@@ -107,6 +108,10 @@ Examples:
       },
     },
     async (params: ExtractStructuredTextInput) => {
+      // 構造木を読むために、pages の有無にかかわらずファイル全体を読む
+      // （SPEC-READER-COMMON-ERRORS-009・011）
+      const refused = await refuseIfWholeReadTooLarge(params.file_path);
+      if (refused) return refused;
       // 🔴 構造木の読み取りと §9.10.1 の観測は別々に失敗しうる。
       const {
         text: structured,

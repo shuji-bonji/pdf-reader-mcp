@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { McpServer } from '@modelcontextprotocol/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeSparsePdf } from './sparse-pdf.js';
 
 /** ファイル全体を読んだパス */
 const reads: string[] = [];
@@ -321,15 +322,17 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
     expect(size).toBeGreaterThan(8 * 1024 * 1024);
   });
 
-  it('範囲ごとに読むときも、大きさの上限を当てる', async () => {
+  it('SPEC-READER-COMMON-ERRORS-009 範囲ごとに読むときは、大きさの上限を当てない', async () => {
+    // 0.28.0 までは範囲ごとに読むときも上限を当て、開いても読まずに閉じていた（案 C で変更）
     const saved = process.env.PDF_READER_MAX_FILE_SIZE_MB;
     process.env.PDF_READER_MAX_FILE_SIZE_MB = '1';
     try {
       const res = await call('get_page_count', { file_path: padded });
-      expect(res.isError).toBe(true);
-      expect(JSON.parse(res.text).code).toBe('FILE_TOO_LARGE');
-      // 上限を超えたファイルは、開いても読まずに閉じる
-      expect(ranged.bytes).toBe(0);
+      expect(res.isError, res.text).toBe(false);
+      expect(res.text.trim()).toBe('1');
+      // 8 MiB の文書の 1 MiB 未満しか読まない
+      expect(reads).toHaveLength(0);
+      expect(ranged.bytes).toBeLessThan(1024 * 1024);
       expect(ranged.closed).toBe(ranged.opened.length);
     } finally {
       if (saved === undefined) delete process.env.PDF_READER_MAX_FILE_SIZE_MB;
@@ -441,7 +444,7 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     }
   }
 
-  it('SPEC-READER-RENDER-PAGE-003 上限を上げても 4 GiB 以上は描画の部品の限界として断る', async () => {
+  it('SPEC-READER-RENDER-PAGE-004 上限を上げても 4 GiB 以上は描画の部品の限界として断る', async () => {
     const huge = hugeSparseFile();
     const res = await withSizeLimit('8192', () =>
       call('render_page', { file_path: huge, pages: '1' }),
@@ -462,7 +465,7 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     expect(ranged.closed).toBe(1);
   });
 
-  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなくても 4 GiB 以上は描画の部品の限界として断る', async () => {
+  it('SPEC-READER-RENDER-PAGE-004 上限を上げていなくても 4 GiB 以上は描画の部品の限界として断る', async () => {
     const huge = hugeSparseFile();
     const res = await withSizeLimit(undefined, () =>
       call('render_page', { file_path: huge, pages: '1' }),
@@ -477,18 +480,16 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     expect(ranged.closed).toBe(ranged.opened.length);
   });
 
-  it('SPEC-READER-RENDER-PAGE-003 上限を上げていなければ FILE_TOO_LARGE', async () => {
-    // 上限（既定 200 MiB。0.26.1 までは 50 MiB）を超え、4 GiB より小さい疎なファイル
+  it('SPEC-READER-RENDER-PAGE-004 4 GiB 未満なら上限を超えていても描く', async () => {
+    // 上限（既定 200 MiB）を超え、4 GiB より小さい疎なファイル。0.28.0 までは
+    // FILE_TOO_LARGE で断っていた（案 C で、範囲ごとに読む render_page には上限を当てない）
     const big = join(mkdtempSync(join(tmpdir(), 'render-big-')), 'big.pdf');
-    writeFileSync(big, '%PDF-1.7\n');
-    truncateSync(big, 256 * 1024 * 1024);
+    writeSparsePdf(big, 256 * 1024 * 1024);
     const res = await withSizeLimit(undefined, () =>
-      call('render_page', { file_path: big, pages: '1' }),
+      call('render_page', { file_path: big, pages: '1', dpi: 36 }),
     );
-    const body = JSON.parse(res.text);
-    expect(body.code).toBe('FILE_TOO_LARGE');
-    expect(body.next_actions?.[0]?.action).toBe('raise_size_limit');
-    expect(ranged.bytes).toBe(0);
+    expect(res.isError, res.text).toBe(false);
+    expect(res.text).toContain('Pages rendered: 1');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 描画の部品が扱えない大きさのファイルは RENDERER_LIMIT_EXCEEDED', async () => {

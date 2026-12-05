@@ -199,8 +199,8 @@ describe('SPEC-READER-COMMON-ERRORS-009 サイズの上限は環境変数で変�
     expect(err.hint).not.toContain('even when you ask for one page');
     // 0.28.0 から、全ページ・全オブジェクトを回らないツールは要る範囲だけを読む（#59 の段階 4）
     expect(err.hint).not.toContain('Most tools read the whole file');
-    expect(err.hint).toContain(
-      'Tools that go through every page or every object read the whole file',
-    );
+    // 0.29.0 から、上限は全体を読む読みにだけ当たる（#59 の段階 5・案 C）
+    expect(err.hint).toContain('The limit applies only to reads that load the whole file');
+    expect(err.hint).toContain('Tools that read only the ranges they need are not limited');
   });
 });

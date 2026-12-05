@@ -13,6 +13,7 @@ import {
 } from '../../services/text-extractability-service.js';
 import type { PageText } from '../../types.js';
 import { formatPageTextsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerReadText(server: McpServer): void {
   server.registerTool(
@@ -58,6 +59,11 @@ Examples:
       },
     },
     async (params: ReadTextInput) => {
+      // pages が無ければ全ページを回り、ファイル全体を読む（SPEC-READER-COMMON-ERRORS-009・011）
+      if (params.pages === undefined) {
+        const refused = await refuseIfWholeReadTooLarge(params.file_path);
+        if (refused) return refused;
+      }
       // 🔴 2 本を Promise.all に入れない。先に失敗したほうの理由だけが残り、
       // もう片方の答えが捨てられる（0.13.0 まではそうなっていた）。
       const {

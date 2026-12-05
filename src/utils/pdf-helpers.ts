@@ -5,7 +5,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, stat } from 'node:fs/promises';
 import { MAX_FILE_SIZE_ENV, maxFileSizeBytes } from '../constants.js';
-import { fileTooLargeError, PdfReaderError, validatePdfPath } from './error-handler.js';
+import { NEXT_ACTIONS, type NextAction } from '../errors.js';
+import {
+  fileTooLargeError,
+  MAX_WHOLE_READ_BYTES,
+  PdfReaderError,
+  validatePdfPath,
+  wholeReadTooLargeError,
+} from './error-handler.js';
 
 /**
  * `readFile` が返した `Buffer` を、複製を作らずに `Uint8Array` として渡す（#61）。
@@ -33,8 +40,8 @@ function ownedBytes(buffer: Buffer): Uint8Array<ArrayBuffer> {
 /**
  * Read a PDF file into a Uint8Array with size validation.
  *
- * The whole file is read on every call, even when the caller asks for one page.
- * The limit comes from `PDF_READER_MAX_FILE_SIZE_MB` (SPEC-READER-COMMON-ERRORS-009).
+ * The whole file is read into memory, so the size limit applies here
+ * (`PDF_READER_MAX_FILE_SIZE_MB`, SPEC-READER-COMMON-ERRORS-009 and 011).
  *
  * 呼ぶたびに新しい配列を返す。**受け取った側のもの**で、手放しても書き換えてもよい。
  * 同じ呼び出しの中で何度も読む側（`recover-service`）は `readPdfFileShared` を使う。
@@ -43,15 +50,69 @@ export async function readPdfFile(filePath: string): Promise<Uint8Array<ArrayBuf
   validatePdfPath(filePath);
 
   const fileStats = await stat(filePath);
-  assertWithinFileSizeLimit(fileStats.size);
+  assertWholeReadAllowed(filePath, fileStats.size);
 
   return ownedBytes(await readFile(filePath));
 }
 
 /**
+ * `pages` を渡せば全体を読まずに済むツール（#59 の段階 2b。文字の抽出の部品は `pages` を
+ * 受け取れば範囲だけを読む）。`summarize`・`extract_tables`・`extract_structured_text` は
+ * `pages` の有無にかかわらず全体を読むので入れない。
+ */
+const PAGE_RANGE_TOOLS = new Set([
+  'read_text',
+  'search_text',
+  'read_images',
+  'inspect_annotations',
+]);
+
+/**
+ * いまの呼び出しで、`filePath` を全体を読まずに読む手（同じツールに `pages` を渡す）。
+ * 呼び出しの外・`pages` を受け取れないツール・すでに `pages` を渡しているとき・別のファイル
+ * のときは `undefined`。
+ */
+function passPagesFor(filePath: string): NextAction | undefined {
+  const tool = sharedReads.getStore()?.tool;
+  if (!tool || !PAGE_RANGE_TOOLS.has(tool.name)) return undefined;
+  if (tool.args.pages !== undefined || tool.args.file_path !== filePath) return undefined;
+  const extra = tool.name === 'search_text' ? { query: tool.args.query } : {};
+  return NEXT_ACTIONS.passPages(tool.name, filePath, extra);
+}
+
+/**
+ * ファイル全体をメモリーに読む読みを、ファイルの大きさで許すかを確かめる。
+ *
+ * 1. 2,147,483,647 バイトを超えるファイルは、上限の値にかかわらず断る（Node の `fs.readFile`
+ *    が読めない。SPEC-READER-COMMON-ERRORS-011）。上限を上げる手は案内しない。
+ * 2. 上限を超えるファイルは断る（SPEC-READER-COMMON-ERRORS-009）。`pages` を渡せば全体を
+ *    読まずに済むツールなら、その手を先に案内する。
+ */
+export function assertWholeReadAllowed(filePath: string, sizeBytes: number): void {
+  const pages = passPagesFor(filePath);
+  if (sizeBytes > MAX_WHOLE_READ_BYTES) {
+    throw wholeReadTooLargeError({
+      sizeBytes,
+      next: pages ?? NEXT_ACTIONS.passPages('read_text', filePath),
+    });
+  }
+  const limit = maxFileSizeBytes();
+  if (sizeBytes > limit) {
+    throw fileTooLargeError({
+      subject: 'The file',
+      sizeBytes,
+      limitBytes: limit,
+      envVar: MAX_FILE_SIZE_ENV,
+      before: pages,
+    });
+  }
+}
+
+/**
  * ローカルのファイルの大きさを上限と比べ、超えていれば `FILE_TOO_LARGE` を投げる
- * （SPEC-READER-COMMON-ERRORS-009）。ファイル全体を読む口と、範囲ごとに読む口
- * （`pdf-file-source.ts`）の両方が使う。
+ * （SPEC-READER-COMMON-ERRORS-009）。全オブジェクトを解析する読み（`analyzeStructure`）と、
+ * 相互参照表を組み直すために全体を読む範囲読み（`FileRangeTransport`・`FileByteSource`）が使う。
+ * 範囲だけを読む読みには当てない（#59 の段階 5・案 C）。
  */
 export function assertWithinFileSizeLimit(sizeBytes: number): void {
   const limit = maxFileSizeBytes();
@@ -74,6 +135,8 @@ export function assertWithinFileSizeLimit(sizeBytes: number): void {
  * （次の呼び出しまでにファイルが変わりうるし、大きなバイト列を抱え続けたくない）。
  */
 interface CallStore {
+  /** いまのツールの名前と引数（`FILE_TOO_LARGE` の `next_actions` を組むため。SPEC-READER-COMMON-ERRORS-009） */
+  tool?: { name: string; args: Record<string, unknown> };
   /** パス → ファイル全体（#61） */
   reads: Map<string, Promise<Uint8Array<ArrayBuffer>>>;
   /** パス → 範囲ごとに読む読み口（#59 の段階 4。`services/file-byte-source.ts`） */
@@ -95,8 +158,11 @@ export function callStore(): CallStore | undefined {
  *
  * `run` が終わったら（成功しても失敗しても）、呼び出しの中で開いた読み口を閉じる。
  */
-export function withSharedReads<T>(run: () => T): T {
-  const store: CallStore = { reads: new Map(), sources: new Map(), cleanups: [] };
+export function withSharedReads<T>(
+  run: () => T,
+  tool?: { name: string; args: Record<string, unknown> },
+): T {
+  const store: CallStore = { tool, reads: new Map(), sources: new Map(), cleanups: [] };
   return sharedReads.run(store, () => {
     const cleanup = async () => {
       await Promise.all(store.cleanups.splice(0).map((c) => c()));

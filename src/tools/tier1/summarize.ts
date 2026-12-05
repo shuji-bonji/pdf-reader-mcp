@@ -30,6 +30,7 @@ import type {
   XmpDeclarations,
 } from '../../types.js';
 import { formatSummaryMarkdown } from '../../utils/formatter.js';
+import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 /**
  * Derive "what to call next" from the summary's own observations (#24).
@@ -183,6 +184,9 @@ Examples:
       },
     },
     async (params: SummarizeInput) => {
+      // 全ページを回るのでファイル全体を読む（SPEC-READER-COMMON-ERRORS-009・011）
+      const refused = await refuseIfWholeReadTooLarge(params.file_path);
+      if (refused) return refused;
       // 🔴 4 つの読みは別々に失敗しうる。Promise.all に入れると、先に失敗した
       // ものの理由だけが残り、ほかの 3 つの答えが捨てられる。
       // 3 つは同じ pdfjs の文書から取るので、文書が開けなければ 3 つとも同じ理由になる。

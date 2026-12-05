@@ -12,6 +12,7 @@ import { type ExtractTablesInput, ExtractTablesSchema } from '../../schemas/tier
 import { extractTables } from '../../services/struct-tree-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatTablesMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerExtractTables(server: McpServer): void {
   server.registerTool(
@@ -64,6 +65,10 @@ Examples:
       },
     },
     async (params: ExtractTablesInput) => {
+      // 構造木を読むために、pages の有無にかかわらずファイル全体を読む
+      // （SPEC-READER-COMMON-ERRORS-009・011）
+      const refused = await refuseIfWholeReadTooLarge(params.file_path);
+      if (refused) return refused;
       try {
         const result = await extractTables(params.file_path, params.pages);
         const raw =

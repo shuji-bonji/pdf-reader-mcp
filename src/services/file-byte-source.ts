@@ -20,8 +20,9 @@
 import { fstatSync, readSync } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import type { ByteSource } from 'normativepdf';
+import { maxFileSizeBytes } from '../constants.js';
 import { fileChangedError } from '../utils/error-handler.js';
-import { callStore } from '../utils/pdf-helpers.js';
+import { assertWithinFileSizeLimit, callStore } from '../utils/pdf-helpers.js';
 import { describeChange, openPdfFile, RANGE_CHUNK_SIZE } from './pdf-file-source.js';
 
 /** 保存しておく塊の数（64 KiB × 64 = 4 MiB）。 */
@@ -46,6 +47,10 @@ export class FileByteSource implements ByteSource {
     const s = Math.max(0, Math.min(start, this.length));
     const e = Math.max(s, Math.min(end, this.length));
     if (e === s) return new Uint8Array(0);
+    // recover は相互参照表を組み直すとき、ファイル全体を 1 回に読み、その長さの配列を作る
+    // （ISO 32000-2 Annex C.4）。1 回の長さに大きさの上限を当てる（SPEC-READER-COMMON-ERRORS-009
+    // の 3）。保存する塊は 64 個までなので、読んだ量の合計はメモリーを表さない
+    if (e - s > maxFileSizeBytes()) assertWithinFileSizeLimit(this.length);
     const size = this.blockSize;
     const first = Math.floor(s / size);
     const last = Math.floor((e - 1) / size);
@@ -106,7 +111,7 @@ export class FileByteSource implements ByteSource {
   }
 }
 
-/** ファイルを開き、大きさの上限を確かめて読み口を返す。閉じるのは呼び出し側。 */
+/** ファイルを開いて読み口を返す。閉じるのは呼び出し側。 */
 export async function openFileByteSource(filePath: string): Promise<FileByteSource> {
   const { handle, size, mtimeMs } = await openPdfFile(filePath);
   return new FileByteSource(handle, size, mtimeMs, filePath);

@@ -5,6 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.0] - 2026-12-05
+
+Proposed version: 0.29.0. Tool inputs and the shape of successful responses do not change.
+
+### Changed
+
+- **The size limit of a local file applies only to reads whose memory grows with the file**
+  (#59 stage 5 and #56, option C; OpenSpec change `size-limit-for-whole-reads`). Since 0.28.0
+  most tools read only the byte ranges they need. Measured on 0.28.0 with files of 1 GiB and
+  2.5 GiB of filler data and the limit lifted, those tools peaked at about 150 MiB at both
+  sizes, so `PDF_READER_MAX_FILE_SIZE_MB` was refusing files it did not need to protect against.
+  The limit now applies only to:
+  - reads that load the whole file: `read_text`, `search_text`, `read_images` and
+    `inspect_annotations` without `pages`, and `summarize`, `extract_tables` and
+    `extract_structured_text` (about 1.1 times the file);
+  - `inspect_structure` and `compare_structure`, which parse every object (about 2.1 times);
+  - rebuilding a damaged cross-reference table, which reads the whole file (ISO 32000-2
+    Annex C.4).
+
+  `get_page_count`, `get_metadata`, `inspect_catalog`, `inspect_fonts`, `inspect_signatures`,
+  `inspect_tags`, `locate_objects`, `render_page`, and the four page tools given `pages` now
+  read a file over the limit instead of refusing it. `render_page` still refuses a file of
+  4 GiB or more with `RENDERER_LIMIT_EXCEEDED`.
+- **`FILE_TOO_LARGE` from a page tool called without `pages` first suggests passing `pages`.**
+  `next_actions` is the same tool with `{ file_path, pages: "1" }` (and `query` for
+  `search_text`), then `raise_size_limit`. The hint says which reads the limit applies to.
+
+### Fixed
+
+- **A file over 2 GiB given to a read that loads the whole file returned `INTERNAL_ERROR`**
+  (SPEC-READER-COMMON-ERRORS-011). Node's `fs.readFile` cannot read more than 2,147,483,647
+  bytes, so this happened whenever the limit was raised above 2,048 MiB; `summarize` even
+  answered with `isError: false` and wrote `NOT DONE — INTERNAL_ERROR` in its reading scope.
+  Such a file is now refused with `FILE_TOO_LARGE` before it is read, with `limit_bytes`
+  2147483647, no `env_var` and no `raise_size_limit` (raising the limit cannot help), and a
+  call with `pages` as the next action. It was not caught because the default limit (200 MiB)
+  kept such files away from these reads, and no test used a file over 2 GiB.
+- **A read of the text component that was stopped while the document was being opened could
+  wait for ever.** Stopping the component (`destroy`) ends, but its loading promise never
+  settles, so `loadDocument` now returns the reason it stopped through a promise of its own.
+  Found while stopping a cross-reference rebuild at the size limit.
+
+### Measured
+
+- Golden A/B, tools/list and the memory of the new behaviour: see the change record
+  (`openspec/changes/size-limit-for-whole-reads/record.md`).
+
 ## [0.28.0] - 2026-12-05
 
 Proposed version: 0.28.0 (decided 2026-12-05). Tool inputs and the shape of successful

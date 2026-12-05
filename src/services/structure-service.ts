@@ -37,6 +37,8 @@ import {
 } from '@normativepdf/recover';
 import { type CosObject, decodeTextString, inheritedAttribute, readPageTree } from 'normativepdf';
 import type { CatalogEntry, ObjectStats, PageTreeInfo, StructureAnalysis } from '../types.js';
+import { validatePdfPath } from '../utils/error-handler.js';
+import { assertWithinFileSizeLimit, getFileSize } from '../utils/pdf-helpers.js';
 import { lockedOut, openPdf } from './recover-service.js';
 
 /**
@@ -62,6 +64,11 @@ const MAX_MEDIA_BOX_SAMPLES = 5;
  * 「目録から `/Pages` に届かない」文書は同じ形になる。
  */
 export async function analyzeStructure(filePath: string): Promise<StructureAnalysis> {
+  // 全オブジェクトを解析するので、メモリーがファイルの大きさとともに増える（1 GiB で
+  // 2,292 MiB、2.5 GiB で 5,308 MiB。2026-12-05 実測）。開く前に上限を当てる
+  // （SPEC-READER-COMMON-ERRORS-009 の 2）
+  validatePdfPath(filePath);
+  assertWithinFileSizeLimit(await getFileSize(filePath));
   const { doc, scope } = await openPdf(filePath);
   const locked = lockedOut(scope);
   const catalog = asDict(await doc.getCatalog().catch(() => null));

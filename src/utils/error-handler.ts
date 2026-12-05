@@ -70,20 +70,64 @@ export function fileTooLargeError(params: {
   sizeBytes: number;
   limitBytes: number;
   envVar: string;
+  /**
+   * `raise_size_limit` の前に置く手（`pages` を渡せば全体を読まずに済むツールを `pages`
+   * 無しで呼んだとき。SPEC-READER-COMMON-ERRORS-009）。
+   */
+  before?: NextAction;
 }): PdfReaderError {
-  const { subject, sizeBytes, limitBytes, envVar } = params;
+  const { subject, sizeBytes, limitBytes, envVar, before } = params;
   const enough = Math.ceil(sizeBytes / MIB);
+  // ローカルのファイルの上限は、全体を読む読みにだけ当たる（#59 の段階 5・案 C）。
+  // read_url の上限は、ダウンロードした本文をメモリーに持つので、どの呼び出しにも当たる
+  const scope =
+    envVar === MAX_FILE_SIZE_ENV
+      ? 'The limit applies only to reads that load the whole file into memory or parse every ' +
+        'object: read_text, search_text, read_images and inspect_annotations called without ' +
+        'pages, summarize, extract_tables, extract_structured_text, inspect_structure, ' +
+        'compare_structure, and rebuilding a damaged cross-reference table. Tools that read ' +
+        'only the ranges they need are not limited.'
+      : 'The whole download is held in memory, so its time and memory grow with the file.';
   return new PdfReaderError(
     `${subject} is ${formatMib(sizeBytes)}, over this server's limit of ${formatMib(limitBytes)}.`,
     'FILE_TOO_LARGE',
     "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
-      `Annex C). To read this file, set the environment variable ${envVar} (in MiB) to ` +
-      `${enough} or more in the configuration that starts this server, then start the server ` +
-      'again. Tools that go through every page or every object read the whole file into ' +
-      `memory, so their time and memory grow with the file. ${NO_SPLIT_TOOL}`,
+      `Annex C). To read this file this way, set the environment variable ${envVar} (in MiB) ` +
+      `to ${enough} or more in the configuration that starts this server, then start the ` +
+      `server again. ${scope} ${NO_SPLIT_TOOL}`,
     'FILE_TOO_LARGE',
-    [NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
+    [...(before ? [before] : []), NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
     { size_bytes: sizeBytes, limit_bytes: limitBytes, env_var: envVar },
+  );
+}
+
+/**
+ * ファイル全体を 1 回に読める大きさの最大（Node 22 の `fs.readFile` の限界 `kIoMaxLength`）。
+ * これを超えるファイルは、上限を上げても全体を読めない（SPEC-READER-COMMON-ERRORS-011）。
+ */
+export const MAX_WHOLE_READ_BYTES = 2_147_483_647;
+
+/**
+ * 2 GiB を超えるファイルを全体を読む読みに渡した（SPEC-READER-COMMON-ERRORS-011）。
+ * 上限を上げても読めないので `raise_size_limit` を案内せず、範囲ごとに読む手を案内する。
+ */
+export function wholeReadTooLargeError(params: {
+  sizeBytes: number;
+  next: NextAction;
+}): PdfReaderError {
+  const { sizeBytes, next } = params;
+  return new PdfReaderError(
+    `The file is ${formatMib(sizeBytes)}; reads that load the whole file can take at most ` +
+      `${formatMib(MAX_WHOLE_READ_BYTES)}.`,
+    'FILE_TOO_LARGE',
+    'This is a limit of the runtime this server runs on (one file read can be at most ' +
+      `${MAX_WHOLE_READ_BYTES} bytes), not a limit of the PDF format and not a setting of this ` +
+      `server, so raising ${MAX_FILE_SIZE_ENV} does not change it. Tools that read only the ` +
+      'ranges they need can read this file: pass pages. ' +
+      NO_SPLIT_TOOL,
+    'FILE_TOO_LARGE',
+    [next],
+    { size_bytes: sizeBytes, limit_bytes: MAX_WHOLE_READ_BYTES },
   );
 }
 

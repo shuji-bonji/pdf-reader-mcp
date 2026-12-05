@@ -22,6 +22,7 @@
 
 import { type FileHandle, open } from 'node:fs/promises';
 import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { maxFileSizeBytes } from '../constants.js';
 import { fileChangedError } from '../utils/error-handler.js';
 import { assertWithinFileSizeLimit } from '../utils/pdf-helpers.js';
 
@@ -38,6 +39,15 @@ export const RANGE_CHUNK_SIZE = 64 * 1024;
 export class FileRangeTransport extends PDFDataRangeTransport {
   failure: Error | null = null;
   onFailure: ((error: Error) => void) | null = null;
+  /**
+   * 文書を開いている間か。開く間に求められた量の合計に、大きさの上限を当てる
+   * （SPEC-READER-COMMON-ERRORS-009 の 3）。部品は相互参照表が使えないと、開く途中で
+   * まだ読んでいない塊をすべて求め（ISO 32000-2 Annex C.4 の組み直し）、受け取った範囲を
+   * 文書を閉じるまで持つ。開いた後（ページを読む間）は数えない。`loadDocument` が下ろす。
+   */
+  opening = true;
+  /** 開く間に求められたバイト数の合計 */
+  requestedWhileOpening = 0;
   private closed = false;
 
   constructor(
@@ -51,6 +61,19 @@ export class FileRangeTransport extends PDFDataRangeTransport {
 
   override requestDataRange(begin: number, end: number): void {
     if (this.closed) return;
+    if (this.opening) {
+      this.requestedWhileOpening += end - begin;
+      if (this.requestedWhileOpening > maxFileSizeBytes()) {
+        try {
+          assertWithinFileSizeLimit(this.size);
+        } catch (error) {
+          // 部品の求めの中から同期に文書を止めると、部品が止まったまま戻らない（2026-12-05
+          // 実測）。FILE_CHANGED と同じく、求めから戻った後で止める
+          setImmediate(() => this.fail(error as Error));
+          return;
+        }
+      }
+    }
     const chunk = new Uint8Array(end - begin);
     // SPEC-READER-COMMON-ERRORS-010: 読む前に、開いたときから書き換わっていないかを見る
     this.handle
@@ -103,14 +126,15 @@ export class FileRangeTransport extends PDFDataRangeTransport {
  * 大きさを返す。文字の抽出の部品へ範囲を渡す口（`openFileRange`）と、描画の部品へ
  * 範囲を渡す口（`page-renderer.ts`。#59 の段階 3）が使う。
  *
- * 大きさの上限（`PDF_READER_MAX_FILE_SIZE_MB`）は、ファイル全体を読むときと同じに
- * 当てる（SPEC-READER-COMMON-ERRORS-009。上限の扱いは #59 の段階 5 で決め直す）。
+ * 大きさの上限（`PDF_READER_MAX_FILE_SIZE_MB`）は、ここでは当てない。範囲だけを読む読みの
+ * メモリーはファイルの大きさで変わらない（#59 の段階 5・案 C。SPEC-READER-COMMON-ERRORS-009）。
+ * 相互参照表を組み直すために全体を読むときだけ、読み口の側で当てる。
  * パスの検査は呼び出し側（`validatePdfPath`）が済ませている前提。
  * 失敗したときはファイルを閉じてから投げる。成功したときに閉じるのは呼び出し側。
  *
- * `beforeSizeLimit` は、大きさの上限を当てる前に大きさを渡して呼ぶ。投げればそれが
- * 先に返る。`render_page` が、上限を上げても描けない大きさを先に断るのに使う
- * （SPEC-READER-RENDER-PAGE-003）。
+ * `beforeSizeLimit` は、開いたファイルの大きさを渡して呼ぶ。投げれば開いたファイルを閉じて
+ * それを返す。`render_page` が、描画の部品が扱えない大きさを断るのに使う
+ * （SPEC-READER-RENDER-PAGE-004）。
  */
 export async function openPdfFile(
   filePath: string,
@@ -127,7 +151,6 @@ export async function openPdfFile(
       });
     }
     options.beforeSizeLimit?.(stats.size);
-    assertWithinFileSizeLimit(stats.size);
     return { handle, size: stats.size, mtimeMs: stats.mtimeMs };
   } catch (error) {
     await handle.close().catch(() => undefined);

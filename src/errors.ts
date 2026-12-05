@@ -23,7 +23,7 @@
  * - PDF 固有: `FILE_TOO_LARGE`（大きさの上限を超えた。上限は環境変数で変えられる）
  * - reader 固有: `RENDERER_NOT_AVAILABLE`（render_page の描画の部品が読み込めない）
  * - reader 固有: `RENDERER_LIMIT_EXCEEDED`（render_page の描画の部品が扱えない大きさのファイル。
- *   4 GiB 以上。部品のファイルの位置が 32 ビット。SPEC-READER-RENDER-PAGE-003）
+ *   4 GiB 以上。部品のファイルの位置が 32 ビット。SPEC-READER-RENDER-PAGE-004）
  * - システム: `INTERNAL_ERROR`
  *
  * 共通語彙と同じ意味の別名を作らない（pdf-agent-stack docs/specs/06 §2.3）。
@@ -212,6 +212,16 @@ export const NEXT_ACTIONS = {
       ? `Set the environment variable ${envVar} (in MiB) in the configuration that starts this server, then start the server again.`
       : 'Raise the size limit of this server with its environment variables, then start the server again.',
     example: envVar && mib !== undefined ? { env: { [envVar]: String(mib) } } : undefined,
+  }),
+  /**
+   * `pages` を渡せば全体を読まずに済むツールを、`pages` 無しで呼んで断ったときの手
+   * （SPEC-READER-COMMON-ERRORS-009・011）。`action` はツールの名前（005 の一覧の外の値は使わない）。
+   */
+  passPages: (tool: string, filePath: string, extra: Record<string, unknown> = {}): NextAction => ({
+    action: tool,
+    reason:
+      'Pass pages to read only those pages. Reading only the ranges they need is not limited by the size of the file.',
+    example: { file_path: filePath, pages: '1', ...extra },
   }),
   retryLater: (): NextAction => ({
     action: 'retry_later',
