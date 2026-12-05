@@ -810,7 +810,10 @@ export function formatCatalogMarkdown(inv: CatalogInventory): string {
   const o = catalogStatusLine(inv.outlines);
   if (o) lines.push(o);
   else if (!('status' in inv.outlines)) {
-    lines.push(`- **Items**: ${inv.outlines.count} (max depth ${inv.outlines.maxDepth})`);
+    lines.push(
+      `- **Items**: ${inv.outlines.count} (max depth ${inv.outlines.maxDepth})` +
+        (inv.outlines.start > 1 ? `, listed from item ${inv.outlines.start}` : ''),
+    );
     for (const item of inv.outlines.items) {
       const target =
         item.page !== null
@@ -825,8 +828,9 @@ export function formatCatalogMarkdown(inv: CatalogInventory): string {
       );
     }
     if (inv.outlines.truncated) {
+      const next = inv.outlines.start + inv.outlines.items.length;
       lines.push(
-        `- … ${inv.outlines.count - inv.outlines.items.length} more (raise max_outline_items)`,
+        `- … ${inv.outlines.count - next + 1} more (pass outline_start: ${next} to continue)`,
       );
     }
   }

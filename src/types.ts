@@ -377,6 +377,12 @@ export interface StructuredElement {
    * Present only when `include_bbox` was requested and something has to be said.
    */
   boxNote?: string;
+  /**
+   * Pages of this element outside the `pages` range, whose rectangles were not measured
+   * (#76), in the form `pages` takes (`"1-3,7"`). Present only when both `pages` and
+   * `include_bbox` were given and the element reaches past the range.
+   */
+  boxesOmittedPages?: string;
 }
 
 /** How an element's rectangle was arrived at (Issue #20, stage 2). */
@@ -733,8 +739,11 @@ export interface OutlinesInfo {
   /** All items in the tree, counted by walking `/First` / `/Next` (not `/Count`, which may be wrong). */
   count: number;
   maxDepth: number;
-  /** The first `max_outline_items` items in document order. */
+  /** Up to `max_outline_items` items in document order, starting at item `start`. */
   items: OutlineItemInfo[];
+  /** The position of `items[0]` in document order, counted from 1 (`outline_start`). */
+  start: number;
+  /** Items remain after the last one returned. */
   truncated: boolean;
 }
 

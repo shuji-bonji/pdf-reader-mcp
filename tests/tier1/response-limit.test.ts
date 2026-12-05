@@ -179,3 +179,86 @@ describe('truncateMarkdown', () => {
     expect(truncateMarkdown('hello', 'x', LIMIT)).toEqual({ text: 'hello', truncated: false });
   });
 });
+
+describe('formatJsonWithinLimit — キーが整数のオブジェクトと、切れない項目（#79）', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-003: ページ番号をキーに持つオブジェクトはキーの境目で切り、ほかの項目を返す', () => {
+    const byPage: Record<number, number> = {};
+    for (let p = 1; p <= 400; p++) byPage[p] = p % 3;
+    const value = { totalAnnotations: 0, bySubtype: {}, byPage, annotations: [], hasLinks: false };
+    const out = formatJsonWithinLimit(value, {
+      hint: pagesHint('inspect_annotations'),
+      pageKeyed: true,
+      limit: LIMIT,
+    });
+    expect(out.length).toBeLessThanOrEqual(LIMIT);
+    const body = JSON.parse(out);
+    expect(body.totalAnnotations).toBe(0);
+    expect(body.bySubtype).toEqual({});
+    expect(body.hasLinks).toBe(false);
+    expect(body.truncation.path).toBe('byPage');
+    expect(body.truncation.total).toBe(400);
+    const keys = Object.keys(body.byPage).map(Number);
+    expect(body.truncation.returned).toBe(keys.length);
+    expect(keys).toEqual(Array.from({ length: keys.length }, (_, i) => i + 1));
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.length).toBeLessThan(400);
+    // 返したキーの値は元のまま
+    for (const k of keys) expect(body.byPage[k]).toBe(byPage[k]);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-003: 返していないキーを omittedPages に書き、案内に同じ範囲を書く', () => {
+    const byPage: Record<number, number> = {};
+    for (let p = 1; p <= 400; p++) byPage[p] = 0;
+    const out = formatJsonWithinLimit(
+      { scope: { requestedPages: 'all' }, byPage },
+      { hint: pagesHint('inspect_annotations'), pageKeyed: true, limit: LIMIT },
+    );
+    const body = JSON.parse(out);
+    const n = Object.keys(body.byPage).length;
+    expect(body.truncation.omittedPages).toBe(`${n + 1}-400`);
+    expect(body.scope.notReturnedPages).toBe(`${n + 1}-400`);
+    expect(body.truncation.hint).toContain(`pages: "${n + 1}-400"`);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-003: キーが整数でないオブジェクトは切らない', () => {
+    const names: Record<string, string> = {};
+    for (let i = 0; i < 300; i++) names[`name${i}`] = 'x'.repeat(5);
+    const value = { names, items: [{ v: 'a'.repeat(30) }, { v: 'b'.repeat(30) }] };
+    const out = formatJsonWithinLimit(value, {
+      hint: noNarrowingHint('inspect_fonts'),
+      limit: LIMIT,
+    });
+    const body = JSON.parse(out);
+    expect(body.truncation.path).not.toBe('names');
+    // 残した names は元のキーを全部持つか、項目ごと外されている（キーの境目で切っていない）
+    if (body.names !== undefined) expect(Object.keys(body.names).length).toBe(300);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-004: 切れない大きな項目を外し、短い項目を残す', () => {
+    const names: Record<string, number> = {};
+    for (let i = 0; i < 3_000; i++) names[`k${i}`] = i;
+    const value = { count: 3, ok: true, empty: [], none: null, names };
+    const out = formatJsonWithinLimit(value, {
+      hint: noNarrowingHint('inspect_fonts'),
+      limit: LIMIT,
+    });
+    expect(out.length).toBeLessThanOrEqual(LIMIT);
+    const body = JSON.parse(out);
+    expect(body.count).toBe(3);
+    expect(body.ok).toBe(true);
+    expect(body.empty).toEqual([]);
+    expect(body.none).toBeNull();
+    expect(body.names).toBeUndefined();
+    expect(body.truncation.droppedKeys).toEqual(['names']);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-004: 何も返せなかったとき、pages を持つツールの案内は狭い pages を渡す手を書く', () => {
+    const hint = pagesHint('inspect_annotations')({
+      truncated: true,
+      limitChars: LIMIT,
+      droppedKeys: ['byPage'],
+    });
+    expect(hint).toContain('narrower pages range');
+    expect(hint).not.toContain('items above');
+  });
+});

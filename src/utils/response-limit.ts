@@ -12,9 +12,13 @@
  * 1. 値をそのまま直列化して上限に収まれば、何もしない（応答は変わらない）。
  * 2. 収まらなければ、値の中でいちばん大きな配列（オブジェクトのキーを辿って届くもの）を、
  *    要素の境目で切る。残す要素の数は、上限に収まる最大の数にする。
+ *    キーがすべて整数のオブジェクト（`inspect_annotations` の `byPage` のように、
+ *    ページ番号をキーに持つもの）も配列と同じく扱い、キーの境目で切る（#79）。
  * 3. 要素 1 つでも収まらないとき（1 ページの本文が上限より長い、など）は、
  *    その 1 つを残し、いちばん長い文字列を上限に収まる長さで切る。
- * 4. 何をどれだけ切ったかを、応答の先頭の `truncation` に書く。
+ * 4. それでも収まらなければ、根のオブジェクトの短い項目（数・文字列・真偽値・null・
+ *    空の配列とオブジェクト）を残し、ほかの項目を外して名前を `droppedKeys` に書く（#79）。
+ * 5. 何をどれだけ切ったかを、応答の先頭の `truncation` に書く。
  *    ページを持つ要素（`page` か `pages`）を切ったときは、返していないページを
  *    `omittedPages`（`pages` の引数にそのまま渡せる形）に書く。
  *
@@ -63,6 +67,11 @@ export interface ResponseTruncation {
   nestedCuts?: ListCut[];
   /** 要素 1 つでも上限に収まらず、文字列を短くしたとき。 */
   cutStrings?: StringCut[];
+  /**
+   * 配列・キーが整数のオブジェクト・文字列を切っても収まらず、根のオブジェクトから
+   * 外した項目の名前。短い項目（数・文字列・真偽値・null・空の配列とオブジェクト）は残す。
+   */
+  droppedKeys?: string[];
   /** このツールで残りを取る手。取る手が無いときは、無いと書く。 */
   hint: string;
 }
@@ -118,21 +127,49 @@ function serialize(value: unknown, indent = ''): string {
     .join(',\n')}\n${indent}}`;
 }
 
-/** 値の中のすべての配列を、直列化した長さとともに集める（配列の要素の中も辿る）。 */
-function findArrays(
-  value: Json,
-  path: string[],
-  out: Array<{ path: string[]; size: number; length: number }>,
-): void {
+/**
+ * キーがすべて整数（`/^\d+$/`）で 2 つ以上のキーを持つオブジェクトか。
+ *
+ * `inspect_annotations` の `byPage` のように、ページ番号をキーに持つ表である。
+ * 項目の名前が意味を持つオブジェクト（応答の根など）は切る対象にしない。切ると項目ごと消える。
+ * JavaScript のオブジェクトは整数のキーを昇順に並べるので、前から残せば番号の若い順に残る。
+ */
+function isIntegerKeyed(value: Json): value is { [key: string]: Json } {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length > 1 && keys.every((k) => /^\d+$/.test(k));
+}
+
+/** 切れる入れ物（配列と、キーがすべて整数のオブジェクト）。 */
+interface Cuttable {
+  path: string[];
+  size: number;
+  length: number;
+  keyed: boolean;
+}
+
+/**
+ * 値の中の切れる入れ物を、直列化した長さとともに集める（要素の中も辿る）。
+ * 配列と、キーがすべて整数のオブジェクト（#79）。
+ */
+function findCuttables(value: Json, path: string[], out: Cuttable[]): void {
   if (Array.isArray(value)) {
-    out.push({ path, size: serialize(value).length, length: value.length });
+    out.push({ path, size: serialize(value).length, length: value.length, keyed: false });
     value.forEach((v, i) => {
-      findArrays(v, [...path, String(i)], out);
+      findCuttables(v, [...path, String(i)], out);
     });
     return;
   }
   if (value !== null && typeof value === 'object') {
-    for (const [k, v] of Object.entries(value)) findArrays(v, [...path, k], out);
+    if (isIntegerKeyed(value)) {
+      out.push({
+        path,
+        size: serialize(value).length,
+        length: Object.keys(value).length,
+        keyed: true,
+      });
+    }
+    for (const [k, v] of Object.entries(value)) findCuttables(v, [...path, k], out);
   }
 }
 
@@ -272,19 +309,28 @@ export function formatJsonWithinLimit(
     };
   };
   for (let round = 0; round < 64; round++) {
-    const arrays: Array<{ path: string[]; size: number; length: number }> = [];
-    findArrays(current, [], arrays);
-    const target = arrays.filter((a) => a.length > 1).sort((x, y) => y.size - x.size)[0];
+    const cuttables: Cuttable[] = [];
+    findCuttables(current, [], cuttables);
+    const target = cuttables.filter((a) => a.length > 1).sort((x, y) => y.size - x.size)[0];
     if (!target) break;
-    const list = getAt(current, target.path) as Json[];
+    const container = getAt(current, target.path);
+    // キーが整数のオブジェクトは、[キー, 値] の列として配列と同じに切る
+    const entries: Array<[string, Json]> | undefined = target.keyed
+      ? Object.entries(container as { [key: string]: Json })
+      : undefined;
+    const list: Json[] = entries ? entries.map(([, v]) => v) : (container as Json[]);
+    const slice = (n: number): Json =>
+      entries ? Object.fromEntries(entries.slice(0, n)) : list.slice(0, n);
+    // 要素が言っているページ。キーが整数のオブジェクトでは、キーがページ番号である
+    const pagesAt = (i: number): number[] => (entries ? [Number(entries[i][0])] : pagesOf(list[i]));
     const listPath = formatPath(target.path);
     const pagesFor = (n: number): string | undefined => {
       // ページを言うのは、いちばん外側で切った配列だけ。
       if (!pageKeyed || lists.length > 0) return omittedPages;
-      const keptPages = new Set(list.slice(0, n).flatMap(pagesOf));
+      const keptPages = new Set(list.slice(0, n).flatMap((_, i) => pagesAt(i)));
       const omitted = list
         .slice(n)
-        .flatMap(pagesOf)
+        .flatMap((_, i) => pagesAt(n + i))
         .filter((p) => !keptPages.has(p));
       return omitted.length > 0 ? toPageRange(omitted) : undefined;
     };
@@ -296,7 +342,7 @@ export function formatJsonWithinLimit(
       };
     };
     const snapshot = current;
-    const candidate = (n: number) => setAt(snapshot, target.path, list.slice(0, n));
+    const candidate = (n: number) => setAt(snapshot, target.path, slice(n));
     const n = largestFitting(
       1,
       list.length - 1,
@@ -343,8 +389,34 @@ export function formatJsonWithinLimit(
     else cuts.push({ path: formatPath(longest.path), returnedChars: 0, totalChars });
   }
 
-  // 3. それでも収まらない（キーの数が極端に多い、など）。中身を返さず、切ったことだけを書く
-  return serialize({ truncation: { ...base, returned: 0, hint: hint({ ...base, returned: 0 }) } });
+  // 3. それでも収まらない（キーが整数でないオブジェクトのキーが極端に多い、など）。
+  //    根の短い項目（数・文字列・真偽値・null・空の配列とオブジェクト）を残し、ほかを外す（#79）。
+  //    1 字の `totalAnnotations` まで捨てて「切った」とだけ書く応答を作らない。
+  const finalBase: Omit<ResponseTruncation, 'hint'> = {
+    ...base,
+    ...(cuts.length > 0 ? { cutStrings: cuts } : {}),
+  };
+  if (current !== null && typeof current === 'object' && !Array.isArray(current)) {
+    const kept: { [key: string]: Json } = {};
+    const droppedKeys: string[] = [];
+    for (const [k, v] of Object.entries(current)) {
+      if (isShort(v)) kept[k] = v;
+      else droppedKeys.push(k);
+    }
+    const t = { ...finalBase, ...(droppedKeys.length > 0 ? { droppedKeys } : {}) };
+    const out = render(kept, t);
+    if (out.length <= limit) return out;
+  }
+  // 短い項目だけでも収まらない（キーの数が極端に多い根、など）。切ったことだけを書く
+  return serialize({
+    truncation: { ...finalBase, returned: 0, hint: hint({ ...finalBase, returned: 0 }) },
+  });
+}
+
+/** 段 3 で残す短い項目: 数・文字列・真偽値・null・空の配列・空のオブジェクト。 */
+function isShort(value: Json): boolean {
+  if (value === null || typeof value !== 'object') return true;
+  return Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;
 }
 
 /** Markdown を上限で切り、そのツールで取れる手を注記に書く。 */
@@ -364,10 +436,16 @@ export function truncateMarkdown(
 
 /** `pages` の引数を持つツール。返していないページをそのまま渡す手を案内する。 */
 export function pagesHint(tool: string, narrowing?: string): TruncationHint {
-  return (t) =>
-    t.omittedPages
-      ? `Call ${tool} again with pages: "${t.omittedPages}" to read the pages not returned here.`
-      : `The items not returned are on pages that items above are also on, so a narrower pages range may not reach them${narrowing ? `; ${narrowing}` : ''}.`;
+  return (t) => {
+    if (t.omittedPages) {
+      return `Call ${tool} again with pages: "${t.omittedPages}" to read the pages not returned here.`;
+    }
+    // 要素を 1 つも返せなかったとき、「上の項目」は無い。狭い pages が取れる手である（#79）
+    if (t.returned === 0 || t.droppedKeys) {
+      return `The per-page content did not fit within the limit and was not returned. Call ${tool} again with a narrower pages range${narrowing ? `, or ${narrowing}` : ''}.`;
+    }
+    return `The items not returned are on pages that items above are also on, so a narrower pages range may not reach them${narrowing ? `; ${narrowing}` : ''}.`;
+  };
 }
 
 /** `pages` の引数を持つツールの Markdown の注記。 */
@@ -375,14 +453,19 @@ export function pagesMarkdownHint(tool: string): string {
   return `Call ${tool} again with a narrower pages range. With response_format: "json" the response is cut at an element boundary and names the pages it did not return.`;
 }
 
-/** inspect_catalog。しおりの件数の引数と、1 行 1 項目の Markdown を案内する。 */
-export const catalogHint: TruncationHint = (t) =>
-  t.path === 'outlines.items'
-    ? `The bookmark list was cut after ${t.returned} of ${t.total} items. inspect_catalog has no argument to start later in the list: pass max_outline_items: ${t.returned} for a response that is not cut, or response_format: "markdown", which lists one bookmark per line and fits more items.`
-    : 'inspect_catalog has no argument that narrows this part of its output; the list above is complete up to the cut.';
+/**
+ * inspect_catalog。続きを取る `outline_start` と、しおりの件数の引数を案内する（#75）。
+ * `start` は、この応答の `outline_start`（`items[0]` の番号）。
+ */
+export function catalogHint(start: number): TruncationHint {
+  return (t) =>
+    t.path === 'outlines.items' && t.returned !== undefined
+      ? `The bookmark list was cut after ${t.returned} of ${t.total} items. Pass outline_start: ${start + t.returned} to continue from the next item, or max_outline_items: ${t.returned} for a response that is not cut.`
+      : 'inspect_catalog has no argument that narrows this part of its output; the list above is complete up to the cut.';
+}
 
 export const CATALOG_MARKDOWN_HINT =
-  'inspect_catalog has no argument to start later in the bookmark list; pass a smaller max_outline_items for a response that is not cut. With response_format: "json" the response is cut at an item boundary and states how many bookmarks it returned.';
+  'Pass outline_start to begin later in the bookmark list, or a smaller max_outline_items for a response that is not cut. With response_format: "json" the response is cut at an item boundary and names the outline_start that continues the list.';
 
 /** locate_objects。渡すオブジェクト番号を減らす手を案内する。 */
 export const locateObjectsHint: TruncationHint = (t) =>

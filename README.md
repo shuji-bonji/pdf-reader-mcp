@@ -42,7 +42,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | Tool                  | Description                                                         |
 | --------------------- | ------------------------------------------------------------------- |
 | `inspect_structure`   | Object tree and catalog dictionary analysis                         |
-| `inspect_catalog`     | Document-level inventory from the catalog (ISO 32000-2 §7.7.2): bookmarks (`/Outlines`), layers (`/OCProperties`), attachments (`/EmbeddedFiles`, with `/AFRelationship`), the **XMP packet** with its declared `pdfaid` / `pdfuaid` / W3C **TDMRep** (`tdm:reservation`) values, and what runs on open (`/OpenAction`, `/AA`, document-level JavaScript). Each entry says `absent` or `unreadable` — never one for the other. Bookmarks that use named destinations (§12.3.2.4) are resolved to their page, so the bookmarks can serve as a table of contents for `pages`. Declarations are reported as written, not verified |
+| `inspect_catalog`     | Document-level inventory from the catalog (ISO 32000-2 §7.7.2): bookmarks (`/Outlines`), layers (`/OCProperties`), attachments (`/EmbeddedFiles`, with `/AFRelationship`), the **XMP packet** with its declared `pdfaid` / `pdfuaid` / W3C **TDMRep** (`tdm:reservation`) values, and what runs on open (`/OpenAction`, `/AA`, document-level JavaScript). Each entry says `absent` or `unreadable` — never one for the other. Bookmarks that use named destinations (§12.3.2.4) are resolved to their page, so the bookmarks can serve as a table of contents for `pages`. `outline_start` lists the bookmarks from a later item. Declarations are reported as written, not verified |
 | `inspect_tags`        | Tagged PDF structure tree visualization                             |
 | `inspect_fonts`       | Font inventory (embedded/subset/type detection)                     |
 | `inspect_annotations` | Annotation listing (categorized by subtype)                         |
@@ -226,7 +226,7 @@ Each cell is the time of the call and the peak memory of the server process (RSS
 
 ### Long responses
 
-A response is at most 25,000 characters. A longer Markdown response is cut at that length, with a note at the end naming what the tool can do about it (pass `pages`, a smaller `max_outline_items`, fewer `object_numbers`, or that the tool has no argument that narrows its output). Since 0.31.0 a JSON response (`response_format: "json"`) is never cut mid-value: the longest list is cut at an element boundary, and a `truncation` object at the top says which list (`path`), how many items were returned of how many (`returned`, `total`), and what to do next (`hint`). Tools that return content per page also list the pages read but not returned in `truncation.omittedPages` and `scope.notReturnedPages`, in the form `pages` takes. A response without `truncation` was not cut.
+A response is at most 25,000 characters. A longer Markdown response is cut at that length, with a note at the end naming what the tool can do about it (pass `pages`, a smaller `max_outline_items`, fewer `object_numbers`, or that the tool has no argument that narrows its output). Since 0.31.0 a JSON response (`response_format: "json"`) is never cut mid-value: the longest list is cut at an element boundary, and a `truncation` object at the top says which list (`path`), how many items were returned of how many (`returned`, `total`), and what to do next (`hint`). Tools that return content per page also list the pages read but not returned in `truncation.omittedPages` and `scope.notReturnedPages`, in the form `pages` takes. Since 0.32.0 an object keyed by page number (`inspect_annotations`' `byPage`) is cut at a key boundary like a list, a response that still does not fit keeps its short fields and names the fields it dropped in `truncation.droppedKeys`, and `inspect_catalog`'s `hint` names the `outline_start` that continues the bookmark list. A response without `truncation` was not cut.
 
 ### From Source
 
@@ -357,6 +357,15 @@ conversion in between. `/Rotate` and a shifted `/CropBox` do not move them.
 An element spanning pages gets ONE RECTANGLE PER PAGE — merging them would put
 content on a page it is not on. An element with no rectangle says why in
 `boxNote` rather than returning a zero-sized one.
+
+With `pages` as well, rectangles cover the pages of the range only, measured from
+the content on those pages (since 0.32.0). An element that reaches past the range —
+a `Document` or `Sect` spanning the whole document, a paragraph continuing on the
+next page — lists the pages it was not measured on in `boxesOmittedPages`, in the
+form `pages` takes. On S1000D Issue 4.2 (3,547 tagged pages), `pages: "1500-1502"`
+with `include_bbox` went from 35.4 s and 1,372 MiB to 6.2 s and 562 MiB (Linux x64,
+8 GB, Node 22.23.5, one run each); the elements and the rectangles on those pages
+are the same.
 
 **A declaration is reported as-is, and cross-checked.** Files state nonsense:
 the cover `Figure` of *both* Well-Tagged PDF 1.0 and the Tagged PDF Best Practice

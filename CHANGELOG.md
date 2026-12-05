@@ -5,6 +5,66 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.0] - 2026-12-06
+
+Proposed version: 0.32.0. `inspect_catalog` gains the `outline_start` argument, so `tools/list`
+changes. OpenSpec changes `response-limit-keyed-objects`, `inspect-catalog-outline-start` and
+`structured-text-boxes-in-range`.
+
+### Added
+
+- **`inspect_catalog` lists the bookmarks from a later item** (#75; SPEC-READER-INSPECT-CATALOG-003).
+  The new `outline_start` (integer, 1-10000, default 1) is the bookmark item to start at, counted
+  from 1 in document order (depth-first over `/First` and `/Next`). `outlines.start` gives the
+  position of the first item returned, also when `outline_start` is not passed. `count` and
+  `maxDepth` still cover the whole tree; `truncated` means that items remain after the last one
+  returned, which with `outline_start: 1` is the value it always had. An `outline_start` past the
+  last item returns an empty `items`, not an error. Until now the list could not go past item 500
+  (`max_outline_items`), and a response cut at the length limit could only be told to ask for
+  fewer items: S1000D Issue 4.2 (329 bookmarks) with `max_outline_items: 500` was cut after 69
+  items with no way to get item 70. The JSON `hint` now names the value that continues the list
+  (`outline_start: 70`), and the Markdown note and the "… N more" line say the same.
+
+### Fixed
+
+- **`inspect_annotations` returned nothing but `truncation` for a long document** (#79;
+  SPEC-READER-RESPONSE-LIMIT-003 and 004). On `isartor-6-1-12-t01-fail-a.pdf` (10,000 pages) the
+  JSON response was 218 characters: `byPage`, an object with one key per page (88,895
+  characters), could not be cut because only lists and strings were, and the fallback dropped
+  every field, `totalAnnotations` (1 character) included. Its `hint` said that a narrower `pages`
+  range "may not reach" the rest, but `pages: "1-1500"` fits. Now an object whose keys are all
+  integers is cut at a key boundary like a list, and for the page tools its keys are the pages
+  in `omittedPages`; the same file returns pages 1-1712 of `byPage`, every other field, and
+  `omittedPages: "1713-10000"`. A response that still does not fit keeps its short fields
+  (numbers, strings, booleans, null, empty lists and objects) and names the dropped ones in
+  `truncation.droppedKeys`. When nothing could be returned, the hint of a page tool tells you to
+  pass a narrower `pages` range. Found by the golden A/B of #78: it was the only response of
+  2,946 files × 22 calls that fell back that way.
+
+### Changed
+
+- **`extract_structured_text` with `pages` and `include_bbox` measures rectangles on the pages
+  of the range only** (#76; SPEC-READER-EXTRACT-STRUCTURED-TEXT-005 modified, 006 added). Since
+  0.31.0 the tool reads the text of only the pages its returned elements are on, but with
+  `include_bbox` it also read every page of the containers that touch the range, to measure
+  their rectangles. On S1000D Issue 4.2 (3,547 pages, tagged) the `Document` spans 3,407 pages,
+  so `pages: "1500-1502"` with `include_bbox` read almost every page, range by range, and took
+  longer than 0.29.0 (30.4 s → 37.1 s). Now `boxes` covers the pages of the range only, measured
+  from the content on those pages, and an element that reaches past the range lists the pages it
+  was not measured on in `boxesOmittedPages`, in the form `pages` takes. A declared `/BBox` is
+  the rectangle of the element's first page and is not returned when that page is outside the
+  range. Issue 4.2, `pages: "1500-1502"`: 35.4 s and 1,372 MiB → 6.2 s and 562 MiB; `pages: "1"`:
+  30.9 s and 1,259 MiB → 6.3 s and 553 MiB (Linux x64, 8 GB, Node 22.23.5, one run each). The
+  elements (55 and 51) and their rectangles on the pages of the range are the same as 0.31.1.
+  Without `pages`, or without `include_bbox`, nothing changes.
+
+### Not done
+
+- **Walking only the part of the structure tree that touches the range** (#77). A container's
+  `pages` lists every page its descendants are on, and an element with no page is returned for
+  any range, so looking elements up through `/ParentTree` (ISO 32000-2 §14.7.5.4) would not give
+  the result of walking the whole tree. The whole tree is still walked (about 2.4 s on Issue 4.2).
+
 ## [0.31.1] - 2026-12-05
 
 Proposed version: 0.31.1. Documentation only; `dist/` is the same as 0.31.0.

@@ -24,11 +24,12 @@ export function registerInspectCatalog(server: McpServer): void {
 Args:
   - file_path (string): Absolute path to a local PDF file
   - max_outline_items (integer, 1-500, default 50): how many bookmark items to list (count and depth cover the whole tree)
+  - outline_start (integer, 1-10000, default 1): the bookmark item to start at, counted from 1 in document order. A response cut at the length limit names the value that continues the list
   - include_xmp (boolean, default false): also return the XMP packet text (capped at 64 KiB)
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns, per entry:
-  - outlines (/Outlines, §12.3.3): item count, depth, and the first items with title and target page. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
+  - outlines (/Outlines, §12.3.3): item count, depth, start (the position of the first item returned), and the items from there with title and target page. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
   - optionalContent (/OCProperties, §8.11.4): every layer's /Name, and the default configuration's BaseState / ON / OFF counts
   - embeddedFiles (/Names → /EmbeddedFiles, §7.7.4 / §7.11.4): file name, MIME type, size, /AFRelationship, description
   - associatedFiles (/AF, §14.13): count at document level
@@ -58,12 +59,13 @@ Examples:
       try {
         const inventory = await inspectCatalog(params.file_path, {
           maxOutlineItems: params.max_outline_items,
+          outlineStart: params.outline_start,
         });
         const output = applyXmpPolicy(inventory, params.include_xmp);
 
         const text =
           params.response_format === ResponseFormat.JSON
-            ? formatJsonWithinLimit(output, { hint: catalogHint })
+            ? formatJsonWithinLimit(output, { hint: catalogHint(params.outline_start) })
             : truncateMarkdown(formatCatalogMarkdown(output), CATALOG_MARKDOWN_HINT).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {

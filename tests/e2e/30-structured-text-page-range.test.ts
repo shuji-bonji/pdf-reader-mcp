@@ -18,6 +18,7 @@ import {
   walkStructTree,
 } from '../../src/services/struct-tree-service.js';
 import type { StructuredElement } from '../../src/types.js';
+import { toPageRange } from '../../src/utils/response-limit.js';
 import { FIXTURES } from './setup.js';
 
 /** 全ページを読んだ結果を、0.29.0 までと同じ規則で絞る。 */
@@ -25,6 +26,26 @@ function filterLikeBefore(elements: StructuredElement[], page: number, roles?: s
   return elements.filter(
     (e) => (!roles || roles.includes(e.role)) && (e.pages.length === 0 || e.pages.includes(page)),
   );
+}
+
+/**
+ * 全ページを読んだ要素の矩形を、1 ページの範囲で読んだときの形にする（006・#76）。
+ * 矩形は範囲のページの分だけ、範囲の外のページは boxesOmittedPages。宣言された /BBox は
+ * 最初のページの矩形なので、そのページが範囲の外なら注記ごと消える。
+ */
+function boxesInRange(e: StructuredElement, page: number): StructuredElement {
+  const out: StructuredElement = { ...e };
+  const outside = e.pages.filter((p) => p !== page);
+  const declaredOutside =
+    e.boxes?.[0]?.basis === 'layout-attribute-bbox' && e.boxes[0].page !== page;
+  const kept = (e.boxes ?? []).filter((b) => b.page === page);
+  if (kept.length > 0) out.boxes = kept;
+  else delete out.boxes;
+  if (declaredOutside) delete out.boxNote;
+  // 範囲のページで測れず範囲の外のページがある要素には「測れなかった」と書かない
+  if (kept.length === 0 && outside.length > 0 && e.boxes && e.boxes.length > 0) delete out.boxNote;
+  if (outside.length > 0) out.boxesOmittedPages = toPageRange(outside);
+  return out;
 }
 
 async function pageMap(path: string) {
@@ -61,8 +82,9 @@ describe('30 - extract_structured_text reads only the pages it returns', () => {
               includeBbox,
               roles,
             });
+            const expected = filterLikeBefore(whole.elements ?? [], page, roles);
             expect(ranged.elements, `page ${page}`).toEqual(
-              filterLikeBefore(whole.elements ?? [], page, roles),
+              includeBbox ? expected.map((e) => boxesInRange(e, page)) : expected,
             );
           }
         });
@@ -90,5 +112,40 @@ describe('30 - extract_structured_text reads only the pages it returns', () => {
     // 入れ物の矩形は子孫の文字から測るので、include_bbox では入れ物のページも読む
     const withBoxes = pagesNeededForText(roots, map, { pages: [1], includeBbox: true });
     expect(withBoxes.length).toBeGreaterThanOrEqual(needed.length);
+  });
+  it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-005: include_bbox のときも、入れ物の範囲の外のページは読まない', async () => {
+    for (const [name, path] of TAGGED) {
+      const { doc, map, count } = await pageMap(path);
+      const roots = (await walkStructTree(doc, false)) ?? [];
+      for (let page = 1; page <= count; page++) {
+        const text = pagesNeededForText(roots, map, { pages: [page], includeBbox: false });
+        const boxes = pagesNeededForText(roots, map, { pages: [page], includeBbox: true });
+        const expected = [...new Set([...text, page])].sort((a, b) => a - b);
+        expect(boxes, `${name} page ${page}`).toEqual(expected);
+      }
+    }
+  });
+
+  it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-006: 範囲の外のページの矩形は返さず、そのページを boxesOmittedPages に書く', async () => {
+    const whole = await extractStructuredText(FIXTURES.structured, { includeBbox: true });
+    const spanning = (whole.elements ?? []).find(
+      (e) => e.text !== null && e.pages.length === 2 && e.pages[0] === 1,
+    );
+    expect(spanning, '1〜2 ページにまたがる文字を持つ要素').toBeDefined();
+    const ranged = await extractStructuredText(FIXTURES.structured, {
+      pages: '1',
+      includeBbox: true,
+    });
+    const same = (ranged.elements ?? []).find(
+      (e) => e.role === spanning?.role && e.text === spanning?.text,
+    );
+    expect(same?.boxes).toEqual(spanning?.boxes?.filter((b) => b.page === 1));
+    expect(same?.boxes?.length).toBeGreaterThan(0);
+    expect(same?.boxesOmittedPages).toBe('2');
+  });
+
+  it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-006: pages を渡さないときは boxesOmittedPages を書かない', async () => {
+    const whole = await extractStructuredText(FIXTURES.structured, { includeBbox: true });
+    expect((whole.elements ?? []).some((e) => e.boxesOmittedPages !== undefined)).toBe(false);
   });
 });

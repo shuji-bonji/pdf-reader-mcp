@@ -53,6 +53,7 @@ import type {
 } from '../types.js';
 import { ENCRYPTED_PDF_HINT, INVALID_PDF_HINT, PdfReaderError } from '../utils/error-handler.js';
 import { resolvePageNumbers } from '../utils/pdf-helpers.js';
+import { toPageRange } from '../utils/response-limit.js';
 import {
   buildDocumentIdToBoxMap,
   buildDocumentIdToTextMap,
@@ -270,18 +271,22 @@ function measureText(
   element: StructElement,
   idToBox: Map<string, MarkedContentExtent>,
   pageNumByObjNum: Map<number, number>,
+  inRange: (page: number) => boolean = () => true,
 ): { byPage: Map<number, RunBox>; sawUnmeasurable: boolean; sawContent: boolean } {
   const byPage = new Map<number, RunBox>();
   let sawUnmeasurable = false;
   let sawContent = false;
 
   for (const ref of extentRefsOf(element)) {
+    // pages と include_bbox のときは、範囲のページの内容だけで測る（#76）。範囲の外の
+    // ページは読んでいないことがあるので、読んだかどうかで答えが変わらないようにする。
+    const pageNum = pageNumByObjNum.get(ref.pageObjNum);
+    if (pageNum !== undefined && !inRange(pageNum)) continue;
     sawContent = true;
     const extent = idToBox.get(pdfjsMarkedContentId(ref));
     if (!extent) continue;
     if (extent.hasUnmeasurableRun) sawUnmeasurable = true;
     if (!extent.box) continue;
-    const pageNum = pageNumByObjNum.get(ref.pageObjNum);
     if (pageNum === undefined) continue;
     const current = byPage.get(pageNum);
     byPage.set(
@@ -323,11 +328,25 @@ function boxesOf(
   idToBox: Map<string, MarkedContentExtent>,
   pageNumByObjNum: Map<number, number>,
   pageBoxByNumber: Map<number, ObjectRect>,
-): { boxes: ElementBox[]; note?: string } {
-  const { byPage, sawUnmeasurable, sawContent } = measureText(element, idToBox, pageNumByObjNum);
+  boxPages?: Set<number>,
+): { boxes: ElementBox[]; note?: string; omittedPages?: number[] } {
+  const inRange = (page: number) => !boxPages || boxPages.has(page);
+  const { byPage, sawUnmeasurable, sawContent } = measureText(
+    element,
+    idToBox,
+    pageNumByObjNum,
+    inRange,
+  );
   const pages = pagesOf(element, pageNumByObjNum);
+  // pages と include_bbox のとき、範囲の外のページの矩形は測らない（#76）。
+  // そのページを返して、読み手が次の呼び出しの pages に渡せるようにする。
+  const omitted = pages.filter((p) => !inRange(p));
+  const result = (r: { boxes: ElementBox[]; note?: string }) =>
+    omitted.length > 0 ? { ...r, omittedPages: omitted } : r;
 
   const declared = element.layoutBBox ? normaliseRect(element.layoutBBox) : null;
+  // 宣言された /BBox は最初のページの矩形。そのページが範囲の外なら返さず、注記も書かない
+  if (declared && pages.length > 0 && !inRange(pages[0])) return result({ boxes: [] });
   if (declared && pages.length > 0) {
     const page = pages[0];
     const boxes: ElementBox[] = [{ page, rect: declared, basis: 'layout-attribute-bbox' }];
@@ -368,34 +387,38 @@ function boxesOf(
     }
 
     if (complaints.length > 0) {
-      return {
+      return result({
         boxes,
         note:
           `The /BBox this element declares is reported as-is, but ${complaints.join('; and ')}. ` +
           'It is what the file says, not what was measured.',
-      };
+      });
     }
-    return { boxes };
+    return result({ boxes });
   }
 
   if (sawUnmeasurable) {
-    return {
+    return result({
       boxes: [],
       note:
         'Some of this element is drawn in vertical writing mode, whose advance direction ' +
         'this measurement does not resolve. A rectangle covering only the horizontal part ' +
         'would be wrong rather than absent, so none is reported. A /BBox layout attribute ' +
         '(ISO 32000-2 Table 379) would settle it.',
-    };
+    });
   }
 
   const boxes: ElementBox[] = [];
   for (const page of pages) {
+    if (!inRange(page)) continue;
     const box = byPage.get(page);
     if (box) boxes.push({ page, rect: rectOfRunBox(box), basis: 'text-extent' });
   }
 
-  if (boxes.length > 0) return { boxes };
+  if (boxes.length > 0) return result({ boxes });
+  // 範囲のページで測れなかったが、範囲の外のページがある。「測れなかった」とは書かない
+  // （範囲の外のページでは測っていないだけかもしれない）。boxesOmittedPages が理由を言う
+  if (omitted.length > 0) return result({ boxes: [] });
 
   return {
     boxes: [],
@@ -448,6 +471,7 @@ function flatten(
   out: StructuredElement[],
   idToBox: Map<string, MarkedContentExtent> | null,
   pageBoxByNumber: Map<number, ObjectRect>,
+  boxPages?: Set<number>,
 ): void {
   // A list label belongs to its LI, not to the flow of text.
   if (element.role === LABEL_ROLE) return;
@@ -494,9 +518,16 @@ function flatten(
   if (element.lang !== null) entry.lang = element.lang;
 
   if (idToBox) {
-    const { boxes, note } = boxesOf(element, idToBox, pageNumByObjNum, pageBoxByNumber);
+    const { boxes, note, omittedPages } = boxesOf(
+      element,
+      idToBox,
+      pageNumByObjNum,
+      pageBoxByNumber,
+      boxPages,
+    );
     if (boxes.length > 0) entry.boxes = boxes;
     if (note) entry.boxNote = note;
+    if (omittedPages) entry.boxesOmittedPages = toPageRange(omittedPages);
   }
 
   out.push(entry);
@@ -509,13 +540,13 @@ function flatten(
       .filter((c) => c.role !== LABEL_ROLE)
       .flatMap((c) => (c.role === LIST_ROLE ? [c] : nestedListsOf(c)));
     for (const list of nested) {
-      flatten(list, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber);
+      flatten(list, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber, boxPages);
     }
     return;
   }
 
   for (const child of element.children) {
-    flatten(child, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber);
+    flatten(child, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber, boxPages);
   }
 }
 
@@ -532,8 +563,9 @@ const TEXTLESS_ROLES = new Set([...CONTAINER_ROLES].filter((r) => r !== 'Table' 
  * returned, then takes the pages of those that carry text — an element that touches the
  * range is returned whole, so this can reach past the range.
  *
- * With `includeBbox`, every returned element's pages are needed, containers included:
- * a container's boxes are measured from all of its descendants' text.
+ * With `includeBbox`, the pages of the range that the returned elements touch are added,
+ * because boxes are measured on the pages of the range only (#76). A container's pages
+ * outside the range are not read: its boxes there are not returned.
  */
 export function pagesNeededForText(
   roots: StructElement[],
@@ -545,9 +577,10 @@ export function pagesNeededForText(
     pages: options.pages,
   });
   const needed = new Set<number>();
+  const range = new Set(options.pages);
   for (const entry of dry) {
-    if (!options.includeBbox && TEXTLESS_ROLES.has(entry.role)) continue;
-    for (const p of entry.pages) needed.add(p);
+    if (!TEXTLESS_ROLES.has(entry.role)) for (const p of entry.pages) needed.add(p);
+    if (options.includeBbox) for (const p of entry.pages) if (range.has(p)) needed.add(p);
   }
   return [...needed].sort((a, b) => a - b);
 }
@@ -567,12 +600,23 @@ export function buildStructuredText(
     pages?: number[];
     idToBox?: Map<string, MarkedContentExtent> | null;
     pageBoxByNumber?: Map<number, ObjectRect>;
+    /** Measure boxes on these pages only (`pages` with `include_bbox`, #76). */
+    boxPages?: Set<number>;
   } = {},
 ): StructuredElement[] {
   const out: StructuredElement[] = [];
   const pageBoxes = options.pageBoxByNumber ?? new Map<number, ObjectRect>();
   for (const root of roots) {
-    flatten(root, 0, idToText, pageNumByObjNum, out, options.idToBox ?? null, pageBoxes);
+    flatten(
+      root,
+      0,
+      idToText,
+      pageNumByObjNum,
+      out,
+      options.idToBox ?? null,
+      pageBoxes,
+      options.boxPages,
+    );
   }
 
   let filtered = out;
@@ -830,10 +874,14 @@ export async function extractStructuredText(
     // Page boxes, so a declared /BBox can be checked against the page it claims
     // to be on. `pageBox` は locate_objects と**同じ 1 本**で、CropBox → MediaBox の
     // 落ち方（§7.7.3.4）まで揃えてある。2 つの段が「そのページ」で食い違わないため。
+    // pages と include_bbox のときは、範囲のページの矩形だけを返す（#76）。照合に使う
+    // ページの箱も範囲のページだけを読む。
+    const boxPages = options.includeBbox && pageFilter ? new Set(pageFilter) : undefined;
     const pageBoxByNumber = new Map<number, ObjectRect>();
     if (options.includeBbox) {
       const tree = await readPageTree(libDoc).catch(() => null);
       for (const page of tree?.pages ?? []) {
+        if (boxPages && !boxPages.has(page.index + 1)) continue;
         // 箱の読めないページは照合しないだけ。宣言そのものは報告する。
         const box = await pageBox(libDoc, page);
         if (box) pageBoxByNumber.set(page.index + 1, box);
@@ -848,6 +896,7 @@ export async function extractStructuredText(
         pages: pageFilter,
         idToBox,
         pageBoxByNumber,
+        boxPages,
       }),
       ...(options.includeBbox ? { bboxNotes: BBOX_NOTES } : {}),
     };

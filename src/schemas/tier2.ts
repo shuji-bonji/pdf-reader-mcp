@@ -51,6 +51,15 @@ export const InspectCatalogSchema = z
       .describe(
         'How many outline (bookmark) items to list. The count and depth are always computed over the whole tree.',
       ),
+    outline_start: z
+      .number()
+      .int()
+      .min(1)
+      .max(10_000)
+      .default(1)
+      .describe(
+        'Which outline item to start the list at, counted from 1 in document order (depth-first over /First and /Next). Pass the value a cut response names to continue the list.',
+      ),
     include_xmp: z
       .boolean()
       .default(false)

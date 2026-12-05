@@ -92,6 +92,11 @@ With include_bbox (answers "where is this paragraph?", so an annotation can be p
   holding one image is the usual case (§14.8.4.8.5: such an element "should have a BBox
   attribute"). Absent is not zero-sized, and neither is guessed at.
 
+  With pages as well, boxes cover the pages of the range only, measured from the content on
+  those pages. An element that reaches past the range (a Document or Sect spanning the whole
+  document, a paragraph continuing on the next page) lists the pages it was not measured on in
+  boxesOmittedPages, in the form pages takes; pass them as pages to get those rectangles.
+
 Untagged PDFs return isTagged: false with a reason and no elements. Nothing is guessed
 from coordinates — §14.8.2.5 NOTE 1 is explicit that page order need not match logical
 order, so a guess could not be trusted. To add a structure scaffold, use pdf-writer-mcp

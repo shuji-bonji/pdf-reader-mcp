@@ -66,6 +66,8 @@ const MAX_NEXT_CHAIN = 64;
 export interface InspectCatalogOptions {
   /** 返す outline 項目の上限（数え上げは全件行う）。 */
   maxOutlineItems: number;
+  /** 返し始める outline 項目の番号（文書順・1 始まり）。既定 1（#75）。 */
+  outlineStart?: number;
 }
 
 export async function inspectCatalog(
@@ -104,7 +106,7 @@ export async function inspectCatalog(
 
   const [outlines, optionalContent, namesDict, metadata, openAction, additionalActions] =
     await Promise.all([
-      readOutlines(doc, catalog, dests, options.maxOutlineItems),
+      readOutlines(doc, catalog, dests, options.maxOutlineItems, options.outlineStart ?? 1),
       readOptionalContent(doc, catalog),
       lookupDict(doc, catalog, 'Names'),
       readXmpMetadata(doc, catalog),
@@ -243,6 +245,7 @@ async function readOutlines(
   catalog: CosDict,
   dests: Destinations,
   maxItems: number,
+  start: number,
 ): Promise<OutlinesInfo | Absent | Unreadable> {
   const root = await lookupDict(doc, catalog, 'Outlines');
   if ('status' in root) return root;
@@ -266,7 +269,8 @@ async function readOutlines(
       }
       count++;
       if (depth > maxDepth) maxDepth = depth;
-      if (items.length < maxItems) {
+      // start 番目（1 始まり）から maxItems 件だけ中身を読む。数え上げは全件行う（#75）
+      if (count >= start && items.length < maxItems) {
         items.push(await describeOutlineItem(doc, node, depth, dests));
       }
       if (node.entries.has('First')) await walk(get(node, 'First'), depth + 1);
@@ -276,7 +280,8 @@ async function readOutlines(
   };
   await walk(get(root.value, 'First'), 1);
 
-  return { count, maxDepth, items, truncated: count > items.length };
+  // truncated = 返した最後の項目より後ろに項目が残っている。start が count より大きいときは false
+  return { count, maxDepth, start, items, truncated: count > start - 1 + items.length };
 }
 
 async function describeOutlineItem(

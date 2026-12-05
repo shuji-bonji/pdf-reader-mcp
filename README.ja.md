@@ -42,7 +42,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | ツール                | 説明                                                     |
 | --------------------- | -------------------------------------------------------- |
 | `inspect_structure`   | オブジェクトツリー・カタログ辞書の解析                   |
-| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。宣言は書いてあるとおりに返し、検証はしない |
+| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。`outline_start` で、しおりを途中の項目から返せる。宣言は書いてあるとおりに返し、検証はしない |
 | `inspect_tags`        | Tagged PDF のタグツリー可視化                            |
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）                                 |
@@ -224,7 +224,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 
 ### 長い応答
 
-応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`max_outline_items` を減らす・`object_numbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`response_format: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。`truncation` が無い応答は切っていません。
+応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`max_outline_items` を減らす・`object_numbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`response_format: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。0.32.0 から、ページ番号をキーに持つオブジェクト（`inspect_annotations` の `byPage`）も列と同じくキーの境目で切ります。それでも収まらない応答は短い項目を残し、外した項目の名前を `truncation.droppedKeys` に書きます。`inspect_catalog` の `hint` は、しおりの続きを取る `outline_start` の値を書きます。`truncation` が無い応答は切っていません。
 
 ### ソースから
 
@@ -342,6 +342,13 @@ extract_structured_text({ file_path: "/doc.pdf", roles: ["P"], include_bbox: tru
 ページを跨ぐ要素は**ページごとに 1 矩形**（1 つに潰すと、その要素が無いページに
 矩形を置くことになる）。矩形が出せない要素は 0 幅の矩形ではなく `boxNote` で
 理由を述べます。
+
+`pages` も渡したときは、範囲のページの矩形だけを、そのページの内容から測って返します（0.32.0 から）。
+範囲の外にも続く要素（文書全体にわたる `Document` や `Sect`、次のページに続く段落）は、
+矩形を測らなかったページを `boxesOmittedPages` に `pages` の形で書きます。S1000D Issue 4.2
+（タグ付き 3,547 ページ）で `pages: "1500-1502"` と `include_bbox` を渡すと、35.4 秒・1,372 MiB が
+6.2 秒・562 MiB になりました（Linux x64・8 GB・Node 22.23.5、各 1 回）。返す要素と、範囲の
+ページの矩形は同じです。
 
 **宣言はそのまま返した上で、突き合わせます。** ファイルは平気で嘘を書きます —
 *Well-Tagged PDF 1.0* と *Tagged PDF Best Practice Guide* の**両方**の表紙 `Figure` が
