@@ -27,6 +27,20 @@ describe('formatJsonWithinLimit', () => {
     expect(JSON.parse(out).truncation).toBeUndefined();
   });
 
+  it('SPEC-READER-RESPONSE-LIMIT-001: 値だけの配列を 1 行に書けば収まる応答は切らない', () => {
+    const value = {
+      elements: [{ role: 'Document', pages: Array.from({ length: 300 }, (_, i) => i + 1) }],
+    };
+    expect(JSON.stringify(value, null, 2).length).toBeGreaterThan(LIMIT);
+    const out = formatJsonWithinLimit(value, {
+      hint: pagesHint('extract_structured_text'),
+      limit: LIMIT,
+    });
+    expect(out.length).toBeLessThanOrEqual(LIMIT);
+    expect(JSON.parse(out)).toEqual(value);
+    expect(out).toContain('"pages": [1, 2, 3,');
+  });
+
   it('SPEC-READER-RESPONSE-LIMIT-001: 上限を超える JSON は要素の境目で切り、JSON として読める', () => {
     const pages = Array.from({ length: 40 }, (_, i) => ({ page: i + 1, text: 'x'.repeat(100) }));
     const out = formatJsonWithinLimit(

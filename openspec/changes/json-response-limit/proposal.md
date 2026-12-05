@@ -22,7 +22,8 @@ targets: [response-limit]
 ## What Changes
 
 - 新しい共通の capability `response-limit` を起こす（12 ツールに共通の、応答の長さの上限の扱い）。
-- JSON の応答が上限を超えるときは、値の中でいちばん大きな配列を要素の境目で切り、上限に収まる最大の数の要素を返す。応答の先頭に `truncation`（`truncated`・`limitChars`・`path`・`returned`・`total`・`hint`）を書く。応答は必ず `JSON.parse` できる。
+- JSON の応答が上限を超えるときは、まず値（数・文字列・真偽値・null）だけの配列を 1 行に書いた形に直す（`JSON.parse` の結果は同じ）。`extract_structured_text` の `Document` の `pages`（3,407 ページの番号）のように、1 要素 1 行だと上限の大半を使う配列がある。それで収まれば何も切らない。
+- それでも上限を超えるときは、値の中でいちばん大きな配列を要素の境目で切り、上限に収まる最大の数の要素を返す。応答の先頭に `truncation`（`truncated`・`limitChars`・`path`・`returned`・`total`・`hint`）を書く。応答は必ず `JSON.parse` できる。
 - 要素 1 つでも上限に収まらないとき（1 ページの本文が上限より長いなど）は、その 1 つを残し、いちばん長い文字列を上限に収まる長さで切って、`truncation.cutStrings`（位置・返した文字数・元の文字数）に書く。1 要素に減らしても収まらない入れ子の木は、残した要素の中の配列を続けて切り、`truncation.nestedCuts` に書く。
 - 読んだページごとの中身を返すツール（`read_text`・`read_url`・`inspect_annotations`・`extract_structured_text`・`extract_tables`）では、返していないページを `truncation.omittedPages`（`pages` の引数にそのまま渡せる形）に書き、射程（`scope`）を持つ応答では `scope.notReturnedPages` にも同じ範囲を書く。`hint` は同じ範囲を `pages` に渡す手にする。
 - 切ったときの案内（JSON の `hint`・Markdown の注記）を、ツールごとにそのツールで取れる手にする。`pages` を持つツールは `pages`、`inspect_catalog` は `max_outline_items` と Markdown、`locate_objects` は `object_numbers` を減らすこと、絞る引数を持たないツールは「取る手が無い」と書く。

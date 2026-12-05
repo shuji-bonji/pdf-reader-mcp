@@ -8,12 +8,17 @@
 
 読んだページごとの中身を返すツール（`read_text`・`read_url`・`inspect_annotations`・`extract_structured_text`・`extract_tables`）では、切った要素が持つページ（`page`・`pages`）のうち返した要素に含まれないものを、`truncation.omittedPages` に `pages` の引数の形（`"3-5,9"`）で書く（SHALL）。応答が射程（`scope`）を持つときは、`scope.notReturnedPages` に同じ範囲を書く（SHALL）。射程が読んだと言うページの文字が応答に無い、という食い違いを残さないためである。しおりの行き先のように、ページを読んだことを言わない `page` を持つ要素では `omittedPages` を書かない（SHALL）。
 
-上限に収まる応答は切らず、`truncation` を書かない（SHALL）。
+上限に収まる応答は切らず、`truncation` を書かない（SHALL）。上限を超える応答は、切る前に、値（数・文字列・真偽値・null）だけの配列を 1 行に書いた形に直し、それで収まれば何も切らずに返す（SHALL）。`JSON.parse` の結果は変わらない。
 
 #### Scenario: 上限に収まる応答は切らず truncation を書かない
 
 - **WHEN** 直列化して 25,000 文字以下の値を JSON で返す
 - **THEN** 応答は値をそのまま直列化したもので、`truncation` が無い
+
+#### Scenario: 値だけの配列を 1 行に書けば収まる応答は切らない
+
+- **WHEN** 字下げ 2 で直列化すると上限を超えるが、ページ番号の列を 1 行に書けば収まる値を JSON で返す
+- **THEN** 応答は上限以下で、`JSON.parse` の結果は元の値と同じで、`truncation` が無い
 
 #### Scenario: 上限を超える JSON は要素の境目で切り、JSON として読める
 

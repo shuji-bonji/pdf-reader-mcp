@@ -91,8 +91,31 @@ export function toPageRange(pages: number[]): string {
   return parts.join(',');
 }
 
-function serialize(value: unknown): string {
-  return JSON.stringify(value, null, 2);
+/**
+ * 字下げ 2 の JSON。ただし、値がすべて数・文字列・真偽値・null の配列は 1 行に書く。
+ * `JSON.parse` した結果は `JSON.stringify(value, null, 2)` と同じで、ページ番号の列
+ * （`pages: [1, 2, …, 3407]`）のように 1 要素 1 行だと上限の大半を使う配列が短くなる。
+ */
+function serialize(value: unknown, indent = ''): string {
+  if (value === null || typeof value !== 'object') {
+    // undefined・関数は JSON.stringify と同じく、配列の中では null、オブジェクトでは省く（呼び出し側）
+    return JSON.stringify(value) ?? 'null';
+  }
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]';
+    if (value.every((v) => v === null || typeof v !== 'object')) {
+      return `[${value.map((v) => JSON.stringify(v) ?? 'null').join(', ')}]`;
+    }
+    return `[\n${value.map((v) => inner + serialize(v, inner)).join(',\n')}\n${indent}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([, v]) => v !== undefined && typeof v !== 'function',
+  );
+  if (entries.length === 0) return '{}';
+  return `{\n${entries
+    .map(([k, v]) => `${inner}${JSON.stringify(k)}: ${serialize(v, inner)}`)
+    .join(',\n')}\n${indent}}`;
 }
 
 /** 値の中のすべての配列を、直列化した長さとともに集める（配列の要素の中も辿る）。 */
@@ -218,10 +241,14 @@ export function formatJsonWithinLimit(
   },
 ): string {
   const { hint, pageKeyed = false, limit = CHARACTER_LIMIT } = options;
-  const whole = serialize(value);
+  // 上限に収まる応答は、これまでどおりの形（JSON.stringify の字下げ 2）のまま返す
+  const whole = JSON.stringify(value, null, 2);
   if (whole.length <= limit) return whole;
-
+  // 値だけの配列を 1 行に書けば収まるなら、何も切らずに返す（中身は同じ）
   const root = JSON.parse(whole) as Json;
+  const compact = serialize(root);
+  if (compact.length <= limit) return compact;
+
   const render = (v: Json, t: Omit<ResponseTruncation, 'hint'>): string =>
     serialize(withTruncation(v, { ...t, hint: hint(t) }));
 
@@ -336,11 +363,11 @@ export function truncateMarkdown(
 // ── ツールごとの案内 ──────────────────────────────────────────
 
 /** `pages` の引数を持つツール。返していないページをそのまま渡す手を案内する。 */
-export function pagesHint(tool: string): TruncationHint {
+export function pagesHint(tool: string, narrowing?: string): TruncationHint {
   return (t) =>
     t.omittedPages
       ? `Call ${tool} again with pages: "${t.omittedPages}" to read the pages not returned here.`
-      : `Call ${tool} again with a narrower pages range.`;
+      : `The items not returned are on pages that items above are also on, so a narrower pages range may not reach them${narrowing ? `; ${narrowing}` : ''}.`;
 }
 
 /** `pages` の引数を持つツールの Markdown の注記。 */
