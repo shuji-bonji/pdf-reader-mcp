@@ -1,7 +1,13 @@
+---
+spec_id: READER
+kind: common
+introduced_by: json-response-limit
+---
 # response-limit Specification
 
 ## Purpose
-TBD - created by archiving change json-response-limit. Update Purpose after archive.
+
+応答が長さの上限（25,000 文字）を超えたときの返し方を定めます。上限を超える JSON の応答も `JSON.parse` できる形で返し、何をどれだけ切ったかと、残りを取る手を応答の中に書きます。利用者（LLM・Skill・スクリプト）が、切られた応答だけを読んで、読めた範囲と次の呼び出しを決められるようにすることが目的です。対象は、`read_text`・`read_url`・`inspect_annotations`・`extract_structured_text`・`extract_tables`・`inspect_structure`・`inspect_catalog`・`inspect_fonts`・`inspect_signatures`・`inspect_tags`・`locate_objects`・`compare_structure` の 12 ツールです。
 
 ## Requirements
 
