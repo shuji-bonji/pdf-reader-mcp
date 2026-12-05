@@ -28,7 +28,7 @@ Args:
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns, per entry:
-  - outlines (/Outlines, §12.3.3): item count, depth, and the first items with title and target page
+  - outlines (/Outlines, §12.3.3): item count, depth, and the first items with title and target page. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
   - optionalContent (/OCProperties, §8.11.4): every layer's /Name, and the default configuration's BaseState / ON / OFF counts
   - embeddedFiles (/Names → /EmbeddedFiles, §7.7.4 / §7.11.4): file name, MIME type, size, /AFRelationship, description
   - associatedFiles (/AF, §14.13): count at document level
@@ -42,6 +42,7 @@ Each entry distinguishes { status: "absent" } (the catalog has no such key — a
 This tool reports what is written. A pdfuaid:part declaration is a claim about the structure tree, not a verdict on it (that is pdf-verify-mcp validate_conformance); tdm:reservation is the rights holder's statement, and whether to honour it is the caller's decision; an action with /JS is reported, not judged.
 
 Examples:
+  - Use the bookmarks as a table of contents: take an item's page, then pass it as pages to read_text, extract_structured_text or render_page to read only that chapter
   - Find out whether a document carries attachments, layers or bookmarks before deciding how to read it
   - Read the XMP declarations (PDF/A, PDF/UA, TDMRep) that get_metadata, which reads the Info dictionary, does not see
   - See what a document will execute when opened (/OpenAction, /AA, document-level JavaScript)`,

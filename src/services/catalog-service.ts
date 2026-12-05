@@ -43,6 +43,7 @@ import type {
   OutlineItemInfo,
   OutlinesInfo,
 } from '../types.js';
+import { NamedDestinations } from './named-destinations.js';
 import { lockedOut, openPdf } from './recover-service.js';
 import { readXmpMetadata, XMP_RETURN_LIMIT } from './xmp-service.js';
 
@@ -99,15 +100,16 @@ export async function inspectCatalog(
 
   // 宛先 → ページ番号の対応表。ページ木が歩けなければ空で、宛先は解決されずに残る。
   const pageIndex = await buildPageIndex(doc);
+  const dests: Destinations = { pageIndex, named: new NamedDestinations(doc, catalog, pageIndex) };
 
   const [outlines, optionalContent, namesDict, metadata, openAction, additionalActions] =
     await Promise.all([
-      readOutlines(doc, catalog, pageIndex, options.maxOutlineItems),
+      readOutlines(doc, catalog, dests, options.maxOutlineItems),
       readOptionalContent(doc, catalog),
       lookupDict(doc, catalog, 'Names'),
       readXmpMetadata(doc, catalog),
-      readOpenAction(doc, catalog, pageIndex),
-      readAdditionalActions(doc, catalog, pageIndex),
+      readOpenAction(doc, catalog, dests),
+      readAdditionalActions(doc, catalog, dests),
     ]);
 
   let embeddedFiles: EmbeddedFilesInfo | Absent | Unreadable;
@@ -191,13 +193,39 @@ async function buildPageIndex(doc: PdfDocument): Promise<Map<string, number>> {
 
 /**
  * 宛先（§12.3.2）からページ番号を引く。配列の先頭がページへの参照なら解決する。
- * 整数（Remote Go-To のページ番号）や名前付き宛先はここでは解決しない。
+ * 整数（Remote Go-To のページ番号）は解決しない。名前付き宛先は applyDestination が引く。
  */
 function pageOfDestination(dest: CosObject | null, pageIndex: Map<string, number>): number | null {
   const array = asArray(dest);
   if (!array || array.items.length === 0) return null;
   const ref = asRef(array.items[0]);
   return ref ? (pageIndex.get(refKey(ref)) ?? null) : null;
+}
+
+/** 宛先を解決するための材料。ページの対応表と、名前付きの行き先の表。 */
+interface Destinations {
+  pageIndex: Map<string, number>;
+  named: NamedDestinations;
+}
+
+/**
+ * 宛先（明示的な配列か、名前付きの行き先）を、ページ番号と名前に解決して target に書く。
+ * 名前付きの行き先は §12.3.2.4 の 2 つの場所で引く（#68）。
+ */
+async function applyDestination(
+  target: { page: number | null; named: string | null; namedResolution?: unknown },
+  dest: CosObject | null,
+  dests: Destinations,
+): Promise<void> {
+  target.page = pageOfDestination(dest, dests.pageIndex);
+  target.named = namedDestination(dest);
+  if (target.named !== null) {
+    const found = await dests.named.resolve(dest);
+    if (found) {
+      target.page = found.page;
+      target.namedResolution = found.resolution;
+    }
+  }
 }
 
 /** 名前付き宛先（文字列または名前）をそのまま返す。 */
@@ -213,7 +241,7 @@ function namedDestination(dest: CosObject | null): string | null {
 async function readOutlines(
   doc: PdfDocument,
   catalog: CosDict,
-  pageIndex: Map<string, number>,
+  dests: Destinations,
   maxItems: number,
 ): Promise<OutlinesInfo | Absent | Unreadable> {
   const root = await lookupDict(doc, catalog, 'Outlines');
@@ -239,7 +267,7 @@ async function readOutlines(
       count++;
       if (depth > maxDepth) maxDepth = depth;
       if (items.length < maxItems) {
-        items.push(await describeOutlineItem(doc, node, depth, pageIndex));
+        items.push(await describeOutlineItem(doc, node, depth, dests));
       }
       if (node.entries.has('First')) await walk(get(node, 'First'), depth + 1);
       first = get(node, 'Next');
@@ -255,22 +283,18 @@ async function describeOutlineItem(
   doc: PdfDocument,
   node: CosDict,
   depth: number,
-  pageIndex: Map<string, number>,
+  dests: Destinations,
 ): Promise<OutlineItemInfo> {
   const title = textOf(await resolved(doc, get(node, 'Title')));
   const item: OutlineItemInfo = { title, depth, page: null, named: null, action: null };
 
   if (node.entries.has('Dest')) {
-    const dest = await resolved(doc, get(node, 'Dest'));
-    item.page = pageOfDestination(dest, pageIndex);
-    item.named = namedDestination(dest);
+    await applyDestination(item, await resolved(doc, get(node, 'Dest')), dests);
   } else if (node.entries.has('A')) {
     const action = asDict(await resolved(doc, get(node, 'A')));
     item.action = nameOf(get(action, 'S'));
     if (action && item.action === 'GoTo') {
-      const dest = await resolved(doc, get(action, 'D'));
-      item.page = pageOfDestination(dest, pageIndex);
-      item.named = namedDestination(dest);
+      await applyDestination(item, await resolved(doc, get(action, 'D')), dests);
     }
   }
   return item;
@@ -430,26 +454,26 @@ async function countNameTree(
 async function readOpenAction(
   doc: PdfDocument,
   catalog: CosDict,
-  pageIndex: Map<string, number>,
+  dests: Destinations,
 ): Promise<ActionInfo | Absent | Unreadable> {
   if (!catalog.entries.has('OpenAction')) return ABSENT;
   const lookup = await tryGet(doc, catalog, 'OpenAction');
   if (lookup.unreadable) {
     return { status: 'unreadable', reason: 'the /OpenAction reference could not be resolved' };
   }
-  return describeActionOrDestination(doc, lookup.value, pageIndex);
+  return describeActionOrDestination(doc, lookup.value, dests);
 }
 
 async function readAdditionalActions(
   doc: PdfDocument,
   catalog: CosDict,
-  pageIndex: Map<string, number>,
+  dests: Destinations,
 ): Promise<Record<string, ActionInfo> | Absent | Unreadable> {
   const aa = await lookupDict(doc, catalog, 'AA');
   if ('status' in aa) return aa;
   const result: Record<string, ActionInfo> = {};
   for (const [trigger, value] of aa.value.entries) {
-    const described = await describeActionOrDestination(doc, await resolved(doc, value), pageIndex);
+    const described = await describeActionOrDestination(doc, await resolved(doc, value), dests);
     if (!('status' in described)) result[trigger] = described;
   }
   return result;
@@ -462,19 +486,21 @@ async function readAdditionalActions(
 async function describeActionOrDestination(
   doc: PdfDocument,
   value: CosObject | null,
-  pageIndex: Map<string, number>,
+  dests: Destinations,
 ): Promise<ActionInfo | Unreadable> {
   if (!value) return { status: 'unreadable', reason: 'the value is null' };
   if (value.kind === 'array' || value.kind === 'name' || value.kind === 'string') {
-    return {
+    const info: ActionInfo = {
       type: 'Destination',
-      page: pageOfDestination(value, pageIndex),
+      page: null,
       file: null,
       uri: null,
-      named: namedDestination(value),
+      named: null,
       hasJavaScript: false,
       next: [],
     };
+    await applyDestination(info, value, dests);
+    return info;
   }
   const action = asDict(value);
   if (!action)
@@ -494,9 +520,7 @@ async function describeActionOrDestination(
     next: await nextChainTypes(doc, action),
   };
   if (type === 'GoTo') {
-    const dest = await resolved(doc, get(action, 'D'));
-    info.page = pageOfDestination(dest, pageIndex);
-    info.named = namedDestination(dest);
+    await applyDestination(info, await resolved(doc, get(action, 'D')), dests);
   }
   if (action.entries.has('F')) {
     const f = await resolved(doc, get(action, 'F'));

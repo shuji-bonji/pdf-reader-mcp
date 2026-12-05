@@ -10,6 +10,7 @@ import type {
   DocumentMetadataField,
   ExtractedTable,
   FontsAnalysis,
+  NamedDestinationResolution,
   ObjectLocationResult,
   PageExtractability,
   PageText,
@@ -774,10 +775,20 @@ function catalogStatusLine(
   return null;
 }
 
+/** 名前付きの行き先が解決できなかった理由（#68）。 */
+function describeUnresolved(resolution: NamedDestinationResolution | undefined): string {
+  if (!resolution || resolution.status === 'resolved') return '';
+  return ` — ${resolution.status.replace(/_/g, ' ')}: ${resolution.reason}`;
+}
+
 function formatAction(action: ActionInfo): string {
   const parts = [`type **${action.type}**`];
   if (action.page !== null) parts.push(`page ${action.page}`);
-  if (action.named !== null) parts.push(`named destination "${action.named}"`);
+  if (action.named !== null) {
+    parts.push(
+      `named destination "${action.named}"${action.page === null ? describeUnresolved(action.namedResolution) : ''}`,
+    );
+  }
   if (action.file !== null) parts.push(`file "${action.file}"`);
   if (action.uri !== null) parts.push(`URI ${action.uri}`);
   if (action.hasJavaScript) parts.push('**carries /JS**');
@@ -803,9 +814,9 @@ export function formatCatalogMarkdown(inv: CatalogInventory): string {
     for (const item of inv.outlines.items) {
       const target =
         item.page !== null
-          ? `→ p.${item.page}`
+          ? `→ p.${item.page}${item.named !== null ? ` (named "${item.named}")` : ''}`
           : item.named !== null
-            ? `→ named "${item.named}"`
+            ? `→ named "${item.named}"${describeUnresolved(item.namedResolution)}`
             : item.action !== null
               ? `→ action ${item.action}`
               : '';

@@ -700,6 +700,17 @@ export type XmpMetadataInfo =
 
 // ─── inspect_catalog (ISO 32000-2 §7.7.2, Table 29) ───
 
+/**
+ * How a named destination (§12.3.2.4) was resolved. `resolved` names where the name was found
+ * (`catalog-dests` = the PDF 1.1 catalog `/Dests` dictionary, `name-tree` = the `/Names` →
+ * `/Dests` name tree). The others say why `page` is null, and keep apart "the name is not
+ * defined" (`not_found`, an observed fact), "the name maps to something that is not a page of
+ * this document" (`not_a_page`) and "the lookup could not be done" (`unreadable`).
+ */
+export type NamedDestinationResolution =
+  | { status: 'resolved'; via: 'catalog-dests' | 'name-tree' }
+  | { status: 'not_found' | 'not_a_page' | 'unreadable'; reason: string };
+
 /** One outline item (§12.3.3), flattened with its depth. */
 export interface OutlineItemInfo {
   title: string | null;
@@ -707,11 +718,14 @@ export interface OutlineItemInfo {
   depth: number;
   /**
    * Where the item points. `page` is 1-based when the destination names a page object in
-   * this document's page tree; `named` carries a named destination that was not resolved;
-   * `action` is the `/S` of an action dictionary used instead of a destination.
+   * this document's page tree, directly or through a named destination; `named` carries the
+   * name of a named destination (§12.3.2.4), resolved or not, and `namedResolution` says how
+   * it was resolved; `action` is the `/S` of an action dictionary used instead of a destination.
    */
   page: number | null;
   named: string | null;
+  /** Present when `named` is not null. */
+  namedResolution?: NamedDestinationResolution;
   action: string | null;
 }
 
@@ -779,8 +793,10 @@ export interface ActionInfo {
   file: string | null;
   /** `/URI` for `URI` actions. */
   uri: string | null;
-  /** A named destination (§12.3.2.4) that was not resolved to a page. */
+  /** A named destination (§12.3.2.4), resolved to `page` or not. */
   named: string | null;
+  /** Present when `named` is not null: how the name was resolved, or why it was not. */
+  namedResolution?: NamedDestinationResolution;
   /** Whether the dictionary carries `/JS` (ECMAScript). */
   hasJavaScript: boolean;
   /** `/S` of each further action in the `/Next` chain (§12.6.2), in order; empty when none. */
