@@ -1,0 +1,80 @@
+# response-limit Specification
+
+## Purpose
+TBD - created by archiving change json-response-limit. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: SPEC-READER-RESPONSE-LIMIT-001 上限を超える JSON の応答は要素の境目で切り、JSON として読める形で、何をどれだけ切ったかを書く
+
+`response_format: "json"` の応答が上限（25,000 文字）を超えるときは、値の中でいちばん大きな配列を要素の境目で切り、上限に収まる最大の数の要素を返す（SHALL）。返す応答は、どれだけ長い値でも `JSON.parse` できる（SHALL）。応答の先頭に `truncation` を置き、`truncated`（`true`）・`limitChars`（上限）・`path`（切った配列の位置）・`returned`（返した要素の数）・`total`（元の要素の数）・`hint`（そのツールで残りを取る手）を書く（SHALL）。返した要素は丸ごと返し、中身を削らない（SHALL）。
+
+要素 1 つでも上限に収まらないときは、その 1 つを残し、いちばん長い文字列を上限に収まる長さで切って、`truncation.cutStrings` に位置（`path`）・返した文字数（`returnedChars`）・元の文字数（`totalChars`）を書く（SHALL）。1 要素に減らしても収まらない入れ子の配列は、続けて切った配列を `truncation.nestedCuts` に切った順に書く（SHALL）。
+
+読んだページごとの中身を返すツール（`read_text`・`read_url`・`inspect_annotations`・`extract_structured_text`・`extract_tables`）では、切った要素が持つページ（`page`・`pages`）のうち返した要素に含まれないものを、`truncation.omittedPages` に `pages` の引数の形（`"3-5,9"`）で書く（SHALL）。応答が射程（`scope`）を持つときは、`scope.notReturnedPages` に同じ範囲を書く（SHALL）。射程が読んだと言うページの文字が応答に無い、という食い違いを残さないためである。しおりの行き先のように、ページを読んだことを言わない `page` を持つ要素では `omittedPages` を書かない（SHALL）。
+
+上限に収まる応答は切らず、`truncation` を書かない（SHALL）。上限を超える応答は、切る前に、値（数・文字列・真偽値・null）だけの配列を 1 行に書いた形に直し、それで収まれば何も切らずに返す（SHALL）。`JSON.parse` の結果は変わらない。
+
+#### Scenario: 上限に収まる応答は切らず truncation を書かない
+
+- **WHEN** 直列化して 25,000 文字以下の値を JSON で返す
+- **THEN** 応答は値をそのまま直列化したもので、`truncation` が無い
+
+#### Scenario: 値だけの配列を 1 行に書けば収まる応答は切らない
+
+- **WHEN** 字下げ 2 で直列化すると上限を超えるが、ページ番号の列を 1 行に書けば収まる値を JSON で返す
+- **THEN** 応答は上限以下で、`JSON.parse` の結果は元の値と同じで、`truncation` が無い
+
+#### Scenario: 上限を超える JSON は要素の境目で切り、JSON として読める
+
+- **WHEN** 30 ページ・本文が合わせて約 54,000 字の PDF を `pages` 無し・`response_format: "json"` で `read_text` に渡す
+- **THEN** 応答は 25,000 文字以下で `JSON.parse` でき、`truncation.path` は `pages`、`truncation.total` は 30、`truncation.returned` は返した `pages` の数（1 以上 30 未満）
+
+#### Scenario: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く
+
+- **WHEN** 上の応答の `truncation.omittedPages` を `pages` に渡して、同じ PDF を `read_text` に渡し直す
+- **THEN** 最初の応答の `truncation.omittedPages` と `scope.notReturnedPages` は返していないページの範囲で、`hint` はその範囲を `pages` に渡す手を書き、渡し直した応答の最初のページは最初の応答が返していなかった最初のページ
+
+#### Scenario: 返した要素にも含まれるページは omittedPages に入れない
+
+- **WHEN** 複数のページにまたがる要素の列を切る
+- **THEN** `omittedPages` には、返した要素のどれにも含まれないページだけが入る
+
+#### Scenario: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く
+
+- **WHEN** 1 ページに約 40,000 字の本文を持つ PDF を `response_format: "json"` で `read_text` に渡す
+- **THEN** 応答は 25,000 文字以下で `JSON.parse` でき、`pages` は 1 つ、`truncation.cutStrings[0]` は `path` が `pages[0].text`・`returnedChars` が返した本文の長さ・`totalChars` が 25,000 より大きい
+
+#### Scenario: 入れ子の木は、外側を 1 要素まで減らしたうえで内側の配列を切る
+
+- **WHEN** 要素 1 つでも上限を超える入れ子の配列を切る
+- **THEN** `truncation.returned` は 1 で、`truncation.nestedCuts` に残した要素の中の配列の位置・返した数・元の数がある
+
+#### Scenario: ページを読んだことを言わない要素では omittedPages を書かない
+
+- **WHEN** しおり 400 項目の PDF を `max_outline_items: 500`・`response_format: "json"` で `inspect_catalog` に渡す
+- **THEN** 応答は `JSON.parse` でき、`truncation.path` は `outlines.items`、`truncation.total` は 400、`outlines.count` は 400、`truncation.omittedPages` が無い
+
+### Requirement: SPEC-READER-RESPONSE-LIMIT-002 切ったときの案内は、そのツールで取れる手にする
+
+切ったときの案内（JSON の `truncation.hint` と、Markdown の応答の末尾の注記）は、そのツールの引数で取れる手にする（SHALL）。`pages` を持つツールは `pages` を渡す手（JSON では返していないページの範囲を書く）、`inspect_catalog` は `max_outline_items` を減らす手と 1 行 1 項目の Markdown、`locate_objects` は `object_numbers` を減らす手を書く（SHALL）。出力を絞る引数を持たないツール（`inspect_structure`・`inspect_fonts`・`inspect_signatures`・`inspect_tags`・`compare_structure`）は、残りを取る手が無いことを書き、`pages` を案内しない（SHALL）。Markdown の応答は上限の位置で切り、注記に上限の文字数と案内を書く（SHALL）。
+
+#### Scenario: 出力を絞る引数を持たないツールは、取る手が無いことを案内に書く
+
+- **WHEN** `inspect_fonts` の JSON の応答を切る
+- **THEN** `truncation.hint` は絞る引数が無いことを書き、`pages` を含まない
+
+#### Scenario: pages を持たないツールは pages を案内せず、そのツールで取れる手を書く
+
+- **WHEN** しおり 400 項目の PDF を `max_outline_items: 500` で `inspect_catalog` に渡す（JSON と Markdown のそれぞれ）
+- **THEN** JSON の `truncation.hint` は `max_outline_items` に返した数を渡す手を書いて `pages:` を含まず、Markdown の注記は `max_outline_items` を書いて `Use page range parameters` を含まない
+
+#### Scenario: Markdown は上限で切り、そのツールで取れる手を注記に書く
+
+- **WHEN** 上限を超える Markdown を切る
+- **THEN** 応答の先頭は元の文の上限までと同じで、末尾の注記はツールごとの案内を書き、`Use page range parameters` を含まない
+
+#### Scenario: pages を持つツールの Markdown の注記は pages を案内する
+
+- **WHEN** 30 ページ・本文が合わせて約 54,000 字の PDF を `pages` 無しで `read_text` に渡す（Markdown）
+- **THEN** 応答の末尾の注記は、`read_text` に狭い `pages` を渡す手を書く
