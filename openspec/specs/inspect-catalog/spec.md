@@ -1,7 +1,13 @@
+---
+spec_id: READER
+kind: tool
+introduced_by: resolve-named-destinations
+---
 # inspect-catalog Specification
 
 ## Purpose
-TBD - created by archiving change resolve-named-destinations. Update Purpose after archive.
+
+`inspect_catalog` が、目録（ISO 32000-2 §7.7.2）の下にあるしおり・`/OpenAction`・`/AA` の行き先をどう報告するかを定めます。名前付きの行き先（§12.3.2.4）をページ番号に解決し、解決できないときは、名前が定義されていないのか、ページを指していないのか、引けなかったのかを分けて返します。しおりを目次として使い、章のページを `pages` に渡して範囲だけを読めるようにすることが目的です。この capability は、名前付きの行き先の要求だけで起こしました。ほかの振る舞いは、別の初版起こしで足します。
 
 ## Requirements
 
