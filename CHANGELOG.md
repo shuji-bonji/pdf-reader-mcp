@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.1] - 2026-12-05
+
+Proposed version: 0.31.1. Documentation only; `dist/` is the same as 0.31.0.
+
+### Fixed
+
+- **The 0.31.0 package named itself 0.30.0 in its README and CHANGELOG.** The changes in 0.31.0
+  were prepared as 0.30.0 and released one minor version higher, and the files that go into the
+  package (`README.md`, `README.ja.md`, `CHANGELOG.md`) were corrected only after publishing.
+  The behaviour described under 0.31.0 below is what 0.31.0 does.
+
 ## [0.31.0] - 2026-12-05
 
 Proposed version: 0.31.0. Tool inputs do not change. `inspect_catalog` gains `namedResolution`

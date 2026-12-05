@@ -24,18 +24,18 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import {
-    concatTransformationMatrix,
-    degrees,
-    drawObject,
-    PDFDocument,
-    PDFName,
-    PDFOperator,
-    PDFOperatorNames,
-    PDFString,
-    popGraphicsState,
-    pushGraphicsState,
-    rgb,
-    StandardFonts,
+  concatTransformationMatrix,
+  degrees,
+  drawObject,
+  PDFDocument,
+  PDFName,
+  PDFOperator,
+  PDFOperatorNames,
+  PDFString,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  StandardFonts,
 } from 'pdf-lib';
 
 const FIXTURES_DIR = new URL('.', import.meta.url).pathname;
@@ -282,7 +282,7 @@ async function createComprehensivePdf(): Promise<void> {
       '907753de' + // IHDR CRC
       '0000000c' + // IDAT chunk length=12
       '49444154' + // "IDAT"
-      '789c63f8cfc00000.31.0100' + // zlib-compressed pixel data (filter=0, R=255, G=0, B=0)
+      '789c63f8cfc0000003010100' + // zlib-compressed pixel data (filter=0, R=255, G=0, B=0)
       'c9fe92ef' + // IDAT CRC
       '00000000' + // IEND chunk length=0
       '49454e44' + // "IEND"
@@ -579,7 +579,7 @@ async function createCidFontPdf(): Promise<void> {
     // bytes — silently. Numbers go in as strings.
     PDFOperator.of(PDFOperatorNames.SetFontAndSize, ['/F4', '12']),
     PDFOperator.of(PDFOperatorNames.MoveText, ['50', '720']),
-    PDFOperator.of(PDFOperatorNames.ShowText, ['<0001000200.31.04>']),
+    PDFOperator.of(PDFOperatorNames.ShowText, ['<0001000200030004>']),
     PDFOperator.of(PDFOperatorNames.EndText),
   );
 
