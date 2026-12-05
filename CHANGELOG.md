@@ -5,6 +5,66 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0] - 2026-12-05
+
+Proposed version: 0.30.0. Tool inputs do not change. `inspect_catalog` gains `namedResolution`
+on bookmarks and actions, and a response over the length limit has a new shape in JSON.
+
+### Fixed
+
+- **A JSON response over 25,000 characters could not be parsed** (#69; OpenSpec change
+  `json-response-limit`, new capability `response-limit`). Twelve tools (`read_text`,
+  `read_url`, `inspect_annotations`, `extract_structured_text`, `extract_tables`,
+  `inspect_structure`, `inspect_catalog`, `inspect_fonts`, `inspect_signatures`, `inspect_tags`,
+  `locate_objects`, `compare_structure`) cut every response at 25,000 characters and appended a
+  Markdown note, `response_format: "json"` included. Measured on 0.26.1: `inspect_catalog` on
+  S1000D Issue 4.2 (`max_outline_items: 500`) stopped mid-bookmark at 25,085 characters, and so
+  did `extract_structured_text` with `pages: "1"`. Now a JSON response is always valid JSON:
+  - arrays of plain values (page numbers, say) are first written on one line, which leaves the
+    parsed value unchanged; a response that fits that way is not cut at all;
+  - otherwise the longest list is cut at an element boundary, and `truncation` at the top of
+    the response gives `path`, `returned`, `total` and `hint`; an element too long by itself
+    keeps one element and shortens its longest string (`cutStrings`), and a nested tree cuts
+    inside the kept element (`nestedCuts`);
+  - tools that return content per page put the pages read but not returned in
+    `truncation.omittedPages` and `scope.notReturnedPages`, in the form `pages` takes, so the
+    reading scope no longer claims pages whose text is missing from the response.
+
+  Why it went unnoticed: no fixture produced a response over the limit, and the note was
+  written for Markdown readers.
+- **The note on a cut response suggested `pages` to tools that have no `pages` argument** (#69).
+  The note (and the JSON `hint`) now names what the tool can do: `pages` for the page tools,
+  `max_outline_items` or Markdown for `inspect_catalog`, fewer `object_numbers` for
+  `locate_objects`, and, for `inspect_structure`, `inspect_fonts`, `inspect_signatures`,
+  `inspect_tags` and `compare_structure`, that there is no argument that narrows the output.
+- **Bookmarks that point at a named destination had `page: null`** (#68; OpenSpec change
+  `resolve-named-destinations`, new capability `inspect-catalog`). Measured on 0.26.1: S1000D
+  Issue 4.2 and Issue 7 write every bookmark that way, and none of the first 40 items had a
+  page. `inspect_catalog` now looks the name up where ISO 32000-2 §12.3.2.4 puts it — the
+  catalog `/Dests` dictionary (PDF 1.1) and the `/Names` → `/Dests` name tree (§7.9.6) —
+  comparing bytes as Annex J.3.3 / J.3.4 require, and resolves bookmarks, `/OpenAction` and `/AA`
+  GoTo targets to their page. `named` now keeps the name whether or not it was resolved, and
+  `namedResolution` says `resolved` (with `via`: `catalog-dests` or `name-tree`), or why `page`
+  is null: `not_found`, `not_a_page` or `unreadable`. On Issue 4.2 and Issue 7 all 329 and 333
+  items resolve. The tool description now shows using the bookmarks as a table of contents for
+  `pages`.
+
+### Changed
+
+- **`extract_structured_text` given `pages` reads the text of only the pages it returns** (#67;
+  OpenSpec change `structured-text-page-range`). It used to build the marked-content-to-text
+  map for every page and filter afterwards; on S1000D Issue 4.2 (3,547 pages, tagged) that map
+  was 12.7 of the call's seconds. It now works out the returned elements from the structure tree
+  first, then reads the pages those elements carry text on (an element that touches the range is
+  still returned whole, so this can reach past the range). Issue 4.2, `pages: "1"`: 20.0 s and
+  800 MiB → 6.5 s and 533 MiB; `"1500-1502"`: 19.0 s and 819 MiB → 6.4 s and 535 MiB (Linux x64,
+  8 GB, Node 22.23.5, one run each). The result is identical (A/B on Issue 4.2 and on every page
+  of five tagged fixtures, with and without `include_bbox` and `roles`). The structure tree is
+  still walked whole (about 2.4 s on Issue 4.2).
+- **`extract_structured_text` given `pages` is no longer subject to the size limit**
+  (SPEC-READER-COMMON-ERRORS-009). It reads byte ranges instead of the whole file; without
+  `pages`, `FILE_TOO_LARGE` now suggests passing `pages` first, like `read_text`.
+
 ## [0.29.0] - 2026-12-05
 
 Proposed version: 0.29.0. Tool inputs and the shape of successful responses do not change.

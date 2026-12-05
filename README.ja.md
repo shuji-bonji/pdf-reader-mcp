@@ -42,7 +42,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | ツール                | 説明                                                     |
 | --------------------- | -------------------------------------------------------- |
 | `inspect_structure`   | オブジェクトツリー・カタログ辞書の解析                   |
-| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。宣言は書いてあるとおりに返し、検証はしない |
+| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。宣言は書いてあるとおりに返し、検証はしない |
 | `inspect_tags`        | Tagged PDF のタグツリー可視化                            |
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）                                 |
@@ -208,7 +208,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 
 #### 上限を上げるとかかる時間とメモリー（#56）
 
-上限はこのサーバーが決めた値です。ISO 32000-2 は PDF ファイルの大きさを制限していません（Annex C）。既定は 0.27.0 から 200 MiB です（0.26.1 までは 50 MiB）。この値は、0.25.0 で 800 MiB の詰め物のファイルを測った結果から決めました。ファイル全体を読むツールは、ファイルの大きさの約 1.2〜2.2 倍のメモリーを使いました。200 MiB 前後の実際の文書では測っていません。全ページを回るツール（`search_text`・`summarize`）は、次の表のとおり、ファイルの大きさよりページ数と中身で時間とメモリーが決まります。0.25.0 からは、`get_page_count`・`render_page` と、`pages` を渡した `read_images`・`inspect_annotations` が、要る範囲だけを読みます。0.28.0 からは、PDF のオブジェクトの構造を読むツール（`inspect_catalog`・`inspect_tags`・`inspect_fonts`・`inspect_signatures`・`locate_objects` と、ほかのツールの構造を読む部分）も、要る範囲だけを読みます。壊れていないファイルは末尾から読み、相互参照節とツールが求めるオブジェクトの範囲だけを読みます。全ページを回るツール（`pages` を渡さない `read_text`・`search_text`・`extract_tables`・`extract_structured_text`・`summarize`・`read_images`・`inspect_annotations`）と、全オブジェクトを数える `inspect_structure` は、これまでどおりファイル全体を読みます。0.29.0 からは、大きさの上限をこの全体を読む読みと、壊れた相互参照表の組み直し（ファイル全体を読む。ISO 32000-2 Annex C.4）にだけ当てます。0.28.0 で 1 GiB と 2.5 GiB の詰め物を測ると、要る範囲だけを読むツールはどちらの大きさでも約 150 MiB、全体を読む読みはファイルの約 1.1 倍、`inspect_structure` は約 2.1 倍のメモリーを使いました。読んでいる途中でファイルが書き換わったときは、前半と後半を別のファイルから読んだ答えを返さず、`INVALID_ARGUMENT`（`detail.reason: "FILE_CHANGED"`）で断ります。次の表は、その変更の前の 0.24.0 で、約 3,600 ページの仕様書 2 つを 2026-12-05 に測った値です。環境は Linux arm64 の VM（4 コア、メモリー 3.9 GiB）、Node 22.23.5 で、1 回の呼び出しごとにサーバーを起動し直し、それぞれ 1 回ずつ測りました。
+上限はこのサーバーが決めた値です。ISO 32000-2 は PDF ファイルの大きさを制限していません（Annex C）。既定は 0.27.0 から 200 MiB です（0.26.1 までは 50 MiB）。この値は、0.25.0 で 800 MiB の詰め物のファイルを測った結果から決めました。ファイル全体を読むツールは、ファイルの大きさの約 1.2〜2.2 倍のメモリーを使いました。200 MiB 前後の実際の文書では測っていません。全ページを回るツール（`search_text`・`summarize`）は、次の表のとおり、ファイルの大きさよりページ数と中身で時間とメモリーが決まります。0.25.0 からは、`get_page_count`・`render_page` と、`pages` を渡した `read_images`・`inspect_annotations` が、要る範囲だけを読みます。0.28.0 からは、PDF のオブジェクトの構造を読むツール（`inspect_catalog`・`inspect_tags`・`inspect_fonts`・`inspect_signatures`・`locate_objects` と、ほかのツールの構造を読む部分）も、要る範囲だけを読みます。壊れていないファイルは末尾から読み、相互参照節とツールが求めるオブジェクトの範囲だけを読みます。全ページを回るツール（`pages` を渡さない `read_text`・`search_text`・`extract_structured_text`・`read_images`・`inspect_annotations`、`pages` の有無にかかわらず `extract_tables`・`summarize`）と、全オブジェクトを数える `inspect_structure` は、これまでどおりファイル全体を読みます。0.29.0 からは、大きさの上限をこの全体を読む読みと、壊れた相互参照表の組み直し（ファイル全体を読む。ISO 32000-2 Annex C.4）にだけ当てます。0.28.0 で 1 GiB と 2.5 GiB の詰め物を測ると、要る範囲だけを読むツールはどちらの大きさでも約 150 MiB、全体を読む読みはファイルの約 1.1 倍、`inspect_structure` は約 2.1 倍のメモリーを使いました。読んでいる途中でファイルが書き換わったときは、前半と後半を別のファイルから読んだ答えを返さず、`INVALID_ARGUMENT`（`detail.reason: "FILE_CHANGED"`）で断ります。次の表は、その変更の前の 0.24.0 で、約 3,600 ページの仕様書 2 つを 2026-12-05 に測った値です。環境は Linux arm64 の VM（4 コア、メモリー 3.9 GiB）、Node 22.23.5 で、1 回の呼び出しごとにサーバーを起動し直し、それぞれ 1 回ずつ測りました。
 
 | ツール | 44.7 MiB・3,547 ページ・タグ付き | 53.5 MiB・3,700 ページ・タグなし（上限を 54 に上げた） |
 |---|---|---|
@@ -220,7 +220,11 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 | `search_text`（文書全体） | 12.6 秒、786 MiB | 6.1 秒、423 MiB |
 | `summarize` | 10.0 秒、1,245 MiB | 8.3 秒、891 MiB |
 
-各欄は、呼び出しにかかった時間と、サーバーのプロセスのメモリーの最大値（RSS）です。数ページだけを読むツールは、どちらの大きさでも 1.5 秒以下・600 MiB 未満でした。`search_text` と `summarize` は全ページを見るので、6〜13 秒かかります。タグ付きの文書は、小さいのにタグなしの文書より時間とメモリーを使います。時間とメモリーを決めるのは、ファイルの大きさではなく、ツールが読む範囲（全ページ・構造ツリー）です。0.23.0 までの `summarize` は、1 つ目の文書で 3.0 GiB を使い、2 つ目の文書では 3.7 GiB に達して OS に強制終了されていました（#58）。しおり（アウトライン）を返すツールはありません。`inspect_structure` は `/Outlines` があることだけを報告します。
+各欄は、呼び出しにかかった時間と、サーバーのプロセスのメモリーの最大値（RSS）です。数ページだけを読むツールは、どちらの大きさでも 1.5 秒以下・600 MiB 未満でした。`search_text` と `summarize` は全ページを見るので、6〜13 秒かかります。タグ付きの文書は、小さいのにタグなしの文書より時間とメモリーを使います。時間とメモリーを決めるのは、ファイルの大きさではなく、ツールが読む範囲（全ページ・構造ツリー）です。0.23.0 までの `summarize` は、1 つ目の文書で 3.0 GiB を使い、2 つ目の文書では 3.7 GiB に達して OS に強制終了されていました（#58）。0.30.0 から、`extract_structured_text` は `pages` を渡されると、返す要素が載っているページの文字だけを読みます。タグ付きの文書で `pages: "1"` は 20.0 秒・800 MiB から 6.5 秒・533 MiB になり、結果は同じでした（Linux x64・8 GB・Node 22.23.5、各 1 回）。構造木は文書全体を歩きます（この文書で約 2.4 秒）。`inspect_catalog` はしおりを項目ごとのページとともに返します。0.30.0 から、名前付きの行き先を指すしおりも解決します。2 つの文書のしおりはどちらもこの書き方で、329 項目・333 項目のすべてが解決しました。
+
+### 長い応答
+
+応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`max_outline_items` を減らす・`object_numbers` を減らす、または絞る引数が無いこと）を書きます。0.30.0 から、JSON の応答（`response_format: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。`truncation` が無い応答は切っていません。
 
 ### ソースから
 
@@ -489,7 +493,7 @@ pdf-reader-mcp/
 | `INVALID_PDF` | ISO 32000 の構造の条文に反していて読めない（0 バイト・PDF でない・途中で切れた）。文書についての所見で、サーバーの故障ではない | `false` |
 | `ENCRYPTED_PDF` | 空の利用者パスワードから暗号鍵を導けない。本サーバーはパスワードを受け取らないので、復号したファイルを渡す | `false` |
 | `UNSUPPORTED_PDF_FEATURE` | サポート外の PDF 機能 | `false` |
-| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `size_bytes`・`limit_bytes`・`env_var`、`next_actions` は `raise_size_limit`（このファイルが通る値を添える）。`read_text`・`search_text`・`read_images`・`inspect_annotations` を `pages` 無しで呼んだときは、その前に同じツールに `pages` を渡す手を置く。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `env_var` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
+| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `size_bytes`・`limit_bytes`・`env_var`、`next_actions` は `raise_size_limit`（このファイルが通る値を添える）。`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text` を `pages` 無しで呼んだときは、その前に同じツールに `pages` を渡す手を置く。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `env_var` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
 | `SOURCE_API_ERROR` | `read_url` の HTTP エラー (4xx/5xx)、または TLS の失敗（証明書の期限切れ・名前の不一致・中間証明書の欠落・信頼されていない CA や自己署名・TLS の版や暗号スイートの不一致・この端末の日時のずれ） | `false` |
 | `SOURCE_TIMEOUT` | `read_url` のタイムアウト | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url` で接続を拒まれた・切られた、またはホスト名を引けない | `true` |

@@ -10,7 +10,7 @@
 - [x] 2.1 `src/utils/response-limit.ts`（`formatJsonWithinLimit`・`truncateMarkdown`・ツールごとの案内）
 - [x] 2.2 12 ツールの `truncateIfNeeded` を置き換え、`formatter.ts` の `truncateIfNeeded` を外す
 - [x] 2.3 `tools/list` の応答が変わらないことを確かめる
-- [ ] 2.4 README（英語・日本語）・CHANGELOG・版（0.30.0）
+- [x] 2.4 README（英語・日本語）・CHANGELOG・版（0.30.0）
 
 ## 3. 承認と取り込み（人が判断する）
 
