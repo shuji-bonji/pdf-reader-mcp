@@ -83,8 +83,12 @@ export interface LawServiceError {
     status?: number;
     url?: string;
     cause?: string;
-    /** ファイルシステムのエラーの理由（SPEC-READER-COMMON-ERRORS-008。pdf-writer-mcp と同じ値） */
-    reason?: FileSystemReason;
+    /**
+     * ファイルシステムのエラーの理由（SPEC-READER-COMMON-ERRORS-008。pdf-writer-mcp と同じ値）と、
+     * 読んでいる途中でファイルが書き換わったこと（`FILE_CHANGED`。SPEC-READER-COMMON-ERRORS-010。
+     * reader が足した値で、pdf-writer-mcp の語彙には無い）
+     */
+    reason?: FileSystemReason | 'FILE_CHANGED';
     /** 読めなかったパス */
     path?: string;
     /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009） */

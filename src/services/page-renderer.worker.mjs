@@ -114,12 +114,23 @@ function openByRange(pdfium) {
     const want = length >>> 0;
     reading.reads++;
     try {
+      // SPEC-READER-COMMON-ERRORS-010: 読む前に、開いたときから書き換わっていないかを見る。
+      // 🔴 文の「changed while it was being read」は error-handler.ts の FILE_CHANGED_MARK と
+      // 同じにする（この worker は src を import しない）。呼び出し側がこの文で見分ける。
+      const now = fstatSync(fd);
+      if (now.size !== size || now.mtimeMs !== workerData.mtimeMs) {
+        readFailure ??= new Error(
+          `The input file "${workerData.path}" changed while it was being read ` +
+            `(size ${size} → ${now.size}, modification time ${workerData.mtimeMs} → ${now.mtimeMs}).`,
+        );
+        return 0;
+      }
       // 🔴 HEAPU8 は毎回引き直す。WASM のメモリーが育つと、前の参照は使えなくなる。
       const got = readSync(fd, pdfium.HEAPU8, buffer >>> 0, want, at);
       reading.bytes += got;
       if (got === want) return 1;
       readFailure ??= new Error(
-        `The file "${workerData.path}" became shorter while it was being read ` +
+        `The input file "${workerData.path}" changed while it was being read ` +
           `(asked for ${want} bytes at offset ${at}, got ${got}).`,
       );
     } catch (error) {

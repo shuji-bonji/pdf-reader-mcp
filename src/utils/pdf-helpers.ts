@@ -73,14 +73,47 @@ export function assertWithinFileSizeLimit(sizeBytes: number): void {
  * 呼び出しが終わると参照が無くなって解放される。呼び出しをまたいでは持たない
  * （次の呼び出しまでにファイルが変わりうるし、大きなバイト列を抱え続けたくない）。
  */
-const sharedReads = new AsyncLocalStorage<Map<string, Promise<Uint8Array<ArrayBuffer>>>>();
+interface CallStore {
+  /** パス → ファイル全体（#61） */
+  reads: Map<string, Promise<Uint8Array<ArrayBuffer>>>;
+  /** パス → 範囲ごとに読む読み口（#59 の段階 4。`services/file-byte-source.ts`） */
+  sources: Map<string, Promise<unknown>>;
+  /** 呼び出しが終わったときに行う後始末（開いたファイルを閉じる） */
+  cleanups: Array<() => Promise<void>>;
+}
+
+const sharedReads = new AsyncLocalStorage<CallStore>();
+
+/** いまのツールの呼び出しの入れ物。呼び出しの外では `undefined`。 */
+export function callStore(): CallStore | undefined {
+  return sharedReads.getStore();
+}
 
 /**
  * `run` の間、`readPdfFileShared` が同じパスのファイルを 1 回だけ読むようにする。
  * ツールのハンドラを 1 回の呼び出しごとに包む（`tools/index.ts`）。
+ *
+ * `run` が終わったら（成功しても失敗しても）、呼び出しの中で開いた読み口を閉じる。
  */
 export function withSharedReads<T>(run: () => T): T {
-  return sharedReads.run(new Map(), run);
+  const store: CallStore = { reads: new Map(), sources: new Map(), cleanups: [] };
+  return sharedReads.run(store, () => {
+    const cleanup = async () => {
+      await Promise.all(store.cleanups.splice(0).map((c) => c()));
+    };
+    let result: T;
+    try {
+      result = run();
+    } catch (error) {
+      void cleanup();
+      throw error;
+    }
+    if (result instanceof Promise) {
+      return result.finally(cleanup) as T;
+    }
+    void cleanup();
+    return result;
+  });
 }
 
 /**
@@ -94,7 +127,7 @@ export function withSharedReads<T>(run: () => T): T {
  * `withSharedReads` の外（サービスを直接呼ぶテストなど）では、`readPdfFile` と同じ。
  */
 export function readPdfFileShared(filePath: string): Promise<Uint8Array<ArrayBuffer>> {
-  const reads = sharedReads.getStore();
+  const reads = sharedReads.getStore()?.reads;
   if (!reads) return readPdfFile(filePath);
   let pending = reads.get(filePath);
   if (!pending) {

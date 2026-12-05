@@ -38,7 +38,12 @@
 
 import { Worker } from 'node:worker_threads';
 import { DEFAULT_IMAGE_QUALITY, MAX_IMAGE_PIXELS, MAX_IMAGE_RESPONSE_BYTES } from '../constants.js';
-import { PdfReaderError, validatePdfPath } from '../utils/error-handler.js';
+import {
+  FILE_CHANGED_MARK,
+  fileChangedError,
+  PdfReaderError,
+  validatePdfPath,
+} from '../utils/error-handler.js';
 import { resolvePageNumbers } from '../utils/pdf-helpers.js';
 import { encodeJpeg, encodePng } from './image-encoder.js';
 import { downscale, type Samples } from './image-resampler.js';
@@ -230,13 +235,13 @@ export async function renderPages(
   // 🔴 描画の部品の限界は、大きさの上限より先に確かめる。上限を超えたときの
   // FILE_TOO_LARGE は上限を上げるよう案内するが、4 GiB 以上は上げても描けない
   // （0.26.0 はこの順が逆で、行き止まりの案内をしていた。SPEC-READER-RENDER-PAGE-003）
-  const { handle, size } = await openPdfFile(filePath, {
+  const { handle, size, mtimeMs } = await openPdfFile(filePath, {
     beforeSizeLimit: (bytes) => {
       if (bytes > MAX_RENDERER_FILE_BYTES) throw rendererFileTooLargeError(bytes);
     },
   });
   try {
-    return await renderOpenedFile(handle.fd, size, filePath, pages, options, {
+    return await renderOpenedFile(handle.fd, size, mtimeMs, filePath, pages, options, {
       format,
       quality,
       budget,
@@ -275,6 +280,7 @@ function rendererFileTooLargeError(size: number): PdfReaderError {
 async function renderOpenedFile(
   fd: number,
   size: number,
+  mtimeMs: number,
   filePath: string,
   pages: string,
   options: RenderOptions,
@@ -297,6 +303,7 @@ async function renderOpenedFile(
       workerData: {
         fd,
         size,
+        mtimeMs,
         path: filePath,
         readWholeFile: options.readWholeFile === true,
         dpi: options.dpi ?? DEFAULT_RENDER_DPI,
@@ -431,7 +438,15 @@ async function renderOpenedFile(
       }
     });
 
-    worker.on('error', (error) => finish(error));
+    // worker から戻る例外は PdfReaderError の形を保たない。書き換えの印があれば組み直す
+    // （SPEC-READER-COMMON-ERRORS-010）
+    worker.on('error', (error) =>
+      finish(
+        error.message.includes(FILE_CHANGED_MARK)
+          ? fileChangedError(filePath, error.message)
+          : error,
+      ),
+    );
     worker.on('exit', () => finish());
   });
 

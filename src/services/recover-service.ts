@@ -33,6 +33,7 @@ import {
 } from 'normativepdf';
 import type { ObjectRect } from '../types.js';
 import { readPdfFileShared } from '../utils/pdf-helpers.js';
+import { sharedFileByteSource } from './file-byte-source.js';
 
 export type { DocumentScope, OpenedDocument };
 
@@ -47,7 +48,9 @@ export type { DocumentScope, OpenedDocument };
  * `openDocument` は渡したバイト列を書き換えない。
  */
 export async function openPdf(filePath: string): Promise<OpenedDocument> {
-  return openDocument(await readPdfFileShared(filePath));
+  // ツールの呼び出しの中では、ファイル全体を読まずに範囲ごとに読む（#59 の段階 4）
+  const source = sharedFileByteSource(filePath);
+  return openDocument(source ? await source : await readPdfFileShared(filePath));
 }
 
 /** バイト列から開く（`read_url` はパスを持たない）。 */
@@ -109,7 +112,8 @@ export const CATALOG_UNREADABLE_NOTE =
  */
 export async function detectEncryption(filePath: string): Promise<boolean> {
   try {
-    const { scope } = await openDocument(await readPdfFileShared(filePath));
+    const source = sharedFileByteSource(filePath);
+    const { scope } = await openDocument(source ? await source : await readPdfFileShared(filePath));
     return scope.encrypted;
   } catch {
     return false;

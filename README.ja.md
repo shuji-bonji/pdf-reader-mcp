@@ -208,7 +208,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 
 #### 上限を上げるとかかる時間とメモリー（#56）
 
-上限はこのサーバーが決めた値です。ISO 32000-2 は PDF ファイルの大きさを制限していません（Annex C）。既定は 0.27.0 から 200 MiB です（0.26.1 までは 50 MiB）。この値は、0.25.0 で 800 MiB の詰め物のファイルを測った結果から決めました。ファイル全体を読むツールは、ファイルの大きさの約 1.2〜2.2 倍のメモリーを使いました。200 MiB 前後の実際の文書では測っていません。全ページを回るツール（`search_text`・`summarize`）は、次の表のとおり、ファイルの大きさよりページ数と中身で時間とメモリーが決まります。ほとんどのツールは、呼び出しのたびにファイル全体をメモリーに読みます。大きなファイルでは、その分が毎回かかります。0.25.0 からは、`get_page_count`・`render_page` と、`pages` を渡した `read_images`・`inspect_annotations` が、要る範囲だけを読みます。次の表は、その変更の前の 0.24.0 で、約 3,600 ページの仕様書 2 つを 2026-12-05 に測った値です。環境は Linux arm64 の VM（4 コア、メモリー 3.9 GiB）、Node 22.23.5 で、1 回の呼び出しごとにサーバーを起動し直し、それぞれ 1 回ずつ測りました。
+上限はこのサーバーが決めた値です。ISO 32000-2 は PDF ファイルの大きさを制限していません（Annex C）。既定は 0.27.0 から 200 MiB です（0.26.1 までは 50 MiB）。この値は、0.25.0 で 800 MiB の詰め物のファイルを測った結果から決めました。ファイル全体を読むツールは、ファイルの大きさの約 1.2〜2.2 倍のメモリーを使いました。200 MiB 前後の実際の文書では測っていません。全ページを回るツール（`search_text`・`summarize`）は、次の表のとおり、ファイルの大きさよりページ数と中身で時間とメモリーが決まります。0.25.0 からは、`get_page_count`・`render_page` と、`pages` を渡した `read_images`・`inspect_annotations` が、要る範囲だけを読みます。0.28.0 からは、PDF のオブジェクトの構造を読むツール（`inspect_catalog`・`inspect_tags`・`inspect_fonts`・`inspect_signatures`・`locate_objects` と、ほかのツールの構造を読む部分）も、要る範囲だけを読みます。壊れていないファイルは末尾から読み、相互参照節とツールが求めるオブジェクトの範囲だけを読みます。全ページを回るツール（`pages` を渡さない `read_text`・`search_text`・`extract_tables`・`extract_structured_text`・`summarize`・`read_images`・`inspect_annotations`）と、全オブジェクトを数える `inspect_structure` は、これまでどおりファイル全体を読みます。読んでいる途中でファイルが書き換わったときは、前半と後半を別のファイルから読んだ答えを返さず、`INVALID_ARGUMENT`（`detail.reason: "FILE_CHANGED"`）で断ります。次の表は、その変更の前の 0.24.0 で、約 3,600 ページの仕様書 2 つを 2026-12-05 に測った値です。環境は Linux arm64 の VM（4 コア、メモリー 3.9 GiB）、Node 22.23.5 で、1 回の呼び出しごとにサーバーを起動し直し、それぞれ 1 回ずつ測りました。
 
 | ツール | 44.7 MiB・3,547 ページ・タグ付き | 53.5 MiB・3,700 ページ・タグなし（上限を 54 に上げた） |
 |---|---|---|
@@ -484,7 +484,7 @@ pdf-reader-mcp/
 
 | code | 用途 | `retryable` |
 |---|---|---|
-| `INVALID_ARGUMENT` | パス・URL・ページ範囲などクライアント側引数の不正（Fetch Standard が接続を断るポート、たとえば 9 を指す URL を含む） | `true` |
+| `INVALID_ARGUMENT` | パス・URL・ページ範囲などクライアント側引数の不正（Fetch Standard が接続を断るポート、たとえば 9 を指す URL を含む）。または、読んでいる途中で入力のファイルが書き換わった（`detail.reason: "FILE_CHANGED"`。0.28.0 から） | `true` |
 | `DOC_NOT_FOUND` | ファイル未存在 (ENOENT) | `false` |
 | `INVALID_PDF` | ISO 32000 の構造の条文に反していて読めない（0 バイト・PDF でない・途中で切れた）。文書についての所見で、サーバーの故障ではない | `false` |
 | `ENCRYPTED_PDF` | 空の利用者パスワードから暗号鍵を導けない。本サーバーはパスワードを受け取らないので、復号したファイルを渡す | `false` |

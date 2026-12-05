@@ -22,6 +22,7 @@
 
 import { type FileHandle, open } from 'node:fs/promises';
 import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { fileChangedError } from '../utils/error-handler.js';
 import { assertWithinFileSizeLimit } from '../utils/pdf-helpers.js';
 
 /** 1 回の求めで読む大きさ。16 KiB〜1 MiB で時間は変わらなかった（2026-12-05 実測）。 */
@@ -41,36 +42,42 @@ export class FileRangeTransport extends PDFDataRangeTransport {
 
   constructor(
     private readonly handle: FileHandle,
-    length: number,
+    private readonly size: number,
     private readonly path: string,
+    private readonly mtimeMs: number,
   ) {
-    super(length, null);
+    super(size, null);
   }
 
   override requestDataRange(begin: number, end: number): void {
     if (this.closed) return;
     const chunk = new Uint8Array(end - begin);
-    this.handle.read(chunk, 0, chunk.length, begin).then(
-      ({ bytesRead }) => {
-        if (this.closed) return;
-        if (bytesRead < chunk.length) {
-          this.fail(
-            Object.assign(
-              new Error(
-                `The file "${this.path}" became shorter while it was being read ` +
-                  `(asked for ${chunk.length} bytes at offset ${begin}, got ${bytesRead}).`,
+    // SPEC-READER-COMMON-ERRORS-010: 読む前に、開いたときから書き換わっていないかを見る
+    this.handle
+      .stat()
+      .then((stats) => {
+        const changed = describeChange(this.size, this.mtimeMs, stats.size, stats.mtimeMs);
+        if (changed) throw fileChangedError(this.path, changed);
+        return this.handle.read(chunk, 0, chunk.length, begin);
+      })
+      .then(
+        ({ bytesRead }) => {
+          if (this.closed) return;
+          if (bytesRead < chunk.length) {
+            this.fail(
+              fileChangedError(
+                this.path,
+                `asked for ${chunk.length} bytes at offset ${begin}, got ${bytesRead}`,
               ),
-              { path: this.path },
-            ),
-          );
-          return;
-        }
-        this.onDataRange(begin, chunk);
-      },
-      (error: unknown) => {
-        if (!this.closed) this.fail(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
+            );
+            return;
+          }
+          this.onDataRange(begin, chunk);
+        },
+        (error: unknown) => {
+          if (!this.closed) this.fail(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
   }
 
   /** 部品が文書を閉じるとき（`destroy`）に呼ぶ。 */
@@ -108,7 +115,7 @@ export class FileRangeTransport extends PDFDataRangeTransport {
 export async function openPdfFile(
   filePath: string,
   options: { beforeSizeLimit?: (size: number) => void } = {},
-): Promise<{ handle: FileHandle; size: number }> {
+): Promise<{ handle: FileHandle; size: number; mtimeMs: number }> {
   const handle = await open(filePath, 'r');
   try {
     const stats = await handle.stat();
@@ -121,7 +128,7 @@ export async function openPdfFile(
     }
     options.beforeSizeLimit?.(stats.size);
     assertWithinFileSizeLimit(stats.size);
-    return { handle, size: stats.size };
+    return { handle, size: stats.size, mtimeMs: stats.mtimeMs };
   } catch (error) {
     await handle.close().catch(() => undefined);
     throw error;
@@ -130,6 +137,23 @@ export async function openPdfFile(
 
 /** ファイルを開き、大きさを確かめて、文字の抽出の部品へ範囲を渡す口を返す。 */
 export async function openFileRange(filePath: string): Promise<FileRangeTransport> {
-  const { handle, size } = await openPdfFile(filePath);
-  return new FileRangeTransport(handle, size, filePath);
+  const { handle, size, mtimeMs } = await openPdfFile(filePath);
+  return new FileRangeTransport(handle, size, filePath, mtimeMs);
+}
+
+/**
+ * 開いたときの大きさと更新時刻（`fstat`）と、いまの値を比べ、変わっていれば何が
+ * 変わったかを返す（SPEC-READER-COMMON-ERRORS-010）。変わっていなければ `null`。
+ */
+export function describeChange(
+  size: number,
+  mtimeMs: number,
+  nowSize: number,
+  nowMtimeMs: number,
+): string | null {
+  if (nowSize !== size) return `size was ${size} bytes when opened and is ${nowSize} now`;
+  if (nowMtimeMs !== mtimeMs) {
+    return `modification time was ${new Date(mtimeMs).toISOString()} when opened and is ${new Date(nowMtimeMs).toISOString()} now`;
+  }
+  return null;
 }

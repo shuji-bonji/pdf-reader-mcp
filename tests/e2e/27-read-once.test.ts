@@ -22,6 +22,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const reads: string[] = [];
 /** 範囲ごとに読むために開いたパス・読んだバイト数・閉じた数 */
 const ranged = { opened: [] as string[], bytes: 0, closed: 0 };
+/** 範囲ごとに読むために開いた PDF の記述子（同期の `readSync` で読む口を数えるため） */
+const openedFds = new Set<number>();
+
+// normativepdf と recover の読み口（`FileByteSource`。#59 の段階 4）は、解析が同期なので
+// `readSync` で読む。開いた PDF の記述子への `readSync` も数える。
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>();
+  const readSync = ((fd: number, ...rest: unknown[]) => {
+    const n = (original.readSync as (...args: unknown[]) => number)(fd, ...rest);
+    if (openedFds.has(fd)) ranged.bytes += n;
+    return n;
+  }) as typeof original.readSync;
+  return { ...original, readSync, default: { ...original, readSync } };
+});
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>();
@@ -35,6 +49,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     )(path, ...rest);
     if (typeof path !== 'string' || !path.endsWith('.pdf')) return handle;
     ranged.opened.push(path);
+    openedFds.add(handle.fd);
     const read = handle.read.bind(handle);
     const close = handle.close.bind(handle);
     return Object.assign(Object.create(handle), {
@@ -102,8 +117,9 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
   /**
    * 文字の抽出の部品は、`pages` を受け取らない（全ページを回る）ときだけファイル全体を
    * 読み、ほかは要る範囲だけを読む（#59 の段階 2b）。全体を読むときは、渡したバイト列を
-   * 部品が使えなくするので自分の分を読む。ほかの読み口（recover-service）は、何度
-   * 呼ばれても合わせて 1 回（#61）。
+   * 部品が使えなくするので自分の分を読む。normativepdf と recover の読み口
+   * （recover-service）は、0.28.0 から範囲ごとに読み（#59 の段階 4）、何度呼ばれても
+   * 1 回の呼び出しの中で開くのは 1 回。
    *
    * [ツール, 引数, ファイル全体を読む回数, 範囲ごとに読むために開く回数]
    */
@@ -117,20 +133,20 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
     // 読むのは worker なので、ここで数える `read` には現れない（読んだ量は下の節で確かめる）
     ['render_page', { file_path: p, pages: '1' }, 0, 1],
     // 範囲の 1 回は、ヘッダーの版（§7.5.2）を読むために先頭の数バイトだけを読む分
-    ['inspect_structure', { file_path: p }, 1, 1],
-    ['inspect_catalog', { file_path: p }, 1, 0],
-    ['inspect_tags', { file_path: p }, 1, 0],
-    ['inspect_fonts', { file_path: p }, 1, 0],
-    ['inspect_signatures', { file_path: p }, 1, 0],
-    ['locate_objects', { file_path: p, object_numbers: [1] }, 1, 0],
-    ['extract_tables', { file_path: p }, 2, 0],
-    ['get_metadata', { file_path: p }, 1, 1],
-    ['read_text', { file_path: p }, 2, 0],
-    ['read_text', { file_path: p, pages: '1' }, 1, 1],
-    ['search_text', { file_path: p, query: 'a' }, 2, 0],
-    ['search_text', { file_path: p, query: 'a', pages: '1' }, 1, 1],
-    ['extract_structured_text', { file_path: p }, 2, 0],
-    ['summarize', { file_path: p }, 2, 0],
+    ['inspect_structure', { file_path: p }, 0, 2],
+    ['inspect_catalog', { file_path: p }, 0, 1],
+    ['inspect_tags', { file_path: p }, 0, 1],
+    ['inspect_fonts', { file_path: p }, 0, 1],
+    ['inspect_signatures', { file_path: p }, 0, 1],
+    ['locate_objects', { file_path: p, object_numbers: [1] }, 0, 1],
+    ['extract_tables', { file_path: p }, 1, 1],
+    ['get_metadata', { file_path: p }, 0, 2],
+    ['read_text', { file_path: p }, 1, 1],
+    ['read_text', { file_path: p, pages: '1' }, 0, 2],
+    ['search_text', { file_path: p, query: 'a' }, 1, 1],
+    ['search_text', { file_path: p, query: 'a', pages: '1' }, 0, 2],
+    ['extract_structured_text', { file_path: p }, 1, 1],
+    ['summarize', { file_path: p }, 1, 1],
   ];
 
   for (const [name, args, whole, range] of expected) {
@@ -145,22 +161,24 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
     });
   }
 
-  // 範囲の 2 回は、文字の抽出の部品の分と、ヘッダーの版を読む分
-  it('compare_structure は、2 つのファイルをそれぞれ全体を 1 回読み、範囲ごとに 2 回開く', async () => {
+  // 範囲の 3 回は、文字の抽出の部品の分と、ヘッダーの版を読む分と、recover の読み口の分
+  it('compare_structure は、2 つのファイルをそれぞれ全体を読まず、範囲ごとに 3 回開く', async () => {
     const other = FIXTURES.simple;
     const res = await call('compare_structure', { file_path_1: p, file_path_2: other });
     expect(res.isError, res.text).toBe(false);
-    expect(reads.filter((r) => r === p)).toHaveLength(1);
-    expect(reads.filter((r) => r === other)).toHaveLength(1);
-    expect(ranged.opened.filter((r) => r === p)).toHaveLength(2);
-    expect(ranged.opened.filter((r) => r === other)).toHaveLength(2);
-    expect(ranged.closed).toBe(4);
+    expect(reads.filter((r) => r === p)).toHaveLength(0);
+    expect(reads.filter((r) => r === other)).toHaveLength(0);
+    expect(ranged.opened.filter((r) => r === p)).toHaveLength(3);
+    expect(ranged.opened.filter((r) => r === other)).toHaveLength(3);
+    expect(ranged.closed).toBe(6);
   });
 
-  it('次の呼び出しには持ち越さない（呼び出しごとに読み直す）', async () => {
+  it('次の呼び出しには持ち越さない（呼び出しごとに開き直し、閉じる）', async () => {
     await call('inspect_structure', { file_path: p });
     await call('inspect_structure', { file_path: p });
-    expect(reads).toHaveLength(2);
+    expect(reads).toHaveLength(0);
+    expect(ranged.opened).toHaveLength(4);
+    expect(ranged.closed).toBe(4);
   });
 });
 
@@ -265,6 +283,26 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
     expect(ranged.bytes).toBeGreaterThan(0);
     expect(ranged.bytes).toBeLessThan(1024 * 1024);
   });
+
+  // #59 の段階 4: normativepdf と recover を通るツールも、要る範囲だけを読む。
+  // 🔴 inspect_structure は入れない。オブジェクトを種類ごとに数えるために全オブジェクトを
+  // 解析する作りで（countObjects → enumerateObjects）、詰め物のストリームの中身も
+  // 切り出すので、この文書ではほぼ全体（8.0 MiB）を読む。範囲読みの不具合ではなく、
+  // ツールが求める量である（2026-12-05 実測）。
+  for (const name of ['inspect_catalog', 'inspect_signatures', 'inspect_fonts', 'locate_objects']) {
+    it(`${name} は、8 MiB の文書の 1 MiB 未満しか読まず、全体を読まない`, async () => {
+      const args =
+        name === 'locate_objects'
+          ? { file_path: padded, object_numbers: [2] }
+          : { file_path: padded };
+      const res = await call(name, args);
+      expect(res.isError, res.text).toBe(false);
+      expect(reads).toHaveLength(0);
+      expect(ranged.bytes).toBeGreaterThan(0);
+      expect(ranged.bytes).toBeLessThan(1024 * 1024);
+      expect(ranged.closed).toBe(ranged.opened.length);
+    });
+  }
 
   it('pages を受け取った read_text は、範囲ごとに読んでも全体を読んだときと同じ文字を返す', async () => {
     const some = await call('read_text', {

@@ -5,6 +5,63 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.28.0] - 2026-12-05
+
+Proposed version: 0.28.0 (decided 2026-12-05). Tool inputs and the shape of successful
+responses do not change.
+
+### Changed
+
+- **The tools that read the PDF's object structure no longer read the whole file**
+  (#59, stage 4; OpenSpec change `range-read-recover`). normativepdf 0.10.0 and
+  @normativepdf/recover 0.2.0 accept a `ByteSource` instead of the whole file and, on an intact
+  file, read only the header, the end of the file, the cross-reference sections and the objects
+  that are asked for — the last `startxref` is found from the end (ISO 32000-2 R-7.5.5-1). A new
+  `FileByteSource` keeps the file open for one tool call, reads it in 64 KiB blocks with
+  `fs.readSync` and keeps the 64 most recently used blocks (4 MiB); it is closed when the call ends.
+  In `tests/e2e/27-read-once.test.ts`, every tool that went through recover now reads the whole
+  file one time fewer and opens it for ranges one time more; with an 8 MiB file of filler data,
+  `inspect_catalog`, `inspect_signatures`, `inspect_fonts` and `locate_objects` read under 1 MiB.
+  `inspect_structure` still reads nearly the whole file, because it parses every object to count
+  them by type.
+- **A file that changes while it is being read is refused** with `INVALID_ARGUMENT`,
+  `retryable: true` and `detail.reason: "FILE_CHANGED"` (SPEC-READER-COMMON-ERRORS-010). All three
+  readers that read by range — the new `FileByteSource`, the one that feeds the text extractor and
+  the renderer's worker — record the file's size and modification time when it is opened and
+  compare them before reading. Until 0.27.0 a file that became shorter gave `INTERNAL_ERROR`, and a
+  rewrite that kept the length was not noticed.
+- The `FILE_TOO_LARGE` hint now says that tools that go through every page or every object read
+  the whole file, instead of "most tools". README (English and Japanese) updated to match, with
+  `FILE_CHANGED` in the error table.
+- Dependencies: `normativepdf` 0.10.0 and `@normativepdf/recover` ^0.2.0.
+
+### Measured
+
+An 800 MiB file of filler data with one page, one call per fresh server process, peak memory of
+the server process (Linux x64, 8 GiB, one run each):
+
+| Tool | 0.27.0 | 0.28.0 |
+| --- | --- | --- |
+| `get_metadata` | 0.85 s, 956 MiB | 0.08 s, 153 MiB |
+| `inspect_catalog` | 0.61 s, 946 MiB | 0.02 s, 144 MiB |
+| `inspect_fonts` | 0.64 s, 946 MiB | 0.01 s, 138 MiB |
+| `inspect_signatures` | 0.66 s, 946 MiB | 0.02 s, 143 MiB |
+| `inspect_tags` | 0.62 s, 943 MiB | 0.01 s, 144 MiB |
+| `locate_objects` | 0.62 s, 946 MiB | 0.02 s, 143 MiB |
+| `read_text` (1 page) | 0.77 s, 959 MiB | 0.09 s, 155 MiB |
+| `summarize` | 1.50 s, 1,757 MiB | 0.64 s, 958 MiB |
+| `inspect_structure` | 1.09 s, 1,743 MiB | 1.28 s, 1,839 MiB |
+
+`summarize` still reads the whole file for the text extractor. `inspect_structure` parses every
+object, so it reads the 800 MiB stream through the source and copies it; it is slightly worse.
+Not measured on real documents of this size.
+
+### Unchanged
+
+- The answer of every tool on a file that does not change: golden A/B against 0.27.0 over 2,946
+  files (veraPDF-corpus, pdf20examples, `_wout`, the test fixtures and the golden specimens), in
+  both `json` and `markdown` output — no difference. `tools/list` is identical to 0.27.0.
+
 ## [0.27.0] - 2026-12-05
 
 Not 0.26.2: the default behaviour changes.

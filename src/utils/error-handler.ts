@@ -79,11 +79,38 @@ export function fileTooLargeError(params: {
     "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
       `Annex C). To read this file, set the environment variable ${envVar} (in MiB) to ` +
       `${enough} or more in the configuration that starts this server, then start the server ` +
-      'again. Most tools read the whole file into memory, so time and memory grow with the ' +
-      `file. ${NO_SPLIT_TOOL}`,
+      'again. Tools that go through every page or every object read the whole file into ' +
+      `memory, so their time and memory grow with the file. ${NO_SPLIT_TOOL}`,
     'FILE_TOO_LARGE',
     [NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
     { size_bytes: sizeBytes, limit_bytes: limitBytes, env_var: envVar },
+  );
+}
+
+/**
+ * 範囲ごとに読んでいる途中でファイルが書き換わったときの文の印。描画の worker から
+ * 戻る例外は `PdfReaderError` の形を保たないので、呼び出し側（`page-renderer.ts`）が
+ * この印で見分けて組み直す。
+ */
+export const FILE_CHANGED_MARK = 'changed while it was being read';
+
+/**
+ * 読んでいる途中でファイルが書き換わった（SPEC-READER-COMMON-ERRORS-010）。
+ *
+ * 範囲ごとに読む口（`FileByteSource`・文字の抽出の部品へ渡す口・描画の worker）は、
+ * 開いたときの大きさと更新時刻を記録し、読む前に比べる。違っていたら、前半と後半が
+ * 別のファイルから読まれた答えを返さないように、ここで止める。SPEC-READER-COMMON-ERRORS-008
+ * のファイルシステムのエラーと同じ形（`INVALID_ARGUMENT`・`retryable: true`）にする。
+ */
+export function fileChangedError(path: string, cause: string): PdfReaderError {
+  return new PdfReaderError(
+    `The input file "${path}" ${FILE_CHANGED_MARK}.`,
+    'FILE_CHANGED',
+    'Call again once nothing is writing to the file. Reading it now would mix bytes from ' +
+      'before and after the change.',
+    'INVALID_ARGUMENT',
+    undefined,
+    { reason: 'FILE_CHANGED', path, cause },
   );
 }
 
