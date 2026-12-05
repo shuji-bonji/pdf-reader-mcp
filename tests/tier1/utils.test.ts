@@ -9,7 +9,6 @@ import {
   formatPageList,
   formatStructuredTextMarkdown,
   formatStructureMarkdown,
-  truncateIfNeeded,
 } from '../../src/utils/formatter.js';
 import { parsePageRange } from '../../src/utils/pdf-helpers.js';
 
@@ -85,22 +84,6 @@ describe('handleError', () => {
   it('should handle unknown errors', () => {
     const msg = handleError('string error');
     expect(msg).toContain('unexpected');
-  });
-});
-
-describe('truncateIfNeeded', () => {
-  it('should not truncate short text', () => {
-    const { text, truncated } = truncateIfNeeded('hello');
-    expect(text).toBe('hello');
-    expect(truncated).toBe(false);
-  });
-
-  it('should truncate long text with notice', () => {
-    const longText = 'x'.repeat(30000);
-    const { text, truncated } = truncateIfNeeded(longText);
-    expect(truncated).toBe(true);
-    expect(text).toContain('truncated');
-    expect(text.length).toBeLessThan(longText.length);
   });
 });
 

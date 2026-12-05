@@ -7,7 +7,13 @@ import { type InspectFontsInput, InspectFontsSchema } from '../../schemas/tier2.
 import { analyzeFonts } from '../../services/font-service.js';
 import type { FontsAnalysis } from '../../types.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatFontsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatFontsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  noNarrowingHint,
+  noNarrowingMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectFonts(server: McpServer): void {
   server.registerTool(
@@ -49,12 +55,13 @@ Examples:
           ...(result.note ? { note: result.note } : {}),
         };
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(analysis, null, 2)
-            : formatFontsMarkdown(analysis);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_fonts') })
+            : truncateMarkdown(
+                formatFontsMarkdown(analysis),
+                noNarrowingMarkdownHint('inspect_fonts'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

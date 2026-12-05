@@ -12,7 +12,13 @@ import {
   summarizeExtractability,
 } from '../../services/text-extractability-service.js';
 import type { PageText } from '../../types.js';
-import { formatPageTextsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatPageTextsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  pagesHint,
+  pagesMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerReadText(server: McpServer): void {
@@ -107,7 +113,10 @@ Examples:
 
       let text: string;
       if (params.response_format === ResponseFormat.JSON) {
-        text = JSON.stringify({ scope, pages }, null, 2);
+        text = formatJsonWithinLimit(
+          { scope, pages },
+          { hint: pagesHint('read_text'), pageKeyed: true },
+        );
       } else {
         const banner = observation.ok ? summarizeExtractability(observations) : [];
         text = [
@@ -117,9 +126,9 @@ Examples:
           '',
           formatPageTextsMarkdown(pages),
         ].join('\n');
+        text = truncateMarkdown(text, pagesMarkdownHint('read_text')).text;
       }
-
-      const { text: finalText } = truncateIfNeeded(text);
+      const finalText = text;
 
       return {
         content: [{ type: 'text' as const, text: finalText }],

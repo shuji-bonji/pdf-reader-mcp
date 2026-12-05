@@ -14,7 +14,13 @@ import {
 import { fetchPdfFromUrl } from '../../services/url-fetcher.js';
 import type { PageText } from '../../types.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatPageTextsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatPageTextsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  pagesHint,
+  pagesMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerReadUrl(server: McpServer): void {
   server.registerTool(
@@ -114,7 +120,10 @@ Examples:
 
       let text: string;
       if (params.response_format === ResponseFormat.JSON) {
-        text = JSON.stringify({ scope, pages: results }, null, 2);
+        text = formatJsonWithinLimit(
+          { scope, pages: results },
+          { hint: pagesHint('read_url'), pageKeyed: true },
+        );
       } else {
         const banner = observation.ok ? summarizeExtractability(observations) : [];
         text = [
@@ -124,9 +133,9 @@ Examples:
           '',
           formatPageTextsMarkdown(results),
         ].join('\n');
+        text = truncateMarkdown(text, pagesMarkdownHint('read_url')).text;
       }
-
-      const { text: finalText } = truncateIfNeeded(text);
+      const finalText = text;
       return {
         content: [{ type: 'text' as const, text: finalText }],
       };

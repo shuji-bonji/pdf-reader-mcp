@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type InspectStructureInput, InspectStructureSchema } from '../../schemas/tier2.js';
 import { analyzeStructure } from '../../services/structure-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatStructureMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatStructureMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  noNarrowingHint,
+  noNarrowingMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectStructure(server: McpServer): void {
   server.registerTool(
@@ -45,12 +51,13 @@ Examples:
       try {
         const analysis = await analyzeStructure(params.file_path);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(analysis, null, 2)
-            : formatStructureMarkdown(analysis);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_structure') })
+            : truncateMarkdown(
+                formatStructureMarkdown(analysis),
+                noNarrowingMarkdownHint('inspect_structure'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

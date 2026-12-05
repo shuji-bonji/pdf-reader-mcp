@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type InspectAnnotationsInput, InspectAnnotationsSchema } from '../../schemas/tier2.js';
 import { analyzeAnnotations } from '../../services/pdfjs-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatAnnotationsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatAnnotationsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  pagesHint,
+  pagesMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectAnnotations(server: McpServer): void {
   server.registerTool(
@@ -39,12 +45,16 @@ Examples:
       try {
         const analysis = await analyzeAnnotations(params.file_path, params.pages);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(analysis, null, 2)
-            : formatAnnotationsMarkdown(analysis);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(analysis, {
+                hint: pagesHint('inspect_annotations'),
+                pageKeyed: true,
+              })
+            : truncateMarkdown(
+                formatAnnotationsMarkdown(analysis),
+                pagesMarkdownHint('inspect_annotations'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

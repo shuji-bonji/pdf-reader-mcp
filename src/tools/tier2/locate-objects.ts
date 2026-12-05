@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type LocateObjectsInput, LocateObjectsSchema } from '../../schemas/tier2.js';
 import { locateObjects } from '../../services/object-locator.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatObjectLocationsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatObjectLocationsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  LOCATE_OBJECTS_MARKDOWN_HINT,
+  locateObjectsHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerLocateObjects(server: McpServer): void {
   server.registerTool(
@@ -49,12 +55,11 @@ Examples:
       try {
         const result = await locateObjects(params.file_path, params.object_numbers);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(result, null, 2)
-            : formatObjectLocationsMarkdown(result);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(result, { hint: locateObjectsHint })
+            : truncateMarkdown(formatObjectLocationsMarkdown(result), LOCATE_OBJECTS_MARKDOWN_HINT)
+                .text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

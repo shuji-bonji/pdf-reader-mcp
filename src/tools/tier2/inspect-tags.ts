@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type InspectTagsInput, InspectTagsSchema } from '../../schemas/tier2.js';
 import { analyzeTags } from '../../services/struct-tree-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatTagsMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatTagsMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  noNarrowingHint,
+  noNarrowingMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectTags(server: McpServer): void {
   server.registerTool(
@@ -39,12 +45,13 @@ Examples:
       try {
         const analysis = await analyzeTags(params.file_path);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(analysis, null, 2)
-            : formatTagsMarkdown(analysis);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_tags') })
+            : truncateMarkdown(
+                formatTagsMarkdown(analysis),
+                noNarrowingMarkdownHint('inspect_tags'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

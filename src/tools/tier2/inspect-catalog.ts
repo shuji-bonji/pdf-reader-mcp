@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type InspectCatalogInput, InspectCatalogSchema } from '../../schemas/tier2.js';
 import { applyXmpPolicy, inspectCatalog } from '../../services/catalog-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatCatalogMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatCatalogMarkdown } from '../../utils/formatter.js';
+import {
+  CATALOG_MARKDOWN_HINT,
+  catalogHint,
+  formatJsonWithinLimit,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectCatalog(server: McpServer): void {
   server.registerTool(
@@ -54,12 +60,10 @@ Examples:
         });
         const output = applyXmpPolicy(inventory, params.include_xmp);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(output, null, 2)
-            : formatCatalogMarkdown(output);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(output, { hint: catalogHint })
+            : truncateMarkdown(formatCatalogMarkdown(output), CATALOG_MARKDOWN_HINT).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

@@ -2,7 +2,6 @@
  * Response formatting utilities for Markdown and JSON output.
  */
 
-import { CHARACTER_LIMIT } from '../constants.js';
 import { describeExtractability } from '../services/text-extractability-service.js';
 import type {
   ActionInfo,
@@ -25,22 +24,6 @@ import type {
   TagNode,
   TagsAnalysis,
 } from '../types.js';
-
-/**
- * Truncate text to CHARACTER_LIMIT with a notice.
- */
-export function truncateIfNeeded(text: string): { text: string; truncated: boolean } {
-  if (text.length <= CHARACTER_LIMIT) {
-    return { text, truncated: false };
-  }
-  const truncated = text.slice(0, CHARACTER_LIMIT);
-  return {
-    text:
-      truncated +
-      '\n\n---\n⚠️ Response truncated. Use page range parameters to retrieve specific sections.',
-    truncated: true,
-  };
-}
 
 /**
  * Format metadata as Markdown.

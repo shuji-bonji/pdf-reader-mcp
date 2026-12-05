@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type CompareStructureInput, CompareStructureSchema } from '../../schemas/tier3.js';
 import { compareStructure } from '../../services/validation-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatCompareStructureMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatCompareStructureMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  noNarrowingHint,
+  noNarrowingMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerCompareStructure(server: McpServer): void {
   server.registerTool(
@@ -41,12 +47,13 @@ Examples:
       try {
         const result = await compareStructure(params.file_path_1, params.file_path_2);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(result, null, 2)
-            : formatCompareStructureMarkdown(result);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(result, { hint: noNarrowingHint('compare_structure') })
+            : truncateMarkdown(
+                formatCompareStructureMarkdown(result),
+                noNarrowingMarkdownHint('compare_structure'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

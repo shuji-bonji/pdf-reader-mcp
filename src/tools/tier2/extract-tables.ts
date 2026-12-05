@@ -11,7 +11,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type ExtractTablesInput, ExtractTablesSchema } from '../../schemas/tier2.js';
 import { extractTables } from '../../services/struct-tree-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatTablesMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatTablesMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  pagesHint,
+  pagesMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerExtractTables(server: McpServer): void {
@@ -71,12 +77,11 @@ Examples:
       if (refused) return refused;
       try {
         const result = await extractTables(params.file_path, params.pages);
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(result, null, 2)
-            : formatTablesMarkdown(result);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(result, { hint: pagesHint('extract_tables'), pageKeyed: true })
+            : truncateMarkdown(formatTablesMarkdown(result), pagesMarkdownHint('extract_tables'))
+                .text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

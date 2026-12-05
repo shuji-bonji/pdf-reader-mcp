@@ -14,7 +14,13 @@ import {
   summarizeExtractability,
 } from '../../services/text-extractability-service.js';
 import type { StructuredTextResult } from '../../types.js';
-import { formatStructuredTextMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatStructuredTextMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  pagesHint,
+  pagesMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 import { refuseIfWholeReadTooLarge } from '../whole-read-guard.js';
 
 export function registerExtractStructuredText(server: McpServer): void {
@@ -150,18 +156,22 @@ Examples:
         ? { scope, ...structured.value, extractability: observations }
         : { scope, isTagged: null, lang: null, elements: null, extractability: observations };
 
-      const raw =
+      const text =
         params.response_format === ResponseFormat.JSON
-          ? JSON.stringify(result, null, 2)
-          : [
-              ...formatReadingScope(scope),
-              '',
-              ...(observation.ok ? summarizeExtractability(observations) : []),
-              '',
-              formatStructuredTextMarkdown(result),
-            ].join('\n');
-
-      const { text } = truncateIfNeeded(raw);
+          ? formatJsonWithinLimit(result, {
+              hint: pagesHint('extract_structured_text'),
+              pageKeyed: true,
+            })
+          : truncateMarkdown(
+              [
+                ...formatReadingScope(scope),
+                '',
+                ...(observation.ok ? summarizeExtractability(observations) : []),
+                '',
+                formatStructuredTextMarkdown(result),
+              ].join('\n'),
+              pagesMarkdownHint('extract_structured_text'),
+            ).text;
       return { content: [{ type: 'text' as const, text }] };
     },
   );

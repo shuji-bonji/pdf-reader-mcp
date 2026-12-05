@@ -6,7 +6,13 @@ import { ResponseFormat } from '../../constants.js';
 import { type InspectSignaturesInput, InspectSignaturesSchema } from '../../schemas/tier2.js';
 import { analyzeSignatures } from '../../services/signature-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
-import { formatSignaturesMarkdown, truncateIfNeeded } from '../../utils/formatter.js';
+import { formatSignaturesMarkdown } from '../../utils/formatter.js';
+import {
+  formatJsonWithinLimit,
+  noNarrowingHint,
+  noNarrowingMarkdownHint,
+  truncateMarkdown,
+} from '../../utils/response-limit.js';
 
 export function registerInspectSignatures(server: McpServer): void {
   server.registerTool(
@@ -40,12 +46,13 @@ Examples:
       try {
         const analysis = await analyzeSignatures(params.file_path);
 
-        const raw =
+        const text =
           params.response_format === ResponseFormat.JSON
-            ? JSON.stringify(analysis, null, 2)
-            : formatSignaturesMarkdown(analysis);
-
-        const { text } = truncateIfNeeded(raw);
+            ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_signatures') })
+            : truncateMarkdown(
+                formatSignaturesMarkdown(analysis),
+                noNarrowingMarkdownHint('inspect_signatures'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);
