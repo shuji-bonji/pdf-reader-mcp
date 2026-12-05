@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-05
+pr: 73
 implementation: required
 targets: [extract-structured-text, common-errors]
 ---
