@@ -22,7 +22,12 @@
  * 🔴 **1 ツール = 1 呼び出しではない。** 固定した引数は測られていない経路になるので
  * （family の型）、既定以外の値を通る呼び出しを別の鍵で足してある:
  *   `read_text#cols2-compact` / `search_text#hit` / `search_text#miss` /
- *   `extract_structured_text#bbox` / `compare_structure#self` / `compare_structure#ref`
+ *   `extract_structured_text#bbox` / `extract_structured_text#pages` /
+ *   `compare_structure#self` / `compare_structure#ref`
+ *
+ * `extract_structured_text#pages` は 0.31.0（#67）で入った「pages を渡されたら、返す要素の
+ * 文字があるページだけを読む」経路を通る。それまでの一覧には pages を渡す呼び出しが無く、
+ * #78 の A/B（0.29.0 と 0.31.1）はこの経路を 1 度も通っていなかった。
  *
  * 🔴 **本文が JSON でない呼び出しが 2 つある。** `read_images` と `render_page` は
  * `response_format` を受け取らず、常に人が読む本文を返す。これを「JSON にならない =
@@ -144,6 +149,12 @@ const CALLS = [
     tool: 'extract_structured_text',
     body: 'json',
     args: () => ({ include_bbox: true }),
+  },
+  {
+    key: 'extract_structured_text#pages',
+    tool: 'extract_structured_text',
+    body: 'json',
+    args: () => ({ pages: '1' }),
   },
   {
     key: 'locate_objects#1-10',
