@@ -13,5 +13,5 @@
 
 ## 3. 承認と取り込み（人が判断する）
 
-- [ ] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
-- [ ] 3.2 `openspec archive response-limit-keyed-objects --yes`
+- [x] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
+- [x] 3.2 `openspec archive response-limit-keyed-objects --yes`
