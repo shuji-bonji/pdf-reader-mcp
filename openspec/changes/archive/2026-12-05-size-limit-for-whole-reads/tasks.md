@@ -27,6 +27,6 @@
 
 ## 3. 承認と取り込み（人が判断する）
 
-- [ ] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
-- [ ] 3.2 `openspec archive size-limit-for-whole-reads`
+- [x] 3.1 人が `proposal.md` の front matter に `approved: YYYY-MM-DD` と `pr: N` を書く
+- [x] 3.2 `openspec archive size-limit-for-whole-reads`
 - [ ] 3.3 サイト（pdf-agent-stack）の `reference/error-codes.md` と reader のページを追随する
