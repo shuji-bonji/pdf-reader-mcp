@@ -55,4 +55,4 @@ targets: [response-limit]
 
 - **新しい共通の capability を起こすこと。** 失敗の返し方ではないので `common-errors` には入れなかった。archive の後、`openspec/specs/response-limit/spec.md` に front matter（`spec_id: READER`・`kind: common`・`approved`・`pr`）と Purpose を書く必要がある（archive が作る Purpose は仮の文）。
 - **`truncation` を応答の先頭に置くこと。** キーの並びを変えるのは切ったときだけで、切らないときの応答は 1 バイトも変えない。
-- **版。** 案は 0.30.0（reader #67・#68 と同じ版）。上限を超えたときの応答の形が変わるので minor。
+- **版。** 案は 0.31.0（reader #67・#68 と同じ版）。上限を超えたときの応答の形が変わるので minor。
