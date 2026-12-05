@@ -355,7 +355,7 @@ export const catalogHint: TruncationHint = (t) =>
     : 'inspect_catalog has no argument that narrows this part of its output; the list above is complete up to the cut.';
 
 export const CATALOG_MARKDOWN_HINT =
-  'Pass a smaller max_outline_items. With response_format: "json" the response is cut at an item boundary and states how many bookmarks it returned.';
+  'inspect_catalog has no argument to start later in the bookmark list; pass a smaller max_outline_items for a response that is not cut. With response_format: "json" the response is cut at an item boundary and states how many bookmarks it returned.';
 
 /** locate_objects。渡すオブジェクト番号を減らす手を案内する。 */
 export const locateObjectsHint: TruncationHint = (t) =>
