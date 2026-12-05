@@ -114,10 +114,12 @@ Examples:
       },
     },
     async (params: ExtractStructuredTextInput) => {
-      // 構造木を読むために、pages の有無にかかわらずファイル全体を読む
-      // （SPEC-READER-COMMON-ERRORS-009・011）
-      const refused = await refuseIfWholeReadTooLarge(params.file_path);
-      if (refused) return refused;
+      // pages が無ければ全ページの文字を読み、ファイル全体を読む。pages があれば、返す要素の
+      // 文字が載っているページだけを範囲ごとに読む（SPEC-READER-COMMON-ERRORS-009・011、#67）
+      if (params.pages === undefined) {
+        const refused = await refuseIfWholeReadTooLarge(params.file_path);
+        if (refused) return refused;
+      }
       // 🔴 構造木の読み取りと §9.10.1 の観測は別々に失敗しうる。
       const {
         text: structured,
@@ -159,7 +161,10 @@ Examples:
       const text =
         params.response_format === ResponseFormat.JSON
           ? formatJsonWithinLimit(result, {
-              hint: pagesHint('extract_structured_text'),
+              hint: pagesHint(
+                'extract_structured_text',
+                'pass roles (for example ["P", "H1"]) to return fewer elements',
+              ),
               pageKeyed: true,
             })
           : truncateMarkdown(

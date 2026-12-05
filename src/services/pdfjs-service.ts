@@ -1216,8 +1216,9 @@ export function resolveLineBreaks(text: string): string {
  */
 export async function buildDocumentIdToTextMap(
   doc: PDFDocumentProxy,
+  pageNumbers: number[] = allPageNumbers(doc),
 ): Promise<Map<string, string>> {
-  const perPage = await mapPagesInOrder(doc, allPageNumbers(doc), async (page) => {
+  const perPage = await mapPagesInOrder(doc, pageNumbers, async (page) => {
     const content = await page.getTextContent({ includeMarkedContent: true });
     return buildIdToTextMap(content.items as TextContentItemLike[]);
   });
@@ -1424,8 +1425,9 @@ export function buildIdToBoxMap(
  */
 export async function buildDocumentIdToBoxMap(
   doc: PDFDocumentProxy,
+  pageNumbers: number[] = allPageNumbers(doc),
 ): Promise<Map<string, MarkedContentExtent>> {
-  const perPage = await mapPagesInOrder(doc, allPageNumbers(doc), async (page) => {
+  const perPage = await mapPagesInOrder(doc, pageNumbers, async (page) => {
     const content = await page.getTextContent({ includeMarkedContent: true });
     return buildIdToBoxMap(
       content.items as PositionedTextItem[],

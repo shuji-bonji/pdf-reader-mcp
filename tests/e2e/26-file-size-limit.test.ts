@@ -251,8 +251,28 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
     });
   }
 
-  // extract_tables・extract_structured_text は構造木を読むために全体を読む。検体はタグ付きにする
-  for (const name of ['summarize', 'extract_tables', 'extract_structured_text']) {
+  // extract_structured_text は pages を渡せば、返す要素の文字が載るページだけを読む（#67）。
+  // 構造木が要るので、検体はタグ付きにする
+  it('SPEC-READER-COMMON-ERRORS-009 pages を渡せば全体を読まずに済むツールは pages を渡す手を先に案内する（extract_structured_text）', async () => {
+    setEnv(FILE_ENV, '1');
+    const res = await call('extract_structured_text', { file_path: taggedBig });
+    expect(res.isError).toBe(true);
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    const actions = res.body.next_actions as Body[];
+    expect(actions.map((a) => a.action)).toEqual(['extract_structured_text', 'raise_size_limit']);
+    expect(actions[0].example).toEqual({ file_path: taggedBig, pages: '1' });
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 案内された pages を渡すと同じ上限のまま読める（extract_structured_text）', async () => {
+    setEnv(FILE_ENV, '1');
+    const refused = await call('extract_structured_text', { file_path: taggedBig });
+    const res = await call('extract_structured_text', refused.body.next_actions[0].example);
+    expect(res.isError, res.text).toBe(false);
+    expect(res.text).toContain(SPARSE_TEXT);
+  });
+
+  // summarize・extract_tables は pages の有無にかかわらず全体を読む。検体はタグ付きにする
+  for (const name of ['summarize', 'extract_tables']) {
     it(`SPEC-READER-COMMON-ERRORS-009 pages を渡しても全体を読むツールは pages を渡す手を案内しない（${name}）`, async () => {
       setEnv(FILE_ENV, '1');
       const args = name === 'summarize' ? {} : { pages: '1' };

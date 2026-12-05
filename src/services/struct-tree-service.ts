@@ -520,6 +520,39 @@ function flatten(
 }
 
 /**
+ * Roles whose entry carries no text of its own (`text` stays null and there are no
+ * `rows`), so the pages under them need not be read for text. `Table` and `LI` are
+ * containers too, but their entry does carry text (rows / the item body).
+ */
+const TEXTLESS_ROLES = new Set([...CONTAINER_ROLES].filter((r) => r !== 'Table' && r !== 'LI'));
+
+/**
+ * The pages whose text the returned elements need (#67), given the `pages` and `roles`
+ * filters. Runs the same flattening without text to find the elements that will be
+ * returned, then takes the pages of those that carry text — an element that touches the
+ * range is returned whole, so this can reach past the range.
+ *
+ * With `includeBbox`, every returned element's pages are needed, containers included:
+ * a container's boxes are measured from all of its descendants' text.
+ */
+export function pagesNeededForText(
+  roots: StructElement[],
+  pageNumByObjNum: Map<number, number>,
+  options: { roles?: string[]; pages: number[]; includeBbox: boolean },
+): number[] {
+  const dry = buildStructuredText(roots, new Map(), pageNumByObjNum, {
+    roles: options.roles,
+    pages: options.pages,
+  });
+  const needed = new Set<number>();
+  for (const entry of dry) {
+    if (!options.includeBbox && TEXTLESS_ROLES.has(entry.role)) continue;
+    for (const p of entry.pages) needed.add(p);
+  }
+  return [...needed].sort((a, b) => a - b);
+}
+
+/**
  * Turn a walked structure tree into the flattened, text-bearing result.
  *
  * `pageNumByObjNum` maps page object numbers (as seen in `/Pg`) to 1-based page
@@ -631,13 +664,24 @@ export function analyzeTagsFromStructTree(
  * `/Pg` はどのページにも当たらない —— 間違ったページに当てるよりよい。
  */
 async function pageNumberByObjectNumber(doc: PdfDocument): Promise<Map<number, number>> {
-  const map = new Map<number, number>();
+  return (await pageIndexOf(doc)).byObjectNumber;
+}
+
+/**
+ * `pageNumberByObjectNumber` と、ページ木を歩き切れたときのページ数。歩き切れなければ
+ * `pageCount` は null（どの要素がどのページかを数えきれない）。
+ */
+async function pageIndexOf(
+  doc: PdfDocument,
+): Promise<{ byObjectNumber: Map<number, number>; pageCount: number | null }> {
+  const byObjectNumber = new Map<number, number>();
   const tree = await readPageTree(doc).catch(() => null);
-  if (!tree) return map;
+  if (!tree) return { byObjectNumber, pageCount: null };
   for (const page of tree.pages) {
-    if (page.ref) map.set(page.ref.objectNumber, page.index + 1);
+    if (page.ref) byObjectNumber.set(page.ref.objectNumber, page.index + 1);
   }
-  return map;
+  const complete = tree.reached && tree.pages.every((p) => p.ref);
+  return { byObjectNumber, pageCount: complete ? tree.pages.length : null };
 }
 
 async function isMarked(doc: PdfDocument, catalog: CosDict | null): Promise<boolean> {
@@ -755,19 +799,33 @@ export async function extractStructuredText(
 
   const lang = cosTextOf(await resolved(libDoc, get(catalog, 'Lang')));
 
-  // 文書全体の対応表を作るので、全ページを回る
-  const jsDoc = await loadDocument(filePath, { readsEveryPage: true });
-  try {
-    const idToText = await buildDocumentIdToTextMap(jsDoc);
+  // Map page object numbers (what /Pg holds) to 1-based page numbers.
+  const { byObjectNumber: pageNumByObjNum, pageCount } = await pageIndexOf(libDoc);
 
-    // Map page object numbers (what /Pg holds) to 1-based page numbers.
-    const pageNumByObjNum = await pageNumberByObjectNumber(libDoc);
+  // pages を渡されたときは、返す要素の文字が載っているページだけを読む（#67）。
+  // 返す要素は範囲に触れていれば丸ごと返すので、読むページは範囲より広いことがある。
+  // ページ木を歩けない文書では、どの要素がどのページかが分からないので全ページを読む。
+  const textPages =
+    options.pages && pageCount !== null
+      ? pagesNeededForText(roots, pageNumByObjNum, {
+          roles: options.roles,
+          pages: resolvePageNumbers(options.pages, pageCount),
+          includeBbox: options.includeBbox === true,
+        })
+      : undefined;
+
+  const jsDoc = await loadDocument(filePath, { readsEveryPage: textPages === undefined });
+  try {
+    // 2 つの部品のページ数が食い違う文書（壊れたページ木を片方だけが組み直した、など）では、
+    // ページ番号の対応が信用できないので全ページを読む。
+    const readPages = textPages && jsDoc.numPages === pageCount ? textPages : undefined;
+    const idToText = await buildDocumentIdToTextMap(jsDoc, readPages);
 
     const pageFilter = options.pages
       ? resolvePageNumbers(options.pages, jsDoc.numPages)
       : undefined;
 
-    const idToBox = options.includeBbox ? await buildDocumentIdToBoxMap(jsDoc) : null;
+    const idToBox = options.includeBbox ? await buildDocumentIdToBoxMap(jsDoc, readPages) : null;
 
     // Page boxes, so a declared /BBox can be checked against the page it claims
     // to be on. `pageBox` は locate_objects と**同じ 1 本**で、CropBox → MediaBox の

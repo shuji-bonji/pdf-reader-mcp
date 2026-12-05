@@ -57,14 +57,15 @@ export async function readPdfFile(filePath: string): Promise<Uint8Array<ArrayBuf
 
 /**
  * `pages` を渡せば全体を読まずに済むツール（#59 の段階 2b。文字の抽出の部品は `pages` を
- * 受け取れば範囲だけを読む）。`summarize`・`extract_tables`・`extract_structured_text` は
- * `pages` の有無にかかわらず全体を読むので入れない。
+ * 受け取れば範囲だけを読む。`extract_structured_text` は #67 から）。`summarize`・
+ * `extract_tables` は `pages` の有無にかかわらず全体を読むので入れない。
  */
 const PAGE_RANGE_TOOLS = new Set([
   'read_text',
   'search_text',
   'read_images',
   'inspect_annotations',
+  'extract_structured_text',
 ]);
 
 /**
