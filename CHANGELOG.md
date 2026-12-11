@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.1] - 2026-12-12
+
+Documentation only. No change to the server's behaviour.
+
+### Fixed
+
+- **The 0.34.0 package carried the wrong version in its documents.** The fix for `read_url` was
+  prepared as 0.33.0 and released as 0.34.0, but the README section "Destinations read_url
+  connects to", its Japanese counterpart, `SECURITY.md` and the CHANGELOG heading still said
+  0.33.0. The README shown on npm comes from the published package, so this release is what
+  corrects it there. 0.33.0 was never published; 0.34.0 remains the first version with the fix.
+
 ## [0.34.0] - 2026-12-12
 
 0.33.0 was never published: the fix was released as 0.34.0. Security fix: `read_url` no longer connects to non-public addresses.
