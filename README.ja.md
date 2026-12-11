@@ -78,7 +78,7 @@ URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `ren
 「この URL の文書には何が書いてあるか」という 1 回きりの問いには、引き続き `read_url`
 がそのまま使える。
 
-### read_url が接続する先（0.33.0）
+### read_url が接続する先（0.34.0）
 
 `read_url` は、公開のアドレスにだけ接続します。接続の前に、ホストのアドレスを IANA の IPv4 / IPv6 Special-Purpose Address Registry と照らし、ループバック（`127.0.0.0/8`・`::1`）、プライベート（`10.0.0.0/8`・`172.16.0.0/12`・`192.168.0.0/16`・`fc00::/7`）、リンクローカル（`169.254.0.0/16`。クラウドの認証情報を返す `169.254.169.254` を含む。`fe80::/10`）、共有・文書用・ベンチマーク・予約・マルチキャストのブロックなら、`INVALID_ARGUMENT`（`detail.reason: "DESTINATION_NOT_PUBLIC"`）で断ります。そのホストには何も送りません。
 

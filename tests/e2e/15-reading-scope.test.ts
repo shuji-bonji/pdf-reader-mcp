@@ -41,7 +41,7 @@ import { ResponseFormat } from '../../src/constants.js';
 import { HALVES_SPECIMENS } from './halves-specimens.js';
 
 // SPEC-READER-READ-URL-004: この file は 127.0.0.1 で待つサーバーから取得する。
-// 0.33.0 から read_url は公開でないアドレスに接続しないので、そのホストを許可する。期待値は変えない
+// 0.34.0 から read_url は公開でないアドレスに接続しないので、そのホストを許可する。期待値は変えない
 const PRIVATE_HOSTS_BEFORE = process.env.PDF_READER_PRIVATE_HOSTS;
 beforeAll(() => {
   process.env.PDF_READER_PRIVATE_HOSTS = '127.0.0.1';

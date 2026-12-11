@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.34.0] - 2026-12-12
 
-Proposed version: 0.33.0. Security fix: `read_url` no longer connects to non-public addresses.
+0.33.0 was never published: the fix was released as 0.34.0. Security fix: `read_url` no longer connects to non-public addresses.
 Some calls that succeeded in 0.32.0 now return `INVALID_ARGUMENT`. OpenSpec change
 `read-url-destination-check` (SPEC-READER-READ-URL-001 to 004).
 

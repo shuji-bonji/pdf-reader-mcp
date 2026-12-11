@@ -79,7 +79,7 @@ reader that also writes files has stopped being a pure observer.
 `read_url` remains the right tool for the one-shot question: *what does the document at this
 URL say?*
 
-### Destinations read_url connects to (0.33.0)
+### Destinations read_url connects to (0.34.0)
 
 `read_url` connects only to public addresses. Before connecting, it checks the address of the
 host against the IANA IPv4 / IPv6 Special-Purpose Address Registries: loopback (`127.0.0.0/8`,

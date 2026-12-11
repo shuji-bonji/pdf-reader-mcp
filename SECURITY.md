@@ -21,7 +21,7 @@ version; use `@latest` or pin the fixed version.
 - This server speaks stdio only and has no authentication. If you expose it over HTTP, put
   authentication in front of it.
 - The tools are called by an LLM, whose arguments can be steered by the documents it reads.
-  `read_url` therefore connects only to public addresses (since 0.33.0); allow hosts on your own
+  `read_url` therefore connects only to public addresses (since 0.34.0); allow hosts on your own
   network explicitly with `PDF_READER_PRIVATE_HOSTS` or `privateHosts` in
   `~/.config/pdf-agent-stack/config.json`. See the README section "Destinations read_url connects to".
 - Tools that take a `file_path` read any `.pdf` file the server process can read. Run the server
