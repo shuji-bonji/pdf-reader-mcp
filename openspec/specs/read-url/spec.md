@@ -1,7 +1,17 @@
+---
+spec_id: READER
+kind: tool
+introduced_by: read-url-destination-check
+---
 # read-url Specification
 
 ## Purpose
-TBD - created by archiving change read-url-destination-check. Update Purpose after archive.
+
+`read_url` がどのアドレスに接続し、どのアドレスには接続しないかを定めます。`read_url` は、利用者（LLM）が渡した URL に、サーバーを動かしている機械から接続します。そのため、URL を書き換えられると、その機械からしか届かない内部のサーバー（ループバック・LAN・クラウドのメタデータなど）に接続させられるおそれがあります（CWE-918）。これを防ぐことが目的です。
+
+接続してよいのは、IANA の Special-Purpose Address Registry で公開（`Global`）とされるアドレスだけです（001）。ホスト名は解決したアドレスで判定し、判定したアドレスにだけ接続します（002）。転送先にも同じ判定をかけます（003）。社内のサーバーなど公開でない接続先を使いたいときは、起動時の設定（環境変数 `PDF_READER_PRIVATE_HOSTS`、または設定ファイルの `privateHosts`）にホストを書きます（004）。接続先はツールの引数ではなく起動時の設定で決めるもので、引数で許可を広げることはできません。
+
+起こした範囲は接続先の判定だけです。取得した PDF の読み方・大きさの上限・時間切れなど、`read_url` のほかの振る舞いはまだ起こしていません。
 
 ## Requirements
 
