@@ -7,6 +7,9 @@
  * テスト用に制限なしで呼びたい場合は `fetchPdfFromUrlUnlimited()` を使う。
  */
 
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { isIP } from 'node:net';
+import { Agent, fetch as undiciFetch } from 'undici';
 import {
   FETCH_CONCURRENCY,
   MAX_DOWNLOAD_SIZE_ENV,
@@ -17,6 +20,12 @@ import {
 import { NEXT_ACTIONS } from '../errors.js';
 import { createLimit } from '../utils/concurrency.js';
 import { fileTooLargeError, PdfReaderError } from '../utils/error-handler.js';
+import {
+  isPublicAddress,
+  normalizeHost,
+  PRIVATE_HOSTS_ENV,
+  resolvePrivateHosts,
+} from './destination-check.js';
 
 /** module-level shared limiter — 全 read_url 呼び出しが同じ limiter を経由する */
 const fetchLimit = createLimit(FETCH_CONCURRENCY);
@@ -70,14 +79,152 @@ export async function fetchPdfFromUrlUnlimited(
 /** `read_url` の時間切れ（ミリ秒）。 */
 const FETCH_TIMEOUT_MS = 30_000;
 
-async function fetchBody(url: string, timeoutMs: number): Promise<Uint8Array> {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/pdf',
-      'User-Agent': `${SERVER_NAME}/${SERVER_VERSION}`,
-    },
-    signal: AbortSignal.timeout(timeoutMs),
+/** 追う転送の上限（0.32.0 の `fetch` の既定と同じ。SPEC-READER-READ-URL-003） */
+const MAX_REDIRECTS = 20;
+
+/** 名前解決の関数（テストで差し替える）。`all: true` の形で答える */
+type Resolver = (
+  hostname: string,
+  callback: (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void,
+) => void;
+
+const systemResolver: Resolver = (hostname, callback) =>
+  dnsLookup(hostname, { all: true }, (error, addresses) => callback(error, addresses ?? []));
+
+let resolver: Resolver = systemResolver;
+
+/** テスト用: 名前解決を差し替える。引数なしで元に戻す */
+export function setResolverForTesting(next?: Resolver): void {
+  resolver = next ?? systemResolver;
+  checkedAgent?.close().catch(() => {});
+  checkedAgent = undefined;
+}
+
+/** 公開でないアドレスに解決されたことを、接続の層から伝える例外 */
+class DestinationNotPublic extends Error {
+  constructor(readonly host: string) {
+    super(`destination not public: ${host}`);
+    this.name = 'DestinationNotPublic';
+  }
+}
+
+/**
+ * 接続のときの名前解決で、解決したアドレスを全部判定し、通ったアドレスだけを返す
+ * （SPEC-READER-READ-URL-002）。判定したアドレスと接続するアドレスが同じになる。
+ */
+function checkedLookup(
+  hostname: string,
+  options: { all?: boolean } | number | undefined,
+  callback: (...args: unknown[]) => void,
+): void {
+  resolver(hostname, (error, addresses) => {
+    if (error) {
+      callback(error);
+      return;
+    }
+    if (addresses.length === 0 || addresses.some((a) => !isPublicAddress(a.address))) {
+      callback(new DestinationNotPublic(hostname));
+      return;
+    }
+    if (typeof options === 'object' && options?.all) callback(null, addresses);
+    else callback(null, addresses[0]?.address, addresses[0]?.family);
   });
+}
+
+let checkedAgent: Agent | undefined;
+let uncheckedAgent: Agent | undefined;
+
+/** 接続先を確かめる dispatcher と、許可したホスト用の dispatcher */
+function dispatcherFor(privateHostAllowed: boolean): Agent {
+  if (privateHostAllowed) {
+    uncheckedAgent ??= new Agent();
+    return uncheckedAgent;
+  }
+  checkedAgent ??= new Agent({
+    connect: { lookup: checkedLookup as never },
+  });
+  return checkedAgent;
+}
+
+/** 公開でない接続先を断るときの例外（エラーの形は proposal.md の「エラーの形」） */
+function destinationNotPublicError(host: string, redirectedFrom?: string): PdfReaderError {
+  return new PdfReaderError(
+    `read_url does not connect to "${host}": it is not a public address.`,
+    'DESTINATION_NOT_PUBLIC',
+    'This server only fetches PDFs from public addresses. To read a PDF on a private host, ' +
+      'download it and pass the file path to read_text, or ask the operator to list the host in ' +
+      `${PRIVATE_HOSTS_ENV} (or "privateHosts" in the config file).`,
+    'INVALID_ARGUMENT',
+    undefined,
+    {
+      reason: 'DESTINATION_NOT_PUBLIC',
+      host,
+      ...(redirectedFrom !== undefined ? { redirected_from: redirectedFrom } : {}),
+      env_var: PRIVATE_HOSTS_ENV,
+    },
+  );
+}
+
+/** 例外の cause をたどって、接続の層で断った印を探す */
+function findDestinationNotPublic(error: unknown): DestinationNotPublic | undefined {
+  let current: unknown = error;
+  for (let i = 0; i < 5 && current instanceof Error; i++) {
+    if (current instanceof DestinationNotPublic) return current;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+async function fetchBody(url: string, timeoutMs: number): Promise<Uint8Array> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const privateHosts = resolvePrivateHosts().hosts;
+  const firstHost = normalizeHost(new URL(url).hostname);
+  let current = new URL(url);
+  let response: Awaited<ReturnType<typeof undiciFetch>> | undefined;
+
+  for (let hop = 0; ; hop++) {
+    if (hop > MAX_REDIRECTS) {
+      // 0.32.0 の `fetch` が転送の上限で投げたものと同じ形にし、同じ code で返す
+      throw new TypeError('fetch failed', { cause: new Error('redirect count exceeded') });
+    }
+    if (!['http:', 'https:'].includes(current.protocol)) {
+      throw new PdfReaderError(
+        `Unsupported protocol: ${current.protocol}`,
+        'UNSUPPORTED_PROTOCOL',
+        'Only HTTP and HTTPS URLs are supported.',
+      );
+    }
+    const host = normalizeHost(current.hostname);
+    const redirectedFrom = hop > 0 ? firstHost : undefined;
+    const allowed = privateHosts.has(host);
+    // ホストが IP アドレスの文字列のときは、接続の層の名前解決が呼ばれないので、ここで判定する
+    if (!allowed && isIP(host) !== 0 && !isPublicAddress(host)) {
+      throw destinationNotPublicError(host, redirectedFrom);
+    }
+
+    try {
+      response = await undiciFetch(current, {
+        headers: {
+          Accept: 'application/pdf',
+          'User-Agent': `${SERVER_NAME}/${SERVER_VERSION}`,
+        },
+        redirect: 'manual',
+        signal,
+        dispatcher: dispatcherFor(allowed),
+      });
+    } catch (error) {
+      if (findDestinationNotPublic(error)) throw destinationNotPublicError(host, redirectedFrom);
+      throw error;
+    }
+
+    const location = response.headers.get('location');
+    if (response.status >= 300 && response.status < 400 && location) {
+      await response.body?.cancel().catch(() => {});
+      current = new URL(location, current);
+      continue;
+    }
+    break;
+  }
 
   if (!response.ok) {
     throw new PdfReaderError(

@@ -5,6 +5,58 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.0] - 2026-12-12
+
+Proposed version: 0.33.0. Security fix: `read_url` no longer connects to non-public addresses.
+Some calls that succeeded in 0.32.0 now return `INVALID_ARGUMENT`. OpenSpec change
+`read-url-destination-check` (SPEC-READER-READ-URL-001 to 004).
+
+### Security
+
+- **`read_url` could be used for server-side request forgery (CWE-918).** Up to 0.32.0 it checked
+  only that the URL was HTTP or HTTPS, and `fetch` followed redirects on its own, so an LLM
+  steered by a document it read could make the server send GET requests to `localhost`, hosts on
+  the local network, or `169.254.169.254`, and return the text of any PDF served there. Reported
+  by an external researcher on 2026-12-11. Now:
+  - A host that is, or resolves to, an address the IANA IPv4 / IPv6 Special-Purpose Address
+    Registries mark as not globally reachable (loopback, private, link-local, shared,
+    documentation, benchmarking, reserved), or a multicast address, is refused before any
+    connection with `INVALID_ARGUMENT`, `detail.reason: "DESTINATION_NOT_PUBLIC"`, `detail.host`
+    and `detail.env_var: "PDF_READER_PRIVATE_HOSTS"`. The resolved addresses are not reported.
+  - Host names are resolved once at connect time, every resolved address is checked, and only
+    the checked address is connected to, so a DNS answer that changes between check and connect
+    (DNS rebinding) does not get through.
+  - IPv4 in decimal, hexadecimal or short forms, and IPv4 embedded in IPv6 (IPv4-mapped, NAT64,
+    6to4), are judged by the IPv4 address.
+  - Redirects are followed one at a time, up to 20 as before, and every target gets the protocol
+    check and the destination check. A refused target carries `detail.redirected_from` (the host
+    of the first URL). More than 20 redirects still returns `SOURCE_UNAVAILABLE`.
+
+### Added
+
+- **`PDF_READER_PRIVATE_HOSTS`** (comma-separated host names or IP addresses) lists hosts that
+  `read_url` may connect to even on a non-public address. Matching ignores case and a trailing
+  dot. The same list can be written as `privateHosts` in `~/.config/pdf-agent-stack/config.json`
+  (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`, or the file `PDF_AGENT_STACK_CONFIG` names),
+  for plugin installs where the host does not pass environment variables; the environment
+  variable wins. Both are read on every call.
+- `SECURITY.md`.
+
+### Changed
+
+- `read_url` now uses `fetch` from the `undici` package (8.14.1, pinned), because Node's built-in
+  `fetch` cannot check the address it actually connects to. Error codes for refused connections,
+  unknown hosts, TLS failures, timeouts and blocked ports are unchanged
+  (SPEC-READER-COMMON-ERRORS-007).
+- `read_url` connects directly and does not use `HTTP_PROXY` / `HTTPS_PROXY` (including with
+  `NODE_USE_ENV_PROXY=1`).
+
+### Migration
+
+If you read PDFs from `localhost` or hosts on your own network with `read_url`, list those hosts
+in `PDF_READER_PRIVATE_HOSTS` or in `privateHosts` in the config file. Everything else is
+unchanged.
+
 ## [0.32.0] - 2026-12-06
 
 Proposed version: 0.32.0. `inspect_catalog` gains the `outline_start` argument, so `tools/list`

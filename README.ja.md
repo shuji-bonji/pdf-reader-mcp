@@ -78,6 +78,27 @@ URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `ren
 「この URL の文書には何が書いてあるか」という 1 回きりの問いには、引き続き `read_url`
 がそのまま使える。
 
+### read_url が接続する先（0.33.0）
+
+`read_url` は、公開のアドレスにだけ接続します。接続の前に、ホストのアドレスを IANA の IPv4 / IPv6 Special-Purpose Address Registry と照らし、ループバック（`127.0.0.0/8`・`::1`）、プライベート（`10.0.0.0/8`・`172.16.0.0/12`・`192.168.0.0/16`・`fc00::/7`）、リンクローカル（`169.254.0.0/16`。クラウドの認証情報を返す `169.254.169.254` を含む。`fe80::/10`）、共有・文書用・ベンチマーク・予約・マルチキャストのブロックなら、`INVALID_ARGUMENT`（`detail.reason: "DESTINATION_NOT_PUBLIC"`）で断ります。そのホストには何も送りません。
+
+- ホスト名は 1 回だけ名前解決し、得たアドレスを全部確かめ、確かめたアドレスにだけ接続します（確かめた後に答えを変える DNS では通り抜けられません）
+- 別の書き方の IPv4（`2130706433`・`0x7f.1`）や、IPv6 に埋め込んだ IPv4（`::ffff:127.0.0.1`・NAT64・6to4）は、その IPv4 で判定します
+- 転送は 1 回ずつ（20 回まで）追い、転送先も同じように確かめます
+- 応答には、ホストが解決されたアドレスを書きません
+
+自分のネットワークのホストから PDF を読むときは、そのホストを `PDF_READER_PRIVATE_HOSTS`（カンマ区切りのホスト名・IP アドレス。大文字小文字と末尾の点は区別しません）か、設定ファイル `~/.config/pdf-agent-stack/config.json`（`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`。`PDF_AGENT_STACK_CONFIG` で別の場所を指せます）の `privateHosts` に書いてください。両方あれば環境変数が優先します。plugin として入れたときは設定ファイルを使ってください。plugin のホストは、サーバーに環境変数を渡しません。
+
+```json
+{ "privateHosts": ["intranet.example.co.jp", "192.168.1.20"] }
+```
+
+これで防げないもの:
+
+- 公開のホストへの送信。公開のホストの URL のクエリに文字列を付けたものは、今までどおり取得します。止めるには、ホストの許可リストが要ります
+- HTTP のプロキシ。`read_url` は直接接続し、`HTTP_PROXY`・`HTTPS_PROXY`（`NODE_USE_ENV_PROXY`）を使いません。プロキシを通さないと外へ出られない環境では、`read_url` は取得できません
+- 認証。このサーバーは stdio だけを持ちます。`supergateway` などで HTTP に公開するときは、認証を前に置いてください
+
 ### テキストが読めない文書はページを描画できる（#23）
 
 これまで `summarize` が `hasText: false` を返すと、その先に打つ手が無かった。
@@ -190,6 +211,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 | `PDF_READER_MAX_FILE_SIZE_MB` | ツールが全体を読むローカルの PDF ファイルの大きさの上限。単位は MiB（1 MiB = 1,048,576 バイト）。0.29.0 からは、メモリーがファイルの大きさとともに増える読み（全ページを回るツール、`inspect_structure`・`compare_structure`、壊れた相互参照表の組み直し）にだけ当てます。要る範囲だけを読むツールには当てません | `200`（0.26.1 までは `50`） |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | `read_url` がダウンロードする大きさの上限。単位は MiB。上の上限とは別で、ローカルの上限を上げてもこちらは変わりません | `50` |
 | `PDF_READER_CONCURRENCY` | `read_url` のダウンロードを同時にいくつ行うか | `4` |
+| `PDF_READER_PRIVATE_HOSTS` | `read_url` が接続してよい、公開でないアドレスのホスト（カンマ区切り。[read_url が接続する先](#read_url-が接続する先0330)）。設定ファイルの `privateHosts` でも書けます | なし（公開でないアドレスは断る） |
 | `PDF_READER_RENDER_TIMEOUT_MS` | `render_page` で 1 ページの描画に許す時間（ミリ秒） | `20000` |
 
 正の数でない値（数でない・`0`・負の数・空）は無視して、既定を使います。大きさの上限には小数を書けます（`53.6`）。

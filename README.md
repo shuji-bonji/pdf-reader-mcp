@@ -79,6 +79,44 @@ reader that also writes files has stopped being a pure observer.
 `read_url` remains the right tool for the one-shot question: *what does the document at this
 URL say?*
 
+### Destinations read_url connects to (0.33.0)
+
+`read_url` connects only to public addresses. Before connecting, it checks the address of the
+host against the IANA IPv4 / IPv6 Special-Purpose Address Registries: loopback (`127.0.0.0/8`,
+`::1`), private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), link-local
+(`169.254.0.0/16` — including the cloud metadata address `169.254.169.254` — and `fe80::/10`),
+shared, documentation, benchmarking, reserved and multicast blocks are refused with
+`INVALID_ARGUMENT` (`detail.reason: "DESTINATION_NOT_PUBLIC"`), and nothing is sent to the host.
+
+- A host name is resolved once, every address it resolves to is checked, and the connection is
+  made only to the checked address (a DNS answer that changes between check and connect cannot
+  slip through).
+- IPv4 written in other forms (`2130706433`, `0x7f.1`) and IPv4 inside IPv6 (`::ffff:127.0.0.1`,
+  NAT64, 6to4) are judged by the IPv4 address.
+- Redirects are followed one at a time (up to 20), and each target is checked the same way.
+- The response does not include the addresses a host resolved to.
+
+To read PDFs from hosts on your own network, list them in `PDF_READER_PRIVATE_HOSTS`
+(comma-separated host names or IP addresses, compared case-insensitively and without a trailing
+dot), or in `privateHosts` in the config file `~/.config/pdf-agent-stack/config.json`
+(`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere). The
+environment variable wins when both are set. Use the config file when the server is installed
+as a plugin: plugin hosts do not pass environment variables to the server.
+
+```json
+{ "privateHosts": ["intranet.example.co.jp", "192.168.1.20"] }
+```
+
+What this does not prevent:
+
+- Sending to a public host. A URL on a public host that carries text in its query is fetched as
+  usual; only an allow-list of hosts could stop that.
+- HTTP proxies. `read_url` connects directly and does not use `HTTP_PROXY` / `HTTPS_PROXY`
+  (or `NODE_USE_ENV_PROXY`). In an environment that can reach the internet only through a proxy,
+  `read_url` cannot fetch.
+- Authentication. This server speaks stdio only. If you expose it over HTTP (with a gateway such
+  as `supergateway`), put your own authentication in front of it.
+
 ### Pages can be rendered when text cannot be read (#23)
 
 `summarize` reporting `hasText: false` used to be a dead end: nothing in this server could
@@ -192,6 +230,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 | `PDF_READER_MAX_FILE_SIZE_MB` | Size limit, in MiB (1 MiB = 1,048,576 bytes), of a local PDF file that a tool reads whole. Since 0.29.0 it applies only to reads whose memory grows with the file: the tools that go through every page, `inspect_structure` / `compare_structure`, and rebuilding a damaged cross-reference table. Tools that read only the ranges they need are not limited | `200` (`50` up to 0.26.1) |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | Size limit of a `read_url` download, in MiB. Separate from the limit above: raising the local limit does not raise this one | `50` |
 | `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
+| `PDF_READER_PRIVATE_HOSTS` | Hosts on a non-public address that `read_url` may connect to, comma-separated (see [Destinations read_url connects to](#destinations-read_url-connects-to-0330)). Also `privateHosts` in the config file | none: non-public addresses are refused |
 | `PDF_READER_RENDER_TIMEOUT_MS` | Time limit, in milliseconds, for rendering one page in `render_page` | `20000` |
 
 A value that is not a positive number (not a number, `0`, negative, empty) is ignored and the default is used. The size limits accept decimals (`53.6`).

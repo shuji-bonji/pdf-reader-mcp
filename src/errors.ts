@@ -88,15 +88,19 @@ export interface LawServiceError {
      * 読んでいる途中でファイルが書き換わったこと（`FILE_CHANGED`。SPEC-READER-COMMON-ERRORS-010。
      * reader が足した値で、pdf-writer-mcp の語彙には無い）
      */
-    reason?: FileSystemReason | 'FILE_CHANGED';
+    reason?: FileSystemReason | 'FILE_CHANGED' | 'DESTINATION_NOT_PUBLIC';
     /** 読めなかったパス */
     path?: string;
     /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009） */
     size_bytes?: number;
     /** そのときの上限 */
     limit_bytes?: number;
-    /** その上限を変える環境変数の名前 */
+    /** その上限（または接続を許すホスト）を変える環境変数の名前 */
     env_var?: string;
+    /** `read_url` が接続を断ったホスト（SPEC-READER-READ-URL-001〜003）。解決したアドレスは書かない */
+    host?: string;
+    /** 転送先で断ったときの、最初の URL のホスト（SPEC-READER-READ-URL-003） */
+    redirected_from?: string;
   };
 }
 

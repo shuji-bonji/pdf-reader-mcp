@@ -1,7 +1,7 @@
 {
   "name": "@shuji-bonji/pdf-reader-mcp",
   "mcpName": "io.github.shuji-bonji/pdf-reader-mcp",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "MCP server for PDF structure analysis - read, inspect, and validate PDF internals",
   "type": "module",
   "main": "dist/index.js",
@@ -76,6 +76,7 @@
     "@normativepdf/recover": "^0.2.0",
     "normativepdf": "0.10.0",
     "pdfjs-dist": "^4.9.155",
+    "undici": "8.14.1",
     "zod": "^4.2.0"
   },
   "devDependencies": {
