@@ -64,7 +64,9 @@
 | ホストが IP アドレスの文字列のとき、`lookup` は呼ばれない | IP アドレスの文字列は、接続の前に URL のホストを直接判定する |
 | `fetch` は、既定で転送を 20 回まで自動で追う | `redirect: 'manual'` にして 1 回ずつ追い、転送先の URL にプロトコルの検査と接続先の検査をかける |
 
-案は、`undici` を dependencies に足し、`url-fetcher.ts` の `fetch` を undici のものに替えることです。`classifyNetworkError` は例外の名前と `cause.code` で分けているので（SPEC-READER-COMMON-ERRORS-007）、undici の版が変わっても同じ値になることを、`19-read-url-network-errors.test.ts` で確かめます。値が変わるものがあれば、提案に戻します。
+案は、`undici` を dependencies に足し、`url-fetcher.ts` の `fetch` を undici のものに替えることです。
+
+版は 7.30.5（7 系の最新）に固定します（2026-12-12 に人が判断）。8 系は Node `>=22.19.0` を要求し、`npm run check:engines` が `engines.node: >=22` との食い違いで落ちたためです。7.30.5 は `>=20.18.1` で、同じ `Agent({ connect: { lookup } })` と `fetch` を持ちます。上の表の 8.14.1 の測定は 7.30.5 でもテストで確かめました（Node 24.16.0 で全件、Node 22.22.1 で read_url 関係の 3 ファイル）。`classifyNetworkError` は例外の名前と `cause.code` で分けているので（SPEC-READER-COMMON-ERRORS-007）、undici の版が変わっても同じ値になることを、`19-read-url-network-errors.test.ts` で確かめます。値が変わるものがあれば、提案に戻します。
 
 ## 3. 判定の順
 

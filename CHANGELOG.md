@@ -44,7 +44,7 @@ Some calls that succeeded in 0.32.0 now return `INVALID_ARGUMENT`. OpenSpec chan
 
 ### Changed
 
-- `read_url` now uses `fetch` from the `undici` package (8.14.1, pinned), because Node's built-in
+- `read_url` now uses `fetch` from the `undici` package (7.30.5, pinned; the 7 line supports Node >=20.18.1, so `engines.node` stays `>=22`), because Node's built-in
   `fetch` cannot check the address it actually connects to. Error codes for refused connections,
   unknown hosts, TLS failures, timeouts and blocked ports are unchanged
   (SPEC-READER-COMMON-ERRORS-007).

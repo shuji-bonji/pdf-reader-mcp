@@ -76,7 +76,7 @@
     "@normativepdf/recover": "^0.2.0",
     "normativepdf": "0.10.0",
     "pdfjs-dist": "^4.9.155",
-    "undici": "8.14.1",
+    "undici": "7.30.5",
     "zod": "^4.2.0"
   },
   "devDependencies": {
