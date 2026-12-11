@@ -33,4 +33,4 @@
 - [x] 4.3 `npm test`、typecheck、lint
 - [x] 4.4 README（英語・日本語）の環境変数の表と、接続先の制限の節。`read_url` の description に 1 文。`SECURITY.md`。CHANGELOG（0.33.0 案）
 - [x] 4.5 record.md
-- [ ] 4.6 `openspec archive` の後、正本 `openspec/specs/read-url/spec.md` に front matter と Purpose を書き、`npx openspec validate --all && npx spec-ids check` が通る
+- [x] 4.6 `openspec archive` の後、正本 `openspec/specs/read-url/spec.md` に front matter と Purpose を書き、`npx openspec validate --all && npx spec-ids check` が通る
