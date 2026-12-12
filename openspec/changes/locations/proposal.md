@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-12
+pr: 89
 implementation: required
 targets: [locations, common-errors]
 ---
