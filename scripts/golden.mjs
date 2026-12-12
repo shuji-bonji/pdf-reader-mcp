@@ -45,6 +45,18 @@
  *   `--format markdown`    = 利用者が既定で受け取る本文。
  * 🔴 **2 つは別のゴールデンである。** 形式の違うゴールデン同士は diff が拒む。
  *
+ * **読むフォルダー**: 0.35.0 から、ツールは起動時に決めたフォルダーの中のファイルだけを読む
+ * （`PDF_INPUT_DIRS`）。take は、検体の集合と `compare_structure#ref` の相手のフォルダーを
+ * 自分で `PDF_INPUT_DIRS` に足し、`read_url` が向く 127.0.0.1 を `PDF_READER_PRIVATE_HOSTS` に
+ * 足してから、ツールを組む。
+ * 🔴 足さずに採ると、全部の呼び出しが `LOCATIONS_NOT_SET` の `isError` になり、それを 2 つ
+ * 突き合わせると「差なし」になる（2026-12-13 に 23 検体で実測: 552 呼び出し中 552 件）。
+ * そこで、フォルダーを理由に断られた呼び出しが 1 件でもあれば take は止まり、
+ * 断られた呼び出しを含むゴールデンと、読めた呼び出しが 1 つも無いゴールデンは diff が拒む。
+ *
+ * **呼び出しの一覧が違う 2 つ**（ツールを足した版と、その前の版）: diff は両方にある呼び出し
+ * だけを比べ、片方にだけある呼び出しは「比べていない」として別の行で申告する。
+ *
  * 使い方:
  *   node scripts/golden.mjs take <out.json> [--set <dir>]... [--label NAME] [--limit N]
  *                                           [--resume] [--budget-ms N] [--ref <pdf>]
@@ -57,7 +69,8 @@
  * 🔴 take は device_bash の**前景**で回す。背景に逃がすと殺され、途中まで書けた
  *    JSON が残る。`--budget-ms` で刻み、`--resume` で継ぐ。
  *
- * 終了コード: 0 = 差なし / 1 = 差あり / 2 = 使い方の誤り・自己検査に失敗
+ * 終了コード: 0 = 差なし / 1 = 差あり（片方にだけある呼び出しがある場合を含む）/
+ *             2 = 使い方の誤り・自己検査に失敗・何も測っていないゴールデン
  */
 
 // 🔴 pdfjs-dist の warn() は console.log（= stdout）に出る。この計器は console.log を
@@ -66,7 +79,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -165,7 +178,8 @@ const CALLS = [
     args: () => ({ object_numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }),
   },
   // validate_tagged / validate_metadata は変更 remove-validate-tools で削除した（SPEC-READER-TOOLS-LIST-001）。
-  // それより前に採ったゴールデンとは呼び出しの一覧が違うので、diff は比べずに止まる（X3）。
+  // それより前に採ったゴールデンとは呼び出しの一覧が違う。diff は両方にある呼び出しだけを比べ、
+  // 片方にだけある呼び出しを別の行で申告する（X3）。
   {
     key: 'compare_structure#self',
     tool: 'compare_structure',
@@ -201,6 +215,53 @@ const sha = (s) => createHash('sha256').update(s ?? '').digest('hex').slice(0, 1
  */
 const isUnparsed = (entry) =>
   entry?.format === 'json' && entry?.parsed === false;
+
+/**
+ * 読むフォルダーを理由に断られた呼び出し（0.35.0 から）。
+ *
+ * `LOCATIONS_NOT_SET` = 読むフォルダーが 1 つも設定されていない。
+ * `OUTSIDE_LOCATIONS` = 渡したパスが、設定したフォルダーの外にある。
+ * 🔴 検体のパスは計器が決めるので、これが出たら検体ではなく計器の設定が原因である。
+ * そのツールは検体を 1 バイトも読んでいない。
+ * json の entry は `raw.detail.reason`、markdown / text の entry は本文の文字列で見る。
+ */
+const LOCATION_REASONS = ['LOCATIONS_NOT_SET', 'OUTSIDE_LOCATIONS'];
+function locationRefusal(entry) {
+  if (!entry?.isError) return null;
+  const reason = entry.raw?.detail?.reason;
+  if (LOCATION_REASONS.includes(reason)) return reason;
+  const body = typeof entry.text === 'string' ? entry.text : typeof entry.raw?._text === 'string' ? entry.raw._text : '';
+  return LOCATION_REASONS.find((r) => body.includes(`"${r}"`)) ?? null;
+}
+
+/**
+ * そのゴールデンが「何も測っていない」理由。測っていれば null。
+ * 🔴 全部の呼び出しが isError のゴールデン同士は sha が全部一致し、diff は「差なし」と言う。
+ * 差が無いのではなく、比べる中身が無い。
+ */
+function notMeasured(golden) {
+  let calls = 0;
+  let errors = 0;
+  const refused = {};
+  for (const f of Object.values(golden.files ?? {})) {
+    for (const entry of Object.values(f.calls ?? {})) {
+      calls++;
+      if (entry?.isError) errors++;
+      const r = locationRefusal(entry);
+      if (r) refused[r] = (refused[r] ?? 0) + 1;
+    }
+  }
+  const refusedTotal = Object.values(refused).reduce((a, b) => a + b, 0);
+  if (refusedTotal > 0) {
+    return `読むフォルダーを理由に断られた呼び出しが ${refusedTotal}/${calls} 件ある（` +
+      `${Object.entries(refused).map(([k, v]) => `${k} ${v}`).join('・')}）。` +
+      'その呼び出しは検体を読んでいない。いまの計器で採り直すこと';
+  }
+  if (calls > 0 && errors === calls) {
+    return `全部の呼び出しが isError（${errors}/${calls} 件）。読めた呼び出しが 1 つも無い`;
+  }
+  return null;
+}
 
 /** 本文が空 = 何も測っていない（markdown と text の呼び出し）。 */
 const isEmptyText = (entry) =>
@@ -605,6 +666,16 @@ async function take(outPath, opts) {
     ? picked.filter((_, i) => i % opts.shard.n === opts.shard.k - 1)
     : picked;
 
+  // 🔴 ツールを組む前に、読むフォルダーと read_url の向き先を環境に足す。
+  // 利用者が設定していた値は残し、その後ろに足す（上書きしない）。
+  const inputDirs = [...new Set([...sets, dirname(ref)])];
+  const addToEnv = (name, values, sep) => {
+    const now = (process.env[name] ?? '').split(sep).map((v) => v.trim()).filter(Boolean);
+    process.env[name] = [...new Set([...now, ...values])].join(sep);
+  };
+  addToEnv('PDF_INPUT_DIRS', inputDirs, delimiter);
+  addToEnv('PDF_READER_PRIVATE_HOSTS', ['127.0.0.1'], ',');
+
   const { McpServer } = await import('@modelcontextprotocol/server');
   const { Client, InMemoryTransport } = await import('@modelcontextprotocol/client');
   const { registerAllTools } = await import('../dist/tools/index.js');
@@ -672,6 +743,11 @@ async function take(outPath, opts) {
       tools: EXPECTED_TOOLS,
       ref: { path: relative(ROOT, ref), sha256: createHash('sha256').update(readFileSync(ref)).digest('hex').slice(0, 32) },
       shard: opts.shard ?? null,
+      // 計器が環境に足したもの（パスは環境なので、集合の名前で持つ）
+      locations: {
+        inputDirsAdded: inputDirs.map((d) => (sets.includes(d) ? `{${setToken(d)}}` : '{ref のフォルダー}')),
+        privateHostsAdded: ['127.0.0.1'],
+      },
       missQuery: MISS_QUERY,
       timeDependent: TIME_DEPENDENT,
       msByCall,
@@ -697,6 +773,7 @@ async function take(outPath, opts) {
   console.warn = (...a) => console.error('[warn]', ...a);
 
   let stoppedEarly = false;
+  let refusedAt = null;
   try {
     for (let i = 0; i < assigned.length; i++) {
       const t = assigned[i];
@@ -781,6 +858,15 @@ async function take(outPath, opts) {
           raw,
         };
       }
+      // 🔴 フォルダーを理由に断られた呼び出しが 1 件でもあれば、その場で止まる。
+      // 最後まで採ると「全件が isError」のゴールデンが 1 つ出来上がり、終了コードは 0 になる。
+      const refusedHere = Object.entries(entry.calls)
+        .map(([k, e]) => [k, locationRefusal(e), String(e.raw?.error ?? e.text ?? '').slice(0, 200)])
+        .filter(([, r]) => r);
+      if (refusedHere.length) {
+        refusedAt = { key: t.key, calls: refusedHere };
+        break;
+      }
       files[t.key] = entry;
       // 🔴 時間のかかった検体を名指しする。どこで止まっているのか分からないまま
       // 待つことになるのを避ける（1 検体で 83 秒かかるものが実在した）。
@@ -798,9 +884,28 @@ async function take(outPath, opts) {
     await file.close();
   }
 
+  if (refusedAt) {
+    console.error(`\n🔴 読むフォルダーを理由に断られた呼び出しがある: ${refusedAt.key}`);
+    for (const [k, r] of refusedAt.calls.slice(0, 5)) console.error(`    ${k.padEnd(30)} ${r}`);
+    if (refusedAt.calls.length > 5) console.error(`    … 残り ${refusedAt.calls.length - 5} 件`);
+    console.error(`  1 件目の応答: ${refusedAt.calls[0][2]}`);
+    console.error(`  PDF_INPUT_DIRS = ${process.env.PDF_INPUT_DIRS}`);
+    console.error('  断られた呼び出しは、ファイルを 1 バイトも読んでいない。ゴールデンは書かずに止まる。');
+    console.error('  計器は、検体の集合と compare_structure#ref の相手のフォルダーを PDF_INPUT_DIRS に足している。');
+    process.exit(2);
+  }
+
   const done = Object.keys(files).length >= assigned.length;
   flush(done);
   const golden = buildGolden(done);
+  // 🔴 断られた呼び出しが無くても、全部が isError なら何も測っていない
+  const reason = !stoppedEarly && done ? notMeasured(golden) : null;
+  if (reason) {
+    reportAxes(golden, outPath);
+    console.error(`\n🔴 このゴールデンは何も測っていない: ${reason}`);
+    console.error('  diff はこのゴールデンを拒む。');
+    process.exit(2);
+  }
   if (stoppedEarly || !done) {
     console.log(`\n途中で止めた: ${Object.keys(files).length}/${assigned.length} 件（--budget-ms）。` +
       '同じ引数に --resume を足して続ける');
@@ -935,6 +1040,9 @@ function reportAxes(golden, outPath) {
   console.log(`  形式: ${golden.header.responseFormat ?? 'json'}  / 完成: ${golden.header.complete}`);
   console.log(`  版: ${JSON.stringify(golden.header.deps)}`);
   console.log(`  compare_structure#ref の相手: ${golden.header.ref?.path} (${golden.header.ref?.sha256})`);
+
+  const reason = notMeasured(golden);
+  if (reason) console.log(`\n  🔴 何も測っていない: ${reason}`);
 
   // 🔴 何も測っていない呼び出しを、差が無いことと分けて先に出す
   const unparsed = [];
@@ -1210,19 +1318,38 @@ function diff(beforePath, afterPath, opts) {
       return 2;
     }
   }
-  if (stable(A.header.calls) !== stable(B.header.calls)) {
-    console.error('呼び出しの一覧が違う。計器を直したら両側を採り直す。');
-    console.error(`  before にだけある: ${(A.header.calls ?? []).filter((k) => !(B.header.calls ?? []).includes(k)).join(' ') || '(なし)'}`);
-    console.error(`  after にだけある : ${(B.header.calls ?? []).filter((k) => !(A.header.calls ?? []).includes(k)).join(' ') || '(なし)'}`);
+  // 🔴 何も測っていないゴールデン同士は、sha が全部一致して「差なし」になる
+  for (const [name, g] of [['before', A], ['after', B]]) {
+    const reason = notMeasured(g);
+    if (reason) {
+      console.error(`${name} は何も測っていない: ${reason}`);
+      return 2;
+    }
+  }
+  // 呼び出しの一覧が違う 2 つ（ツールを足した版と、その前の版）は、両方にある呼び出しだけを比べる。
+  // 🔴 片方にだけある呼び出しは「差が無い」のではなく「比べていない」。別の行で申告し、
+  // 終了コードも 0 にしない。
+  const callsA = A.header.calls ?? CALL_KEYS;
+  const callsB = B.header.calls ?? CALL_KEYS;
+  const onlyBefore = callsA.filter((k) => !callsB.includes(k));
+  const onlyAfter = callsB.filter((k) => !callsA.includes(k));
+  const keys = callsA.filter((k) => callsB.includes(k));
+  if (keys.length === 0) {
+    console.error('両方にある呼び出しが 1 つも無い。比べるものが無い。');
     return 2;
   }
-  const keys = A.header.calls ?? CALL_KEYS;
 
   console.log(`before: ${A.header.label}  ${A.header.capturedAt}  [${fa}]  ${JSON.stringify(A.header.deps)}`);
   console.log(`after : ${B.header.label}  ${B.header.capturedAt}  [${fb}]  ${JSON.stringify(B.header.deps)}`);
   if (A.header.ref?.sha256 !== B.header.ref?.sha256) {
     console.log(`  🔴 compare_structure#ref の相手が違う: ${A.header.ref?.sha256} -> ${B.header.ref?.sha256}`);
   }
+  if (onlyBefore.length || onlyAfter.length) {
+    console.log(`\n🔴 呼び出しの一覧が違う。両方にある ${keys.length} 個だけを比べる。次の呼び出しは比べていない:`);
+    console.log(`  before にだけある (${onlyBefore.length}): ${onlyBefore.join(' ') || '(なし)'}`);
+    console.log(`  after にだけある  (${onlyAfter.length}): ${onlyAfter.join(' ') || '(なし)'}`);
+  }
+  const oneSided = onlyBefore.length + onlyAfter.length;
 
   const ka = Object.keys(A.files);
   const kb = Object.keys(B.files);
@@ -1266,8 +1393,12 @@ function diff(beforePath, afterPath, opts) {
         console.log(`  ${d.path}\n    - ${d.before}\n    + ${d.after}`);
       }
     }
-    if (!shown) console.log('\nこのファイルには差が無い');
-    return shown || removed.length || added.length ? 1 : 0;
+    if (!shown) {
+      console.log(oneSided
+        ? `\nこのファイルでは、両方にある呼び出しに差が無い（片方にだけある ${oneSided} 個は比べていない）`
+        : '\nこのファイルには差が無い');
+    }
+    return shown || removed.length || added.length || oneSided ? 1 : 0;
   }
 
   const byBucket = new Map(BUCKETS.map((n) => [n, []]));
@@ -1306,8 +1437,12 @@ function diff(beforePath, afterPath, opts) {
     for (const l of list.slice(0, max)) console.log(`    ${l}`);
     if (list.length > max) console.log(`    … 残り ${list.length - max} 件（--max で増やす）`);
   }
-  if (!changed && !removed.length && !added.length) console.log('差なし');
-  return changed || removed.length || added.length ? 1 : 0;
+  if (!changed && !removed.length && !added.length) {
+    console.log(oneSided
+      ? `両方にある呼び出しには差なし（片方にだけある ${oneSided} 個の呼び出しは比べていない）`
+      : '差なし');
+  }
+  return changed || removed.length || added.length || oneSided ? 1 : 0;
 }
 
 // --------------------------------------------------------------------------
@@ -1403,10 +1538,63 @@ function t3(goldenPath) {
     g.header.responseFormat = format === 'json' ? 'markdown' : 'json';
     return g;
   }, (t, code) => code === 2 && !/差:/.test(t));
-  add('X3 🔴 呼び出しの一覧が違うゴールデンとは比べない', (g) => {
-    g.header.calls = g.header.calls.slice(0, -1);
+  // 呼び出しを 1 つ持たない側を作る（ツールを足す前の版のゴールデンと同じ形）
+  const dropCall = (g, key) => {
+    g.header.calls = g.header.calls.filter((k) => k !== key);
+    for (const f of Object.values(g.files)) delete f.calls[key];
     return g;
-  }, (t, code) => code === 2 && !/差:/.test(t));
+  };
+  const lastCall = src.header.calls[src.header.calls.length - 1];
+  add('X3 🔴 片方にだけある呼び出しは、比べていないと申告する（差なしと言わない）', (g) => dropCall(g, lastCall),
+    (t, code) => code === 1 && t.includes(`before にだけある (1): ${lastCall}`) &&
+      /^差: 0 件/m.test(t) && !/^差なし$/m.test(t) && /比べていない/.test(t));
+  add('X7 呼び出しの一覧が違っても、両方にある呼び出しの差は報告する', (g) => {
+    dropCall(g, lastCall);
+    const k = Object.keys(g.files)[0];
+    const e = g.files[k].calls.get_page_count;
+    if (e.format === 'json') {
+      e.raw = { ...(e.raw && typeof e.raw === 'object' ? e.raw : {}), t3: 'T-3' };
+      e.sha = sha(`${stable(e.raw)}|${stable(e.blocks)}`);
+    } else {
+      e.text = `${e.text}\nT-3`;
+      refresh(e, 'get_page_count');
+    }
+    return g;
+  }, (t, code) => code === 1 && /^差: 1 件/m.test(t) && /get_page_count/.test(t) &&
+    t.includes(`before にだけある (1): ${lastCall}`));
+  add('X5 🔴 全部の呼び出しが isError のゴールデンとは比べない', (g) => {
+    for (const f of Object.values(g.files)) {
+      for (const [key, e] of Object.entries(f.calls)) {
+        e.isError = true;
+        if (e.format === 'json') {
+          e.raw = { error: 'T-3', code: 'INVALID_PDF' };
+          e.parsed = true;
+          e.kept = keptOfError(e.raw, e.raw.error);
+          e.sha = sha(`${stable(e.raw)}|${stable(e.blocks)}`);
+        } else {
+          e.text = 'T-3';
+          refresh(e, key);
+        }
+      }
+    }
+    return g;
+  }, (t, code) => code === 2 && !/差:/.test(t) && !/差なし/.test(t));
+  add('X6 🔴 読むフォルダーを理由に断られた呼び出しが 1 件でもあれば比べない', (g) => {
+    const k = Object.keys(g.files)[0];
+    const e = g.files[k].calls.get_page_count;
+    const body = { error: 'T-3', code: 'INVALID_ARGUMENT', detail: { reason: 'LOCATIONS_NOT_SET' } };
+    e.isError = true;
+    if (e.format === 'json') {
+      e.raw = body;
+      e.parsed = true;
+      e.kept = keptOfError(e.raw, e.raw.error);
+      e.sha = sha(`${stable(e.raw)}|${stable(e.blocks)}`);
+    } else {
+      e.text = JSON.stringify(body);
+      refresh(e, 'get_page_count');
+    }
+    return g;
+  }, (t, code) => code === 2 && !/差:/.test(t) && !/差なし/.test(t));
 
   const okKey = find((f) => !f.calls.inspect_structure.isError);
   // 🔴 read_url は 0.13.0 では全検体で isError になる（pdfjs に渡した配列を
