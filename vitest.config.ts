@@ -11,5 +11,6 @@ export default defineConfig({
       exclude: ['src/index.ts'],
     },
     testTimeout: 30000,
+    setupFiles: ['tests/helpers/allowed-dirs-setup.ts'],
   },
 });

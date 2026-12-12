@@ -2,6 +2,8 @@
  * Tests for utility modules.
  */
 
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { StructureAnalysis } from '../../src/types.js';
 import { handleError, PdfReaderError, validatePdfPath } from '../../src/utils/error-handler.js';
@@ -54,8 +56,9 @@ describe('parsePageRange', () => {
 
 describe('validatePdfPath', () => {
   it('should accept .pdf paths', () => {
-    expect(() => validatePdfPath('/path/to/file.pdf')).not.toThrow();
-    expect(() => validatePdfPath('/path/to/FILE.PDF')).not.toThrow();
+    // 0.35.0: 許可フォルダー（テストの準備で一時ディレクトリを許可している）の中のパスで確かめる
+    expect(() => validatePdfPath(join(tmpdir(), 'file.pdf'))).not.toThrow();
+    expect(() => validatePdfPath(join(tmpdir(), 'FILE.PDF'))).not.toThrow();
   });
 
   it('should reject non-.pdf paths', () => {

@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.0] - 2026-12-12
+
+Proposed version: 0.35.0 (the maintainer decides). **Breaking: the folders this server may read
+must now be set.** Until they are, every tool call that takes a file path is refused (`read_url`
+is not affected). New capability `allowed-dirs` (`SPEC-READER-ALLOWED-DIRS-001`–`004`, OpenSpec
+change `allowed-dirs`).
+
+### Migration (do this before upgrading)
+
+1. Pick the folders whose PDFs the server should read.
+2. Either add them to the server's `env`:
+
+   ```json
+   "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/path/to/pdf-work" }
+   ```
+
+   (separate folders with `:`, or `;` on Windows), **or**, if you installed the server as a plugin,
+   write them to `~/.config/pdf-agent-stack/config.json`. The key is shared with pdf-writer-mcp
+   0.34.0 and pdf-verify-mcp 0.36.0; if you already wrote it, nothing more is needed.
+
+   ```json
+   { "allowedDirs": ["/absolute/path/to/pdf-work"] }
+   ```
+
+3. Restart the client. The server's stderr names the folders it uses; without a setting it prints
+   a banner and `initialize` returns instructions that start with `IMPORTANT — NOT CONFIGURED`.
+
+### Security
+
+- **Any PDF the server process could read could be returned to the LLM.** Up to 0.34.1,
+  `file_path` only had to be absolute, free of `..` and end in `.pdf`. An LLM steered by a
+  document it read could pass the path of another PDF on the machine and receive its text,
+  metadata and attachment list, and `DOC_NOT_FOUND` told whether a file existed. Now `file_path`,
+  `file_path_1` and `file_path_2` are checked before the file is opened: the real path, with
+  symbolic links resolved, must be an allowed folder or inside one.
+
+### Added
+
+- `PDF_READER_ALLOWED_DIRS` and `allowedDirs` in `$XDG_CONFIG_HOME/pdf-agent-stack/config.json`
+  (`~/.config` by default; `PDF_AGENT_STACK_CONFIG` points elsewhere; the environment variable
+  wins; the file is read on every call). Relative, missing and non-folder entries allow nothing.
+- Refusals are `INVALID_ARGUMENT` with `detail.reason` `OUTSIDE_ALLOWED_DIRS` (or
+  `ALLOWED_DIRS_NOT_SET`, with `detail.config_path`), `detail.argument`, `detail.path` as given,
+  `detail.allowed_dirs` and `detail.env_var`. The target of a symbolic link is never written into
+  the response.
+- A stderr banner at startup and an `IMPORTANT — NOT CONFIGURED` notice at the top of the
+  `initialize` instructions when no usable folder is set.
+
 ## [0.34.1] - 2026-12-12
 
 Documentation only. No change to the server's behaviour.

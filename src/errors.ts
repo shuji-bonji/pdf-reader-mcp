@@ -88,7 +88,18 @@ export interface LawServiceError {
      * 読んでいる途中でファイルが書き換わったこと（`FILE_CHANGED`。SPEC-READER-COMMON-ERRORS-010。
      * reader が足した値で、pdf-writer-mcp の語彙には無い）
      */
-    reason?: FileSystemReason | 'FILE_CHANGED' | 'DESTINATION_NOT_PUBLIC';
+    reason?:
+      | FileSystemReason
+      | 'FILE_CHANGED'
+      | 'DESTINATION_NOT_PUBLIC'
+      | 'OUTSIDE_ALLOWED_DIRS'
+      | 'ALLOWED_DIRS_NOT_SET';
+    /** 許可フォルダーの外で断った引数の名前（0.35.0。`file_path`・`file_path_1`・`file_path_2`） */
+    argument?: string;
+    /** 許可したフォルダー（実際のパス。0.35.0） */
+    allowed_dirs?: string[];
+    /** 見に行った設定ファイル（0.35.0。設定が無いときだけ） */
+    config_path?: string;
     /** 読めなかったパス */
     path?: string;
     /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009） */

@@ -186,6 +186,24 @@ The observation is made from the file, not from pdf.js's output: pdf.js synthesi
 `toUnicode` map for every font it loads, so asking it whether a font has a `/ToUnicode` CMap
 answers yes for fonts whose dictionary has none.
 
+## Readable folders (required since 0.35.0)
+
+This server reads **only local PDFs inside the folders you allow**. Since 0.35.0 this setting is **required**. When the real path (symbolic links resolved) of `file_path` — or `file_path_1` / `file_path_2` of `compare_structure` — is not inside an allowed folder, the call is refused with `INVALID_ARGUMENT` before the file is opened (its existence is not checked either). `detail` carries `reason: "OUTSIDE_ALLOWED_DIRS"`, the argument name (`argument`), the path received (`path`) and the allowed folders (`allowed_dirs`). A sibling folder that only shares a name prefix (`/work-other` for `/work`) is outside.
+
+Set the folders in either place:
+
+- `PDF_READER_ALLOWED_DIRS` in the server's `env`: absolute folders separated by `:` (`;` on Windows).
+- `allowedDirs` in the config file `~/.config/pdf-agent-stack/config.json` (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere). **Use the config file when the server is installed as a plugin** (plugin hosts do not pass environment variables). The key is shared with pdf-verify-mcp and pdf-writer-mcp, so one entry covers all three. The environment variable wins when both are set; the file is read on every call.
+
+```json
+{ "allowedDirs": ["/Users/me/Documents/pdf-work"] }
+```
+
+- **When nothing is set:** the server starts, prints a prominent notice on stderr, puts `IMPORTANT — NOT CONFIGURED` at the top of `instructions`, and refuses every call that takes a file path (`detail.reason: "ALLOWED_DIRS_NOT_SET"`). `read_url` is not affected.
+- Out of scope: swapping a symbolic link between the check and the read (an attacker who can run processes on the same machine).
+
+Why: tools are called by an LLM, and instructions inside a document it reads can steer the arguments. Up to 0.34.1, any `.pdf` the server process could read was returned to the LLM, and `DOC_NOT_FOUND` told whether a file existed.
+
 ## Installation
 
 Requires Node.js 22 or later (0.25.0 and later; earlier versions also ran on Node 20).
@@ -205,7 +223,8 @@ Add to your `claude_desktop_config.json`:
   "mcpServers": {
     "pdf-reader-mcp": {
       "command": "npx",
-      "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"]
+      "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
+      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder" }
     }
   }
 }
@@ -220,13 +239,14 @@ Add to your `claude_desktop_config.json`:
 ### Claude Code
 
 ```bash
-claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
+claude mcp add pdf-reader-mcp -e PDF_READER_ALLOWED_DIRS=/absolute/folder -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 ```
 
 ### Environment variables
 
 | Variable | What it sets | Default |
 |---|---|---|
+| `PDF_READER_ALLOWED_DIRS` | Folders whose PDFs the tools may read, separated by `:` (`;` on Windows). **Required since 0.35.0** (see [Readable folders](#readable-folders-required-since-0350)). Also `allowedDirs` in the config file | none: every call that takes a file path is refused |
 | `PDF_READER_MAX_FILE_SIZE_MB` | Size limit, in MiB (1 MiB = 1,048,576 bytes), of a local PDF file that a tool reads whole. Since 0.29.0 it applies only to reads whose memory grows with the file: the tools that go through every page, `inspect_structure` / `compare_structure`, and rebuilding a damaged cross-reference table. Tools that read only the ranges they need are not limited | `200` (`50` up to 0.26.1) |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | Size limit of a `read_url` download, in MiB. Separate from the limit above: raising the local limit does not raise this one | `50` |
 | `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
@@ -241,7 +261,7 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
     "pdf-reader-mcp": {
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
-      "env": { "PDF_READER_MAX_FILE_SIZE_MB": "400" }
+      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder", "PDF_READER_MAX_FILE_SIZE_MB": "400" }
     }
   }
 }

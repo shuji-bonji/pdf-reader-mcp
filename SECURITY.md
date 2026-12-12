@@ -24,5 +24,6 @@ version; use `@latest` or pin the fixed version.
   `read_url` therefore connects only to public addresses (since 0.34.0); allow hosts on your own
   network explicitly with `PDF_READER_PRIVATE_HOSTS` or `privateHosts` in
   `~/.config/pdf-agent-stack/config.json`. See the README section "Destinations read_url connects to".
-- Tools that take a `file_path` read any `.pdf` file the server process can read. Run the server
-  as a user that can read only what it should.
+- Since 0.35.0, tools that take a `file_path` read only inside the folders set in
+  `PDF_READER_ALLOWED_DIRS` or `allowedDirs` in `~/.config/pdf-agent-stack/config.json`
+  (required). See the README section "Readable folders".

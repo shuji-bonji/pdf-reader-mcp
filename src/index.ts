@@ -17,6 +17,7 @@ console.warn = (...args: unknown[]) => console.error('[warn]', ...args);
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { SERVER_NAME, SERVER_VERSION } from './constants.js';
+import { allowedDirsNotice, allowedDirsStartupNote } from './services/allowed-dirs.js';
 import { registerAllTools } from './tools/index.js';
 
 /**
@@ -68,7 +69,10 @@ this server reads the file, the validator applies the rules.
 This server never writes to the file system — every tool is read-only. That is also why
 read_url returns text and nothing more: it does not save the fetched bytes, so pointing the
 other tools at a URL's PDF means downloading the file first (the caller's job, not this
-server's) and passing its local path.
+server's) and passing its local path. Local paths are read only inside the folders the user
+allowed when starting this server (PDF_READER_ALLOWED_DIRS, or "allowedDirs" in
+~/.config/pdf-agent-stack/config.json); a path outside them is refused with INVALID_ARGUMENT and
+detail.reason OUTSIDE_ALLOWED_DIRS — ask the user, do not look for another path.
 
 For what the specification *requires*, ask pdf-spec-mcp. This server never quotes ISO clauses.`;
 
@@ -77,7 +81,7 @@ const server = new McpServer(
     name: SERVER_NAME,
     version: SERVER_VERSION,
   },
-  { instructions: INSTRUCTIONS },
+  { instructions: allowedDirsNotice() + INSTRUCTIONS },
 );
 
 // Register all tools
@@ -88,6 +92,7 @@ async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error(`${SERVER_NAME} v${SERVER_VERSION} running via stdio`);
+  console.error(allowedDirsStartupNote());
 }
 
 main().catch((error) => {

@@ -13,5 +13,6 @@ export default defineConfig({
     reporters: ['verbose'],
     globals: true,
     environment: 'node',
+    setupFiles: ['tests/helpers/allowed-dirs-setup.ts'],
   },
 });

@@ -24,6 +24,7 @@ import {
   NEXT_ACTIONS,
   type NextAction,
 } from '../errors.js';
+import { assertPathAllowed } from '../services/allowed-dirs.js';
 
 /**
  * pdf-reader-mcp 固有の例外クラス。
@@ -530,7 +531,7 @@ export function handleError(error: unknown): string {
  * - Path must not contain `..` segments after normalization
  * - Path must have a `.pdf` extension
  */
-export function validatePdfPath(filePath: string): void {
+export function validatePdfPath(filePath: string, argument = 'file_path'): void {
   if (!filePath) {
     throw new PdfReaderError(
       'File path is required.',
@@ -563,4 +564,7 @@ export function validatePdfPath(filePath: string): void {
       'Ensure the file has a .pdf extension.',
     );
   }
+
+  // 許可フォルダーの外は、ファイルを開く前に（有無も確かめずに）断る（0.35.0）
+  assertPathAllowed(argument, filePath);
 }

@@ -168,6 +168,24 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 `toUnicode` を合成するため、pdf.js に「このフォントは `/ToUnicode` を持つか」と尋ねると、
 辞書に `/ToUnicode` が無いフォントでも「持つ」と答える。
 
+## 読めるフォルダー（0.35.0 から必須）
+
+このサーバーは、**許可したフォルダーの中のローカルの PDF だけ**を読みます。0.35.0 から、この設定は**必須**です。`file_path`（`compare_structure` は `file_path_1`・`file_path_2`）は、シンボリックリンクを解いた実際のパスが許可したフォルダーの中に無ければ、ファイルを開く前に（ファイルがあるかどうかも確かめずに）`INVALID_ARGUMENT` で断ります。`detail` には、`reason: "OUTSIDE_ALLOWED_DIRS"`、引数の名前（`argument`）、渡されたパス（`path`）、許可したフォルダー（`allowed_dirs`）が入ります。名前の前半だけが同じ隣のフォルダー（`/work` に対する `/work-other`）は外です。
+
+設定のしかたは 2 つです。
+
+- サーバーの `env` に `PDF_READER_ALLOWED_DIRS` を書く。絶対パスのフォルダーを `:`（Windows は `;`）で区切ります
+- 設定ファイル `~/.config/pdf-agent-stack/config.json`（`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`。`PDF_AGENT_STACK_CONFIG` で別の場所を指せます）に `allowedDirs` を書く。**plugin として入れたときはこちらを使ってください**（plugin のホストはサーバーに環境変数を渡しません）。このキーは pdf-verify-mcp・pdf-writer-mcp と共有するので、1 か所に書けば 3 つのサーバーに効きます。両方あれば環境変数が優先します。ファイルは呼び出しのたびに読みます
+
+```json
+{ "allowedDirs": ["/Users/me/Documents/pdf-work"] }
+```
+
+- **設定が無いとき:** サーバーは起動しますが、標準エラーに目立つ告知を出し、`instructions` の先頭に `IMPORTANT — NOT CONFIGURED` を置き、ファイルのパスを取る呼び出しをすべて断ります（`detail.reason: "ALLOWED_DIRS_NOT_SET"`）。`read_url` は影響を受けません
+- 対象外: 確かめてから読むまでの間にシンボリックリンクを差し替えること（同じマシンでプロセスを動かせる相手）
+
+理由: ツールを呼ぶのは LLM で、LLM が読んだ文書の中の指示が引数を左右しえます。0.34.1 までは、サーバーのプロセスが読める `.pdf` は何でも LLM に返り、`DOC_NOT_FOUND` かどうかでファイルの有無も分かりました。
+
 ## インストール
 
 Node.js 22 以降が必要です（0.25.0 から。それより前の版は Node 20 でも動きました）。
@@ -187,7 +205,8 @@ npx @shuji-bonji/pdf-reader-mcp@latest
   "mcpServers": {
     "pdf-reader-mcp": {
       "command": "npx",
-      "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"]
+      "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
+      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder" }
     }
   }
 }
@@ -201,13 +220,14 @@ npx @shuji-bonji/pdf-reader-mcp@latest
 ### Claude Code
 
 ```bash
-claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
+claude mcp add pdf-reader-mcp -e PDF_READER_ALLOWED_DIRS=/absolute/folder -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 ```
 
 ### 環境変数
 
 | 環境変数 | 決めるもの | 既定 |
 |---|---|---|
+| `PDF_READER_ALLOWED_DIRS` | ツールが読んでよいフォルダー（`:` 区切り。Windows は `;`）。**0.35.0 から必須**（[読めるフォルダー](#読めるフォルダー0350-から必須)）。設定ファイルの `allowedDirs` でも書けます | なし（ファイルのパスを取る呼び出しはすべて断る） |
 | `PDF_READER_MAX_FILE_SIZE_MB` | ツールが全体を読むローカルの PDF ファイルの大きさの上限。単位は MiB（1 MiB = 1,048,576 バイト）。0.29.0 からは、メモリーがファイルの大きさとともに増える読み（全ページを回るツール、`inspect_structure`・`compare_structure`、壊れた相互参照表の組み直し）にだけ当てます。要る範囲だけを読むツールには当てません | `200`（0.26.1 までは `50`） |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | `read_url` がダウンロードする大きさの上限。単位は MiB。上の上限とは別で、ローカルの上限を上げてもこちらは変わりません | `50` |
 | `PDF_READER_CONCURRENCY` | `read_url` のダウンロードを同時にいくつ行うか | `4` |
@@ -222,7 +242,7 @@ claude mcp add pdf-reader-mcp -- npx -y @shuji-bonji/pdf-reader-mcp@latest
     "pdf-reader-mcp": {
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
-      "env": { "PDF_READER_MAX_FILE_SIZE_MB": "400" }
+      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder", "PDF_READER_MAX_FILE_SIZE_MB": "400" }
     }
   }
 }

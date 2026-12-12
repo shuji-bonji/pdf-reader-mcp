@@ -5,7 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type CompareStructureInput, CompareStructureSchema } from '../../schemas/tier3.js';
 import { compareStructure } from '../../services/validation-service.js';
-import { handleStructuredError } from '../../utils/error-handler.js';
+import { handleStructuredError, validatePdfPath } from '../../utils/error-handler.js';
 import { formatCompareStructureMarkdown } from '../../utils/formatter.js';
 import {
   formatJsonWithinLimit,
@@ -45,6 +45,9 @@ Examples:
     },
     async (params: CompareStructureInput) => {
       try {
+        // 引数の名前を本文に出すため、ここで先に確かめる（0.35.0。許可フォルダーの検査を含む）
+        validatePdfPath(params.file_path_1, 'file_path_1');
+        validatePdfPath(params.file_path_2, 'file_path_2');
         const result = await compareStructure(params.file_path_1, params.file_path_2);
 
         const text =
