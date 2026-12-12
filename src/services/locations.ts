@@ -296,9 +296,15 @@ export function resolveReadPath(
     );
   }
   const matches: string[] = [];
+  // 場所の中のシンボリックリンクが外を指していた。リンクの先が存在するかは確かめない
+  // （外のファイルの有無を明かさない）。リンクの先は応答に書かない
+  let leadsOutside = false;
   for (const root of roots) {
     const candidate = resolve(root, value);
-    if (!isWithin(realLocation(candidate), root)) continue;
+    if (!isWithin(realLocation(candidate), root)) {
+      leadsOutside = true;
+      continue;
+    }
     if (existsSync(candidate)) matches.push(candidate);
   }
   if (matches.length === 1) return matches[0] as string;
@@ -308,6 +314,20 @@ export function resolveReadPath(
       'AMBIGUOUS_PATH',
       'Pass one of the candidates (absolute path) instead.',
       { reason: 'AMBIGUOUS_PATH', argument, path: value, candidates: matches },
+    );
+  }
+  if (leadsOutside) {
+    throw new LocationError(
+      `${argument} "${value}" is a symbolic link (or is inside one) that leads outside the folders this server may read.`,
+      'OUTSIDE_LOCATIONS',
+      `A symbolic link inside ${INPUT_DIRS_ENV} / ${OUTPUT_DIR_ENV} points outside them, so it is not followed. Ask the user to copy the file into one of the folders or to add the folder it points to; do not look for another path to get around it.`,
+      {
+        reason: 'OUTSIDE_LOCATIONS',
+        argument,
+        path: value,
+        inputDirs: loc.inputDirs,
+        ...(loc.outputDir ? { outputDir: loc.outputDir } : {}),
+      },
     );
   }
   throw new LocationError(

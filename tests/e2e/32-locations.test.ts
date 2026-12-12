@@ -157,6 +157,30 @@ describe('SPEC-READER-LOCATIONS-002 相対パスは入力の置き場所と出�
     const res = await call('get_page_count', { file_path: '../work-other/simple.pdf' });
     expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
   });
+
+  it('SPEC-READER-LOCATIONS-002 外を指すシンボリックリンクの相対パスは OUTSIDE_LOCATIONS で断る', async () => {
+    try {
+      symlinkSync(pdfOutside, join(inside, 'innocent-link.pdf'));
+    } catch {
+      return; // シンボリックリンクを作れない環境では飛ばす
+    }
+    const res = await call('get_page_count', { file_path: 'innocent-link.pdf' });
+    expect(res.body.code).toBe('INVALID_ARGUMENT');
+    expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(res.body.detail?.argument).toBe('file_path');
+    expect(res.text).not.toContain('work-other');
+  });
+
+  it('SPEC-READER-LOCATIONS-002 外を指すフォルダーのリンクの下は、ファイルが無くても OUTSIDE_LOCATIONS で断る', async () => {
+    try {
+      symlinkSync(outside, join(inside, 'linked-folder'));
+    } catch {
+      return;
+    }
+    const res = await call('get_page_count', { file_path: 'linked-folder/no-such.pdf' });
+    expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(res.text).not.toContain('work-other');
+  });
 });
 
 describe('SPEC-READER-LOCATIONS-003 断るときは、引数とパスと場所を返す', () => {
