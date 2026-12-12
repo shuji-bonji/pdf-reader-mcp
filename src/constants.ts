@@ -119,3 +119,13 @@ export enum ResponseFormat {
   MARKDOWN = 'markdown',
   JSON = 'json',
 }
+
+/**
+ * `inspect_struct_parents` が返す例の件数の上限（SPEC-READER-INSPECT-STRUCT-PARENTS-002）。
+ * 鍵が親ツリーに無いオブジェクトは 1 万個を超えることがある（S1000D Issue 4.2 の出力で 12,906 個）。
+ * 数は全部を数え、例だけを先頭から切る。
+ */
+export const STRUCT_PARENTS_EXAMPLE_LIMIT = 10;
+
+/** `inspect_struct_parents` が返す、親ツリーの条文に合わない箇所の記録の件数の上限。 */
+export const STRUCT_PARENTS_ANOMALY_LIMIT = 20;

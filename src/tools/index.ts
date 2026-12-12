@@ -22,6 +22,7 @@ import { registerInspectAnnotations } from './tier2/inspect-annotations.js';
 import { registerInspectCatalog } from './tier2/inspect-catalog.js';
 import { registerInspectFonts } from './tier2/inspect-fonts.js';
 import { registerInspectSignatures } from './tier2/inspect-signatures.js';
+import { registerInspectStructParents } from './tier2/inspect-struct-parents.js';
 import { registerInspectStructure } from './tier2/inspect-structure.js';
 import { registerInspectTags } from './tier2/inspect-tags.js';
 import { registerLocateObjects } from './tier2/locate-objects.js';
@@ -110,6 +111,7 @@ export function registerAllTools(target: McpServer): void {
   registerInspectStructure(server);
   registerInspectCatalog(server);
   registerInspectTags(server);
+  registerInspectStructParents(server);
   registerInspectFonts(server);
   registerInspectAnnotations(server);
   registerInspectSignatures(server);

@@ -737,6 +737,11 @@ async function isMarked(doc: PdfDocument, catalog: CosDict | null): Promise<bool
  * 鍵を導けない文書の note（#39）。ほかの 5 ツール（inspect_fonts など）と同じ趣旨で、
  * **読めなかった**ことと、それがタグの無い文書という意味ではないことを書く。
  */
+/** `inspect_tags` の `next` に入れる 1 行（SPEC-READER-INSPECT-TAGS-003）。 */
+export const INSPECT_STRUCT_PARENTS_NEXT =
+  'inspect_struct_parents — the parent tree (content item → structure element) is not read here; ' +
+  'call it after editing a tagged PDF to see whether its entries are still there.';
+
 export const STRUCT_TREE_LOCKED_NOTE =
   'The document is encrypted and the key could not be derived from the empty user password ' +
   '(ISO 32000-2 §7.6.4.3.2), so the catalog and its structure tree could not be read. ' +
@@ -793,7 +798,13 @@ export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
     };
   }
   const isTagged = await isMarked(doc, catalog);
-  return analyzeTagsFromStructTree(await walkStructTree(doc, lockedOut(scope)), isTagged);
+  const analysis = analyzeTagsFromStructTree(await walkStructTree(doc, lockedOut(scope)), isTagged);
+  // 構造木の根があるときだけ、親ツリーを読むツールへの行き先を足す（SPEC-READER-INSPECT-TAGS-003）。
+  // このツールは構造木を上から歩くので、親ツリーの項目が消えても数が変わらない（#87）。
+  if (asDict(await resolved(doc, get(catalog, 'StructTreeRoot'))) !== null) {
+    analysis.next = [INSPECT_STRUCT_PARENTS_NEXT];
+  }
+  return analysis;
 }
 
 /**

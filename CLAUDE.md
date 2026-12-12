@@ -17,12 +17,12 @@ PDF の中身を**読み取り・報告**する MCP サーバ。PDF family に�
 - 責務分担の提案: `mcps/pdf-family-role-architecture.md`
 - 上位仕様: `pdf-agent-stack/docs/foundation/pdf-reader-mcp.md`
 
-## ツール一覧（18・3 tier）
+## ツール一覧（19・3 tier）
 
 | Tier | ツール |
 |------|--------|
 | 1 基本 | `read_text` / `read_url` / `read_images` / `render_page` / `search_text` / `get_metadata` / `get_page_count` / `summarize` |
-| 2 構造検査 | `inspect_structure` / `inspect_catalog` / `inspect_fonts` / `inspect_annotations` / `inspect_signatures` / `inspect_tags` / `extract_tables` / `extract_structured_text` / `locate_objects` |
+| 2 構造検査 | `inspect_structure` / `inspect_catalog` / `inspect_fonts` / `inspect_annotations` / `inspect_signatures` / `inspect_tags` / `inspect_struct_parents` / `extract_tables` / `extract_structured_text` / `locate_objects` |
 | 3 比較 | `compare_structure` |
 
 ## 境界ルール（ツール追加時の判断基準）
@@ -34,6 +34,7 @@ PDF の中身を**読み取り・報告**する MCP サーバ。PDF family に�
 
 - `inspect_signatures` は署名フィールドの**存在**を報告する（暗号検証は verify の `verify_signatures`）
 - `inspect_tags` は構造ツリーを**報告**する（PDF/UA 準拠の判定は verify の `validate_conformance`）
+- `inspect_struct_parents` は親ツリー（§14.7.5.4）の形と、鍵が親ツリーに無い数を**数える**（項目が無いことの判定は verify の仕事。pdf-verify-mcp#44）
 
 この規則の例外だった Tier 3 の `validate_tagged` / `validate_metadata` は削除した
 （変更 `remove-validate-tools`。経緯は `docs/TASKS.md` の B-1）。新しい `validate_*` を

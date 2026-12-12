@@ -22,7 +22,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 
 ## Features
 
-**18 tools** organized into three tiers:
+**19 tools** organized into three tiers:
 
 ### Tier 1: Basic Operations
 
@@ -44,6 +44,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | `inspect_structure`   | Object tree and catalog dictionary analysis                         |
 | `inspect_catalog`     | Document-level inventory from the catalog (ISO 32000-2 §7.7.2): bookmarks (`/Outlines`), layers (`/OCProperties`), attachments (`/EmbeddedFiles`, with `/AFRelationship`), the **XMP packet** with its declared `pdfaid` / `pdfuaid` / W3C **TDMRep** (`tdm:reservation`) values, and what runs on open (`/OpenAction`, `/AA`, document-level JavaScript). Each entry says `absent` or `unreadable` — never one for the other. Bookmarks that use named destinations (§12.3.2.4) are resolved to their page, so the bookmarks can serve as a table of contents for `pages`. `outline_start` lists the bookmarks from a later item. Declarations are reported as written, not verified |
 | `inspect_tags`        | Tagged PDF structure tree visualization                             |
+| `inspect_struct_parents` | The structural parent tree (`/ParentTree`, ISO 32000-2 §14.7.5.4): its shape, how many pages, annotations and XObjects carry a `StructParents` / `StructParent` key, and how many of those keys are not in the tree. Counts only, no verdict. Use it after editing a tagged PDF: `inspect_tags` walks the tree from the top, so its counts do not change when these entries are lost. Objects that no page refers to are not counted (reported in `scope`) |
 | `inspect_fonts`       | Font inventory (embedded/subset/type detection)                     |
 | `inspect_annotations` | Annotation listing (categorized by subtype)                         |
 | `inspect_signatures`  | Digital signature field structure analysis                          |
@@ -68,7 +69,7 @@ to look at, use `inspect_tags` (structure tree) and `get_metadata` (metadata fie
 `read_url` returns text, and only text. This is a decision, now stated rather than implied:
 the fetched bytes are discarded after extraction, because saving them would make a reader
 tool write to the file system, and every tool of this server is read-only
-(`readOnlyHint: true` — all 18 of them).
+(`readOnlyHint: true` — all 19 of them).
 
 To run `search_text`, `inspect_structure`, `extract_tables`, `render_page` or anything else
 against a PDF that lives at a URL, download the file first — with whatever fetch capability

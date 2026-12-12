@@ -22,7 +22,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 
 ## 機能
 
-**18 ツール** を 3 層構成で提供します。
+**19 ツール** を 3 層構成で提供します。
 
 ### Tier 1: 基本機能
 
@@ -44,6 +44,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | `inspect_structure`   | オブジェクトツリー・カタログ辞書の解析                   |
 | `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。`outline_start` で、しおりを途中の項目から返せる。宣言は書いてあるとおりに返し、検証はしない |
 | `inspect_tags`        | Tagged PDF のタグツリー可視化                            |
+| `inspect_struct_parents` | 構造の親ツリー（`/ParentTree`。ISO 32000-2 §14.7.5.4）の形と、`StructParents`・`StructParent` の鍵を持つページ・注釈・XObject の数、そのうち鍵が親ツリーに無い数を返します。数だけを返し、判定はしません。タグ付きの PDF を編集した後に使います。`inspect_tags` は構造木を上から歩くので、親ツリーの項目が消えても数が変わりません。どのページからも届かないオブジェクトは数えません（`scope` に書きます） |
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）                                 |
 | `inspect_signatures`  | 電子署名フィールドの構造解析                             |
@@ -67,7 +68,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 
 `read_url` が返すのはテキストだけ。これは設計判断であり、今回それを暗黙から明文にした。
 取得したバイト列は抽出後に破棄する。保存すれば reader のツールがファイルシステムに
-書き込むことになり、本サーバの全 18 ツールが read-only（`readOnlyHint: true`）という
+書き込むことになり、本サーバの全 19 ツールが read-only（`readOnlyHint: true`）という
 不変条件が成り立たなくなるため。
 
 URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `render_page`

@@ -36,6 +36,10 @@ Everything it returns is an observation: extracted text, tables, the structure t
 annotations, images, and the *structure* of signature fields. Treat the output as evidence,
 never as a verdict.
 
+After a tagged PDF has been edited, call inspect_struct_parents: it counts the parent-tree entries
+that link page content back to structure elements. inspect_tags walks the tree from the top and
+its counts do not change when those entries are lost.
+
 What it does NOT do:
   - No cryptographic verification. inspect_signatures reads signature fields structurally and
     says so explicitly; whether a signature is mathematically valid is pdf-verify-mcp's answer

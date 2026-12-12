@@ -452,6 +452,68 @@ export interface TagsAnalysis {
   roleCounts: Record<string, number> | null;
   /** Why the structure tree could not be read, when `isTagged` is null. */
   note?: string;
+  /**
+   * 次に呼ぶと分かること（SPEC-READER-INSPECT-TAGS-003）。構造木の根があるときだけ、
+   * 親ツリーを読む `inspect_struct_parents` への 1 行が入る。
+   */
+  next?: string[];
+}
+
+/** `inspect_struct_parents` が数えるオブジェクトの種類。 */
+export type StructParentsHolderKind = 'page' | 'annotation' | 'xobject';
+
+/** 鍵が親ツリーに無かったオブジェクトの例。 */
+export interface StructParentsExample {
+  kind: StructParentsHolderKind;
+  /** そのオブジェクトに届いたページ（1 始まり）。 */
+  page: number;
+  /** 間接オブジェクトの番号。直接オブジェクトなら null。 */
+  objectNumber: number | null;
+  /** `StructParents` または `StructParent` の値。 */
+  key: number;
+}
+
+/**
+ * `inspect_struct_parents` の応答（ISO 32000-2 §14.7.5.4）。
+ *
+ * 🔴 数の `null` は 0 ではない。`null` は「読めなかった」または「読む対象が無い」で、
+ * 理由は `note` にある（`structTreeRoot` が `null` なら読めなかった、`false` なら根が無い）。
+ */
+export interface StructParentsReport {
+  structTreeRoot: boolean | null;
+  parentTree: {
+    /** 根に `/ParentTree` があり、読めたか。 */
+    present: boolean | null;
+    nodes: number | null;
+    leaves: number | null;
+    depth: number | null;
+    entries: number | null;
+    leastKey: number | null;
+    greatestKey: number | null;
+    /** `/ParentTreeNextKey`。無ければ null。 */
+    nextKey: number | null;
+    /** §7.9.7・§14.7.5.4 に合わない箇所の記録。判定ではない。 */
+    anomalies: {
+      total: number;
+      items: Array<{ kind: string; objectNumber: number | null; message: string }>;
+    } | null;
+  };
+  holders: {
+    pages: { withStructParents: number | null; keyNotInParentTree: number | null };
+    annotations: { withStructParent: number | null; keyNotInParentTree: number | null };
+    xobjects: {
+      walked: number | null;
+      withStructParents: number | null;
+      withStructParent: number | null;
+      keyNotInParentTree: number | null;
+    };
+    /** `StructParent` と `StructParents` の両方を持つオブジェクトの数（Table 359）。 */
+    withBothEntries: number | null;
+  };
+  keysHeldByMoreThanOneObject: number | null;
+  examples: StructParentsExample[];
+  scope: { walked: string[]; notWalked: string[]; pagesWalked: number | null };
+  note?: string;
 }
 
 /** Font information */

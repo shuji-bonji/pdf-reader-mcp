@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 登録された全ツール（18）の出力のゴールデンを採り、2 つを突き合わせる
+ * 登録された全ツール（19）の出力のゴールデンを採り、2 つを突き合わせる
  * （family 第 3 弾 = pdf-reader-mcp の pdf-lib 撤去の L0）。
  *
  * **なぜ撤去前にしか採れないか**: 撤去後に採り直すと、同じ読み口同士の比較になる。
@@ -139,6 +139,8 @@ const CALLS = [
   // CALLS に無い」で止まっていた（remove-validate-tools の A/B で気づいた）
   { key: 'inspect_catalog', tool: 'inspect_catalog', body: 'json' },
   { key: 'inspect_tags', tool: 'inspect_tags', body: 'json' },
+  // 0.36.0（#87）で足したツール
+  { key: 'inspect_struct_parents', tool: 'inspect_struct_parents', body: 'json' },
   { key: 'inspect_fonts', tool: 'inspect_fonts', body: 'json' },
   { key: 'inspect_annotations', tool: 'inspect_annotations', body: 'json' },
   { key: 'inspect_signatures', tool: 'inspect_signatures', body: 'json' },
@@ -374,6 +376,17 @@ function keptOf(key, raw) {
         hasNote: raw.note != null,
       };
     }
+    case 'inspect_struct_parents':
+      return {
+        structTreeRoot: raw.structTreeRoot ?? null,
+        entries: raw.parentTree?.entries ?? null,
+        nextKey: raw.parentTree?.nextKey ?? null,
+        pagesMissing: raw.holders?.pages?.keyNotInParentTree ?? null,
+        annotationsMissing: raw.holders?.annotations?.keyNotInParentTree ?? null,
+        xobjectsMissing: raw.holders?.xobjects?.keyNotInParentTree ?? null,
+        sharedKeys: raw.keysHeldByMoreThanOneObject ?? null,
+        hasNote: raw.note != null,
+      };
     case 'inspect_tags':
       return {
         isTagged: raw.isTagged ?? null,
@@ -488,6 +501,7 @@ function subjectsOf(key, kept) {
     case 'summarize': return kept.pageCount ?? null;
     case 'inspect_structure': return kept.totalObjects ?? null;
     case 'inspect_tags': return kept.totalElements ?? null;
+    case 'inspect_struct_parents': return kept.entries ?? null;
     case 'inspect_fonts': return kept.totalFontCount ?? null;
     case 'inspect_annotations': return kept.totalAnnotations ?? null;
     case 'inspect_signatures': return kept.totalFields ?? null;

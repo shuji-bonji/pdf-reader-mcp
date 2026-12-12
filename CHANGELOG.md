@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.0] - proposed
+
+Proposed version: 0.36.0 (the maintainer decides; `package.json` still says 0.35.2). One new
+tool and one added field. New capability `inspect-struct-parents`
+(`SPEC-READER-INSPECT-STRUCT-PARENTS-001`–`006`), added `SPEC-READER-INSPECT-TAGS-003`, and
+`SPEC-READER-TOOLS-LIST-003` in place of `-001`. OpenSpec change `inspect-struct-parents` (#87).
+
+### Added
+
+- **`inspect_struct_parents`** — counts what links page content back to structure elements in a
+  Tagged PDF (ISO 32000-2 §14.7.5.4): the shape of the structural parent tree (`/ParentTree`:
+  nodes, leaves, depth, entries, least and greatest key, `/ParentTreeNextKey`, and a record of
+  places that depart from §7.9.7), how many pages carry `StructParents` and how many annotations
+  and XObjects carry `StructParent` / `StructParents`, how many of those keys are not in the
+  parent tree, how many keys are held by more than one object, and up to 10 examples.
+  - Why: when an edit replaced the parent tree of a 3,547-page document with a one-entry tree
+    (pdf-writer-mcp#41), no tool of this server answered differently. `inspect_tags` and
+    `extract_structured_text` walk the structure tree from the top, and their counts do not
+    change when the entries that lead from content back to elements are lost.
+  - It returns counts and records only. Whether a file meets §14.7.5.4 is pdf-verify-mcp's to
+    decide (pdf-verify-mcp#44); the response contains no verdict.
+  - What is walked: pages, the annotations in each page's `/Annots`, and the XObjects in each
+    page's resources, including the resources of form XObjects. The cross-reference table is not
+    scanned, so an object that no page refers to is not counted; annotation appearance streams,
+    patterns and Type 3 glyph procedures are not walked. `scope` says so in every response.
+  - Unread is not zero: with a key that cannot be derived, or an unreadable catalog,
+    `structTreeRoot` and every count are `null` and `note` says why. A document without a
+    structure tree root has `structTreeRoot: false`.
+  - Measured on the S1000D Issue 4.2 specification (46.8 MB, 3,547 pages, 290,178 objects; Linux
+    x64, Node 22.23.5, one run): 12,895 entries, 3,489 pages and 9,417 annotations with a key,
+    1 key not in the tree, 995 XObjects walked, in 1.2 s. On the edited file: 1 entry, 12,906
+    keys not in the tree. `tools/list` now returns 19 tools.
+- **`inspect_tags` returns `next`** — when the document has a structure tree root, `next` (an
+  array of strings, as in `summarize`) holds one line that names `inspect_struct_parents`. The
+  markdown body carries the same line near the top, so it survives truncation.
+
+### Changed
+
+- The server `instructions` gain one paragraph (250 characters, starting at character 538) that
+  says when to call `inspect_struct_parents`.
+
+### Acceptance
+
+- Acceptance tests `tests/e2e/33-struct-parents.test.ts` (16 tests) were written first and failed
+  (15 of 16; the one that passed asserts an absence). With the implementation reversed four
+  ways — not looking keys up, not descending into form XObjects, not adding `next`, counting by
+  scanning every object — 3, 1, 2 and 2 of them fail.
+
 ## [0.35.2] - proposed
 
 Proposed version: 0.35.2 (the maintainer decides; `package.json` still says 0.35.1). Dependency

@@ -21,6 +21,14 @@ export const InspectTagsSchema = z
   })
   .strict();
 
+/** inspect_struct_parents */
+export const InspectStructParentsSchema = z
+  .object({
+    file_path: FilePathSchema,
+    response_format: ResponseFormatSchema,
+  })
+  .strict();
+
 /** inspect_fonts */
 export const InspectFontsSchema = z
   .object({
@@ -136,6 +144,7 @@ export const ExtractTablesSchema = z
 // Export inferred types
 export type InspectStructureInput = z.infer<typeof InspectStructureSchema>;
 export type InspectTagsInput = z.infer<typeof InspectTagsSchema>;
+export type InspectStructParentsInput = z.infer<typeof InspectStructParentsSchema>;
 export type InspectFontsInput = z.infer<typeof InspectFontsSchema>;
 export type InspectAnnotationsInput = z.infer<typeof InspectAnnotationsSchema>;
 export type InspectCatalogInput = z.infer<typeof InspectCatalogSchema>;

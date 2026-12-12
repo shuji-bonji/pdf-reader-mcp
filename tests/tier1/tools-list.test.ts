@@ -11,7 +11,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerAllTools } from '../../src/tools/index.js';
 
-/** SPEC-READER-TOOLS-LIST-001 が列挙する 18 ツール。 */
+/** SPEC-READER-TOOLS-LIST-003 が列挙する 19 ツール。 */
 const EXPECTED = [
   // 基本
   'read_text',
@@ -29,6 +29,7 @@ const EXPECTED = [
   'inspect_annotations',
   'inspect_signatures',
   'inspect_tags',
+  'inspect_struct_parents',
   'extract_tables',
   'extract_structured_text',
   'locate_objects',
@@ -53,12 +54,12 @@ describe('tools/list', () => {
     await client.close();
   });
 
-  it('SPEC-READER-TOOLS-LIST-001 tools/list の名前の集合が 18 ツールと一致する', () => {
+  it('SPEC-READER-TOOLS-LIST-003 tools/list の名前の集合が一覧と一致する', () => {
     expect(new Set(names).size).toBe(names.length);
     expect([...names].sort()).toEqual([...EXPECTED].sort());
   });
 
-  it('SPEC-READER-TOOLS-LIST-001 削除した 2 ツールは tools/list に無い', () => {
+  it('SPEC-READER-TOOLS-LIST-003 削除した 2 ツールは tools/list に無い', () => {
     expect(names).not.toContain('validate_tagged');
     expect(names).not.toContain('validate_metadata');
   });

@@ -18,6 +18,7 @@ import type {
   PdfSummary,
   SearchResult,
   SignaturesAnalysis,
+  StructParentsReport,
   StructureAnalysis,
   StructureComparison,
   StructuredTextResult,
@@ -312,6 +313,8 @@ export function formatTagsMarkdown(analysis: TagsAnalysis): string {
   }
 
   lines.push(`- **Tagged**: ${analysis.isTagged ? 'Yes' : 'No'}`);
+  // 行き先は先頭の近くに置く。大きな文書では本文が上限で切られる（SPEC-READER-INSPECT-TAGS-003）
+  for (const line of analysis.next ?? []) lines.push(`- **Next**: ${line}`);
 
   if (!analysis.isTagged || !analysis.rootTag || analysis.roleCounts === null) {
     lines.push('', 'This PDF is not tagged. No structure tree available.');
@@ -333,6 +336,60 @@ export function formatTagsMarkdown(analysis: TagsAnalysis): string {
   lines.push('', '## Structure Tree', '');
   renderTagTree(analysis.rootTag, lines, 0, 4);
 
+  return lines.join('\n');
+}
+
+/** Format the `inspect_struct_parents` report as markdown. Counts only — no verdict words. */
+export function formatStructParentsMarkdown(report: StructParentsReport): string {
+  const lines: string[] = ['# Structural Parent Tree', ''];
+  if (report.structTreeRoot === null) {
+    lines.push('- **Structure tree root**: not read', '', `> ${report.note ?? ''}`);
+    return lines.join('\n');
+  }
+  if (report.structTreeRoot === false) {
+    lines.push('- **Structure tree root**: none', '', `> ${report.note ?? ''}`);
+    return lines.join('\n');
+  }
+  const tree = report.parentTree;
+  const holders = report.holders;
+  lines.push('- **Structure tree root**: present');
+  lines.push(`- **/ParentTree**: ${tree.present ? 'present' : 'none'}`);
+  lines.push(
+    `- **Entries**: ${tree.entries} (keys ${tree.leastKey ?? '—'} to ${tree.greatestKey ?? '—'})`,
+  );
+  lines.push(`- **Nodes**: ${tree.nodes} (${tree.leaves} leaves, depth ${tree.depth})`);
+  lines.push(`- **/ParentTreeNextKey**: ${tree.nextKey ?? 'absent'}`);
+  lines.push(`- **Recorded departures from the number-tree rules**: ${tree.anomalies?.total ?? 0}`);
+  lines.push('', '## Objects carrying a key', '');
+  lines.push('| Kind | With a key | Key not in the parent tree |', '|---|---|---|');
+  lines.push(
+    `| Pages (StructParents) | ${holders.pages.withStructParents} | ${holders.pages.keyNotInParentTree} |`,
+  );
+  lines.push(
+    `| Annotations (StructParent) | ${holders.annotations.withStructParent} | ${holders.annotations.keyNotInParentTree} |`,
+  );
+  lines.push(
+    `| XObjects (${holders.xobjects.walked} walked) | ${(holders.xobjects.withStructParents ?? 0) + (holders.xobjects.withStructParent ?? 0)} | ${holders.xobjects.keyNotInParentTree} |`,
+  );
+  lines.push('');
+  lines.push(`- **Keys held by more than one object**: ${report.keysHeldByMoreThanOneObject}`);
+  lines.push(`- **Objects with both StructParent and StructParents**: ${holders.withBothEntries}`);
+  if (report.examples.length > 0) {
+    lines.push('', '## Examples of keys not in the parent tree', '');
+    lines.push('| Kind | Page | Object | Key |', '|---|---|---|---|');
+    for (const example of report.examples) {
+      lines.push(
+        `| ${example.kind} | ${example.page} | ${example.objectNumber ?? '(direct)'} | ${example.key} |`,
+      );
+    }
+  }
+  for (const anomaly of tree.anomalies?.items ?? []) {
+    lines.push(`- ${anomaly.kind} (object ${anomaly.objectNumber ?? '—'}): ${anomaly.message}`);
+  }
+  lines.push('', '## Scope', '');
+  lines.push(`- **Walked**: ${report.scope.walked.join('; ')} (${report.scope.pagesWalked} pages)`);
+  lines.push(`- **Not walked**: ${report.scope.notWalked.join('; ')}`);
+  if (report.note) lines.push('', `> ${report.note}`);
   return lines.join('\n');
 }
 

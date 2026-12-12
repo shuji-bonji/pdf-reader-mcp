@@ -109,13 +109,18 @@ targets: [inspect-struct-parents, inspect-tags, tools-list]
 
 ## 人が判断すること
 
-1. **注釈の外観ストリーム（`/AP`）を辿るか。** §14.7.5.4 は `StructParents` が「フォーム XObject のストリーム辞書」に現れ得ると書き、外観ストリームはフォーム XObject です。この提案は辿らず、`scope.notWalked` に書きます。辿ると注釈 1 個につき取り出しが 1〜数回増えます（時間は測っていません。コーパスで該当があるかも数えていません）
+1. **注釈の外観ストリーム（`/AP`）を辿るか。** → **辿らない（2026-12-13 に決定）。** 本人の判断は「効果次第。引数によるオプションという手もある」で、効果を測った結果は 0 件だった。
+   - veraPDF-corpus と pdf20examples の 2,913 件のうち、構造木の根を持つ 591 件に、注釈は 155 個、`/AP` を持つ注釈は 52 個、外観ストリームは 63 個、その中のリソースの XObject は 9 個ある。`StructParents`・`StructParent` を持つものは 0 個
+   - S1000D Issue 4.2 は、注釈 22,480 個のどれも `/AP` を持たない
+   - 引数（オプション）は足さない。該当する文書が 1 件も無いので、足しても応答が変わる検体が無く、受入テストを実物で書けない。`scope.notWalked` に「annotation appearance streams」と書く。該当する文書が見つかったら、そのときに引数で足す
 2. **項目の名前。** `holders`・`keyNotInParentTree`・`keysHeldByMoreThanOneObject`・`withBothEntries` は案です
 3. **`examples` の件数**（案は 10 件）と、`anomalies.items` の件数（案は 20 件）
 4. **`inspect_tags` の `next` に入れる文。** 案: `inspect_struct_parents — the parent tree (content item → structure element) is not read here; call it after editing a tagged PDF to see whether its entries are still there.`
 5. **大きさの上限（`FILE_TOO_LARGE`）の対象にするか。** この提案は、`inspect_tags` と同じ扱いにします（実装のときに `inspect_tags` がどちらかを確かめて合わせます）
 
 6. **SPEC-READER-TOOLS-LIST-001 を外して 003 に置き換えること。** 仕様 ID が 1 つ入れ替わります。001 のまま、見出しに「18」が残る形（本文だけ 19 にする）も取れます
+
+2〜6 は、2026-12-13 に案のとおりで承認された。5（大きさの上限）は、実装のときに確かめた結果、`inspect_tags` と同じく**対象にしない**（`inspect_tags` は `openPdf` で必要な範囲だけを読み、`FILE_TOO_LARGE` の対象のツールの一覧に入っていない。このツールも同じ読み方をする）。
 
 ## 前提
 
