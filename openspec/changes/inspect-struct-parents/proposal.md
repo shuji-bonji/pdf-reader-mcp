@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-12
+pr: 92
 implementation: required
 targets: [inspect-struct-parents, inspect-tags, tools-list]
 ---
