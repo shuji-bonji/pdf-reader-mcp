@@ -17,5 +17,5 @@
 ## 3. 確認
 
 - [x] 3.1 test、typecheck、check、build、`openspec validate --all`、`spec-ids check` が終了コード 0
-- [ ] 3.2 proposal.md に `approved` と `pr` を書き、`openspec archive clearer-refusals --yes` を行う（人）
+- [x] 3.2 proposal.md に `approved` と `pr` を書き、`openspec archive clearer-refusals --yes` を行う（人）
 - [ ] 3.3 `npm version patch`（0.35.1）、署名、push、タグ、公開（人）
