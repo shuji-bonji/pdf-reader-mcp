@@ -33,7 +33,7 @@ introduced_by: family-error-contract
 
 ### Requirement: SPEC-READER-COMMON-ERRORS-002 同じ状況には family の共通語彙の code を返す
 
-ファイル・引数・取得の失敗には、houki-hub family の共通語彙の `code` を返す（SHALL）。渡したパスにファイルが無いときは `DOC_NOT_FOUND`、引数の誤り（パスが無い・相対パス・`..` を含むパス・拡張子が `.pdf` でない・ページ指定の誤り・URL の誤り）は `INVALID_ARGUMENT`、サイズの上限を超えたときは `FILE_TOO_LARGE` にする（SHALL）。reader 固有のコードは、描画の部品が読み込めないときの `RENDERER_NOT_AVAILABLE` と、描画の部品が扱えない大きさのファイルを `render_page` に渡したときの `RENDERER_LIMIT_EXCEEDED`（SPEC-READER-RENDER-PAGE-003）の 2 つで、共通語彙と同じ意味の別名を返さない（SHALL）。
+ファイル・引数・取得の失敗には、houki-hub family の共通語彙の `code` を返す（SHALL）。渡したパスにファイルが無いときは `DOC_NOT_FOUND`、引数の誤り（パスが無い・`..` を含むパス・読んでよい場所の外・拡張子が `.pdf` でない・ページ指定の誤り・URL の誤り）は `INVALID_ARGUMENT`、サイズの上限を超えたときは `FILE_TOO_LARGE` にする（SHALL）。相対パスは 0.35.0 から読んでよい場所を基準に解決し（locations）、見つからなければ `DOC_NOT_FOUND`（`detail.reason: NOT_FOUND_IN_LOCATIONS`）とする（SHALL）。reader 固有のコードは、描画の部品が読み込めないときの `RENDERER_NOT_AVAILABLE` と、描画の部品が扱えない大きさのファイルを `render_page` に渡したときの `RENDERER_LIMIT_EXCEEDED`（SPEC-READER-RENDER-PAGE-003）の 2 つで、共通語彙と同じ意味の別名を返さない（SHALL）。
 
 #### Scenario: 存在しないパスは DOC_NOT_FOUND
 
@@ -42,8 +42,18 @@ introduced_by: family-error-contract
 
 #### Scenario: 相対パスは INVALID_ARGUMENT
 
-- **WHEN** 相対パスを渡す
-- **THEN** `code` は `INVALID_ARGUMENT`
+- **WHEN** `..` を含む相対パスを渡す
+- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`（0.34.1 までは、相対パスはすべて `INVALID_ARGUMENT` で断っていた）
+
+#### Scenario: 見つからない相対パスは DOC_NOT_FOUND
+
+- **WHEN** 読んでよい場所のどこにも無い相対パスを渡す
+- **THEN** `code` は `DOC_NOT_FOUND`、`detail.reason` は `NOT_FOUND_IN_LOCATIONS`
+
+#### Scenario: 読んでよい場所の外は INVALID_ARGUMENT
+
+- **WHEN** 読んでよい場所の外の絶対パスを渡す
+- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`
 
 #### Scenario: 範囲外のページは INVALID_ARGUMENT
 
@@ -85,7 +95,7 @@ introduced_by: family-error-contract
 
 #### Scenario: 引数の誤りは再試行できる
 
-- **WHEN** 相対パスを渡す
+- **WHEN** 読んでよい場所の外の絶対パスを渡す
 - **THEN** `retryable` は `true`
 
 #### Scenario: 存在しないパスは再試行できない

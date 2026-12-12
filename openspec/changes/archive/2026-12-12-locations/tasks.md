@@ -20,5 +20,5 @@
 ## 3. 確認
 
 - [x] 3.1 CI の一覧と `openspec validate --all`・`spec-ids check` が終了コード 0（`SPEC-READER-READ-URL-004` の「大文字と末尾の点」の 1 件は、この変更の前からこのコンテナで落ちる。`localhost.` の名前解決による）
-- [ ] 3.2 人が proposal.md に `approved` と `pr` を書き、`openspec archive locations` の commit を足す
+- [x] 3.2 人が proposal.md に `approved` と `pr` を書き、`openspec archive locations` の commit を足す
 - [ ] 3.3 `npm version minor`（0.35.0）、署名、push、タグ、公開は人が行う
