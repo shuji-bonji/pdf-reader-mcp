@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-12
+pr: 90
 implementation: required
 targets: [locations]
 ---
