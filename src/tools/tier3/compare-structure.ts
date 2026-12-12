@@ -22,8 +22,8 @@ export function registerCompareStructure(server: McpServer): void {
       description: `Compare the internal structures of two PDF documents and identify differences.
 
 Args:
-  - file_path_1 (string): Absolute path to the first PDF file
-  - file_path_2 (string): Absolute path to the second PDF file
+  - file_path_1 (string): Path to the first PDF file (absolute, or relative to the input / output folders)
+  - file_path_2 (string): Path to the second PDF file (absolute, or relative to the input / output folders)
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:

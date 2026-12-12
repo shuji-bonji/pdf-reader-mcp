@@ -22,7 +22,7 @@ export function registerInspectCatalog(server: McpServer): void {
       description: `List the document-level components hanging off the catalog dictionary (ISO 32000-2 §7.7.2, Table 29) — the parts of a PDF that are not page content and that page-oriented readers drop: bookmarks, layers, attachments, the XMP packet, and the actions that run when the document is opened.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - max_outline_items (integer, 1-500, default 50): how many bookmark items to list (count and depth cover the whole tree)
   - outline_start (integer, 1-10000, default 1): the bookmark item to start at, counted from 1 in document order. A response cut at the length limit names the value that continues the list
   - include_xmp (boolean, default false): also return the XMP packet text (capped at 64 KiB)

@@ -21,7 +21,7 @@ These are the image XObjects the page draws, not a picture of the page. A page w
 Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`max_width\` or \`max_height\` when working with scans.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". **Omitting it means ALL pages** — on an image-heavy document that exhausts the byte budget immediately. Name the pages you need.
   - format ('png' | 'jpeg', optional): Output encoding. Default 'png' (lossless). 'jpeg' is smaller and composites alpha over white.
   - quality (1-100, optional): JPEG quality. Ignored for PNG.

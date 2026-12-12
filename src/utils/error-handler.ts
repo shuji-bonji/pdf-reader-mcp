@@ -24,7 +24,7 @@ import {
   NEXT_ACTIONS,
   type NextAction,
 } from '../errors.js';
-import { assertPathAllowed } from '../services/allowed-dirs.js';
+import { LocationError, resolveReadPath } from '../services/locations.js';
 
 /**
  * pdf-reader-mcp 固有の例外クラス。
@@ -361,6 +361,29 @@ function fileSystemError(error: unknown): LawServiceError | null {
  * - それ以外は `INTERNAL_ERROR`
  */
 export function handleStructuredError(error: unknown): LawServiceError {
+  // 読める場所の規則（0.35.0）。detail のキーは reader の書き方（snake_case）にそろえる
+  if (error instanceof LocationError) {
+    const d = error.detail as {
+      argument?: string;
+      path?: string;
+      inputDirs?: string[];
+      outputDir?: string;
+      candidates?: string[];
+      configPath?: string;
+    };
+    return makeError(error.code, error.message, {
+      hint: error.hint,
+      detail: {
+        reason: error.reason as NonNullable<LawServiceError['detail']>['reason'],
+        ...(d.argument !== undefined ? { argument: d.argument } : {}),
+        ...(d.path !== undefined ? { path: d.path } : {}),
+        ...(d.inputDirs !== undefined ? { input_dirs: d.inputDirs } : {}),
+        ...(d.outputDir !== undefined ? { output_dir: d.outputDir } : {}),
+        ...(d.candidates !== undefined ? { candidates: d.candidates } : {}),
+        ...(d.configPath !== undefined ? { config_path: d.configPath } : {}),
+      },
+    });
+  }
   // PdfReaderError: 既知の構造を最大限活用する
   if (error instanceof PdfReaderError) {
     const code = error.familyCode ?? mapLegacyCodeToFamily(error.code);
@@ -565,6 +588,7 @@ export function validatePdfPath(filePath: string, argument = 'file_path'): void 
     );
   }
 
-  // 許可フォルダーの外は、ファイルを開く前に（有無も確かめずに）断る（0.35.0）
-  assertPathAllowed(argument, filePath);
+  // 読める場所（入力の置き場所と出力先）の外は、ファイルを開く前に（有無も確かめずに）断る（0.35.0）。
+  // 相対パスはツールの入口（tools/index.ts の resolvingPaths）で絶対パスに直してある
+  resolveReadPath(argument, filePath);
 }

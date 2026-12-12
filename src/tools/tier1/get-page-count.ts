@@ -88,7 +88,7 @@ export function registerGetPageCount(server: McpServer): void {
 This is a lightweight operation that only reads the PDF header, not the full content.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:

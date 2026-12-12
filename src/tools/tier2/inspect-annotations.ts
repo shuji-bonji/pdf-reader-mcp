@@ -22,7 +22,7 @@ export function registerInspectAnnotations(server: McpServer): void {
       description: `Extract and categorize all annotations in a PDF document.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 

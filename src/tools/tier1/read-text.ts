@@ -39,7 +39,7 @@ For **untagged** multi-column PDFs (e.g. older 新旧対照表 PDFs that lack a 
 For Japanese form-style PDFs (帳票・様式) where U+3000 fullwidth spaces are used as visual indentation, pass \`compact_whitespace: true\` to collapse runs of whitespace to a single ASCII space. Cuts 20–40% of token consumption without losing content.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range to extract. Format: "1-5", "3", or "1,3,5-7". **Omitting it means ALL pages** — on a large document that consumes the whole response budget in one call. Past ~50 pages, search_text first and pass an explicit range here.
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
   - split_columns (1 | 2 | 3, optional): Column-aware reordering for untagged multi-column PDFs. Default 1 = existing Y-sort.

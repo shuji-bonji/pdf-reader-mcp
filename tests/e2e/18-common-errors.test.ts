@@ -146,9 +146,22 @@ describe('18 - common-errors', () => {
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 相対パスは INVALID_ARGUMENT', async () => {
-    const res = await call('read_text', { file_path: 'relative/dir/file.pdf' });
+    const res = await call('read_text', { file_path: '../relative/dir/file.pdf' });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('INVALID_ARGUMENT');
+    expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-002 見つからない相対パスは DOC_NOT_FOUND', async () => {
+    const res = await call('read_text', { file_path: 'relative/dir/no-such-file.pdf' });
+    expect(res.body.code).toBe('DOC_NOT_FOUND');
+    expect(res.body.detail?.reason).toBe('NOT_FOUND_IN_LOCATIONS');
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-002 読んでよい場所の外は INVALID_ARGUMENT', async () => {
+    const res = await call('read_text', { file_path: '/no-such-root/file.pdf' });
+    expect(res.body.code).toBe('INVALID_ARGUMENT');
+    expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 範囲外のページは INVALID_ARGUMENT', async () => {
@@ -179,7 +192,7 @@ describe('18 - common-errors', () => {
   }
 
   it('SPEC-READER-COMMON-ERRORS-004 引数の誤りは再試行できる', async () => {
-    const res = await call('get_page_count', { file_path: 'relative/file.pdf' });
+    const res = await call('get_page_count', { file_path: '/no-such-root/file.pdf' });
     expect(res.body.retryable).toBe(true);
   });
 

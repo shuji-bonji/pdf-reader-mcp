@@ -22,7 +22,7 @@ export function registerInspectSignatures(server: McpServer): void {
       description: `Examine digital signature fields in a PDF document.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:

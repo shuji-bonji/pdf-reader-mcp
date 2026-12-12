@@ -3,6 +3,8 @@
  * Registers all available tools with the MCP server.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
+import { resolveReadPath } from '../services/locations.js';
+import { handleStructuredError } from '../utils/error-handler.js';
 import { withSharedReads } from '../utils/pdf-helpers.js';
 import { registerGetMetadata } from './tier1/get-metadata.js';
 // Tier 1: Basic tools
@@ -48,11 +50,52 @@ function sharingReads(server: McpServer): McpServer {
   return scoped;
 }
 
+/** ファイルのパスを取る引数（0.35.0） */
+const PATH_ARGUMENTS = ['file_path', 'file_path_1', 'file_path_2'] as const;
+
+/**
+ * ハンドラを呼ぶ前に、パスの引数を読める場所（入力の置き場所と出力先）に照らして解決する（0.35.0）。
+ * 相対パスはそれぞれの場所を基準に探し、見つかった絶対パスに置き換える。外のパス・2 か所で
+ * 見つかる名前・見つからない名前は、ハンドラを呼ばずに構造化エラーで返す。
+ */
+function resolvingPaths(server: McpServer): McpServer {
+  const scoped: McpServer = Object.create(server);
+  // biome-ignore lint/suspicious/noExplicitAny: ツールごとに違うハンドラの型を、そのまま通す
+  scoped.registerTool = ((name: string, config: unknown, handler: (...args: any[]) => unknown) =>
+    (server.registerTool as (...args: unknown[]) => unknown)(
+      name,
+      config,
+      // biome-ignore lint/suspicious/noExplicitAny: 同上
+      (...args: any[]) => {
+        const input = args[0];
+        if (typeof input === 'object' && input !== null) {
+          const record = input as Record<string, unknown>;
+          try {
+            for (const key of PATH_ARGUMENTS) {
+              const value = record[key];
+              if (typeof value === 'string' && value !== '') {
+                record[key] = resolveReadPath(key, value);
+              }
+            }
+          } catch (error) {
+            const err = handleStructuredError(error);
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify(err, null, 2) }],
+              isError: true,
+            };
+          }
+        }
+        return handler(...args);
+      },
+    )) as McpServer['registerTool'];
+  return scoped;
+}
+
 /**
  * Register all tools with the MCP server.
  */
 export function registerAllTools(target: McpServer): void {
-  const server = sharingReads(target);
+  const server = sharingReads(resolvingPaths(target));
   // Tier 1: Basic PDF operations
   registerGetPageCount(server);
   registerGetMetadata(server);

@@ -34,7 +34,7 @@ This answers "what is the text of the H1?" — which read_text (flat, coordinate
 inspect_tags (structure, no text) and extract_tables (text, tables only) each cannot.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range ("1-5", "3", "1,3,5-7"). Omit for all pages.
     An element that touches the range is returned whole, even if it continues outside it.
   - roles (string[], optional): Structure types to include, e.g. ["H1","H2"] for an outline

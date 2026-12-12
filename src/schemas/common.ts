@@ -9,7 +9,9 @@ import { ResponseFormat } from '../constants.js';
 export const FilePathSchema = z
   .string()
   .min(1, 'File path is required')
-  .describe('Absolute path to a local PDF file (e.g., "/path/to/document.pdf")');
+  .describe(
+    'Path to a local PDF file: absolute, or relative to the input folders / output folder set when the server was started (e.g., "contracts/signed.pdf")',
+  );
 
 /** Optional page range parameter */
 export const PagesSchema = z

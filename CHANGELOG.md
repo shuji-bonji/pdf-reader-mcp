@@ -9,26 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Proposed version: 0.35.0 (the maintainer decides). **Breaking: the folders this server may read
 must now be set.** Until they are, every tool call that takes a file path is refused (`read_url`
-is not affected). New capability `allowed-dirs` (`SPEC-READER-ALLOWED-DIRS-001`–`004`, OpenSpec
-change `allowed-dirs`).
+is not affected). New capability `locations` (`SPEC-READER-LOCATIONS-001`–`005`) and changed
+`SPEC-READER-COMMON-ERRORS-002` / `004`, OpenSpec change `locations`.
+
+The folders are set by purpose and shared by pdf-reader-mcp 0.35.0, pdf-verify-mcp 0.36.0 and
+pdf-writer-mcp 0.35.0: **input folders** (`PDF_INPUT_DIRS` / `inputDirs`, read only) and **one
+output folder** (`PDF_OUTPUT_DIR` / `outputDir`, where pdf-writer-mcp writes). This server reads
+from both. The single `allowedDirs` setting of pdf-writer-mcp 0.34.0 is replaced and is **not**
+read.
 
 ### Migration (do this before upgrading)
 
-1. Pick the folders whose PDFs the server should read.
+1. Pick the folders whose PDFs the server should read (input folders), and the folder where
+   pdf-writer-mcp writes its results (output folder), if you use it.
 2. Either add them to the server's `env`:
 
    ```json
-   "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/path/to/pdf-work" }
+   "env": {
+     "PDF_INPUT_DIRS": "/absolute/path/to/pdf-in",
+     "PDF_OUTPUT_DIR": "/absolute/path/to/pdf-out"
+   }
    ```
 
-   (separate folders with `:`, or `;` on Windows), **or**, if you installed the server as a plugin,
-   write them to `~/.config/pdf-agent-stack/config.json`. The key is shared with pdf-writer-mcp
-   0.34.0 and pdf-verify-mcp 0.36.0; if you already wrote it, nothing more is needed.
+   (separate input folders with `:`, or `;` on Windows), **or**, if you installed the server as a
+   plugin, write them to `~/.config/pdf-agent-stack/config.json`. The file is shared with
+   pdf-verify-mcp and pdf-writer-mcp, so one file configures all three.
 
    ```json
-   { "allowedDirs": ["/absolute/path/to/pdf-work"] }
+   { "inputDirs": ["/absolute/path/to/pdf-in"], "outputDir": "/absolute/path/to/pdf-out" }
    ```
 
+   If you wrote `allowedDirs` for pdf-writer-mcp 0.34.0, move those folders to `inputDirs` (read)
+   and `outputDir` (write) and delete `allowedDirs`. It is not reinterpreted; while it is still
+   there, the server prints a warning on stderr.
 3. Restart the client. The server's stderr names the folders it uses; without a setting it prints
    a banner and `initialize` returns instructions that start with `IMPORTANT — NOT CONFIGURED`.
 
@@ -39,19 +52,30 @@ change `allowed-dirs`).
   document it read could pass the path of another PDF on the machine and receive its text,
   metadata and attachment list, and `DOC_NOT_FOUND` told whether a file existed. Now `file_path`,
   `file_path_1` and `file_path_2` are checked before the file is opened: the real path, with
-  symbolic links resolved, must be an allowed folder or inside one.
+  symbolic links resolved, must be an input folder or the output folder, or inside one.
 
 ### Added
 
-- `PDF_READER_ALLOWED_DIRS` and `allowedDirs` in `$XDG_CONFIG_HOME/pdf-agent-stack/config.json`
-  (`~/.config` by default; `PDF_AGENT_STACK_CONFIG` points elsewhere; the environment variable
-  wins; the file is read on every call). Relative, missing and non-folder entries allow nothing.
-- Refusals are `INVALID_ARGUMENT` with `detail.reason` `OUTSIDE_ALLOWED_DIRS` (or
-  `ALLOWED_DIRS_NOT_SET`, with `detail.config_path`), `detail.argument`, `detail.path` as given,
-  `detail.allowed_dirs` and `detail.env_var`. The target of a symbolic link is never written into
+- `PDF_INPUT_DIRS` / `inputDirs` and `PDF_OUTPUT_DIR` / `outputDir` in
+  `$XDG_CONFIG_HOME/pdf-agent-stack/config.json` (`~/.config` by default;
+  `PDF_AGENT_STACK_CONFIG` points elsewhere; the environment variable wins; the file is read on
+  every call). Relative, missing and non-folder entries are ignored and named on stderr.
+- `file_path`, `file_path_1` and `file_path_2` may be relative. They are looked up in each input
+  folder and in the output folder: one match is read; several matches are refused with
+  `detail.reason: "AMBIGUOUS_PATH"` and `detail.candidates`; no match is `DOC_NOT_FOUND` with
+  `detail.reason: "NOT_FOUND_IN_LOCATIONS"`. A relative path with `..` is refused.
+- Refusals are `INVALID_ARGUMENT` with `detail.reason` `OUTSIDE_LOCATIONS` (or
+  `LOCATIONS_NOT_SET`, with `detail.config_path`), `detail.argument`, `detail.path` as given,
+  `detail.input_dirs` and `detail.output_dir`. The target of a symbolic link is never written into
   the response.
 - A stderr banner at startup and an `IMPORTANT — NOT CONFIGURED` notice at the top of the
-  `initialize` instructions when no usable folder is set.
+  `initialize` instructions when no usable folder is set, and a stderr warning when
+  `allowedDirs` or `PDF_WRITER_ALLOWED_DIRS` is still set.
+
+### Changed
+
+- A relative `file_path` used to be refused with `INVALID_ARGUMENT`; it is now resolved as above.
+  The `file_path` descriptions in `tools/list` say so.
 
 ## [0.34.1] - 2026-12-12
 

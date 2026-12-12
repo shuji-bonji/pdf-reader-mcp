@@ -39,7 +39,7 @@ NOTE 2) — \`pages\` is an array, and a table touching the requested page range
 returned whole. Cell text honours \`/ActualText\` replacements (§14.9.4).
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 

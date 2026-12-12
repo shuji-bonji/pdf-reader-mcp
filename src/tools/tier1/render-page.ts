@@ -27,7 +27,7 @@ Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdf
 \`pages\` is required — rendering is the most expensive operation here, and "all pages" of a large scan should be a decision, not a default. The response carries at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded images; pages past the budget are named with the reason, not dropped.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, REQUIRED): Page range: "1-3", "5", "1,3,5-7".
   - dpi (36-600, optional): Density, default ${DEFAULT_RENDER_DPI}. 150 reads well; 300 for small print.
   - max_width (number, optional): Pixel-width cap; wins over dpi when smaller.

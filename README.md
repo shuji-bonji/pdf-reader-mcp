@@ -188,18 +188,29 @@ answers yes for fonts whose dictionary has none.
 
 ## Readable folders (required since 0.35.0)
 
-This server reads **only local PDFs inside the folders you allow**. Since 0.35.0 this setting is **required**. When the real path (symbolic links resolved) of `file_path` — or `file_path_1` / `file_path_2` of `compare_structure` — is not inside an allowed folder, the call is refused with `INVALID_ARGUMENT` before the file is opened (its existence is not checked either). `detail` carries `reason: "OUTSIDE_ALLOWED_DIRS"`, the argument name (`argument`), the path received (`path`) and the allowed folders (`allowed_dirs`). A sibling folder that only shares a name prefix (`/work-other` for `/work`) is outside.
+This server reads **only local PDFs inside the folders you set**. Since 0.35.0 this setting is **required**. The folders are set by purpose, and the same settings are shared by pdf-reader-mcp, pdf-verify-mcp and pdf-writer-mcp:
+
+- **Input folders** (`PDF_INPUT_DIRS` / `inputDirs`): where the PDFs you want to read are. The servers only read them. Several can be set.
+- **Output folder** (`PDF_OUTPUT_DIR` / `outputDir`): where pdf-writer-mcp writes its results. This server can read it too, so a PDF that pdf-writer-mcp just made can be read back by name.
+
+`file_path` (and `file_path_1` / `file_path_2` of `compare_structure`) may be absolute or relative:
+
+- **Absolute:** the real path (symbolic links resolved) must be inside one of the folders above. Otherwise the call is refused with `INVALID_ARGUMENT` (`detail.reason: "OUTSIDE_LOCATIONS"`) before the file is opened (its existence is not checked either). A sibling folder that only shares a name prefix (`/work-other` for `/work`) is outside.
+- **Relative** (for example `contracts/2026/report.pdf`): it is looked up in each input folder and in the output folder. One match is read. Several matches are refused with `detail.reason: "AMBIGUOUS_PATH"` and the absolute candidates in `detail.candidates`. No match returns `DOC_NOT_FOUND` (`detail.reason: "NOT_FOUND_IN_LOCATIONS"`). A relative path with `..` is refused.
+
+A refusal's `detail` carries the argument name (`argument`), the path received (`path`), the input folders (`input_dirs`) and the output folder (`output_dir`). The target of a symbolic link is never written into the response.
 
 Set the folders in either place:
 
-- `PDF_READER_ALLOWED_DIRS` in the server's `env`: absolute folders separated by `:` (`;` on Windows).
-- `allowedDirs` in the config file `~/.config/pdf-agent-stack/config.json` (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere). **Use the config file when the server is installed as a plugin** (plugin hosts do not pass environment variables). The key is shared with pdf-verify-mcp and pdf-writer-mcp, so one entry covers all three. The environment variable wins when both are set; the file is read on every call.
+- `PDF_INPUT_DIRS` (absolute folders separated by `:`, or `;` on Windows) and `PDF_OUTPUT_DIR` (one absolute folder) in the server's `env`.
+- `inputDirs` and `outputDir` in the config file `~/.config/pdf-agent-stack/config.json` (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere). **Use the config file when the server is installed as a plugin** (plugin hosts do not pass environment variables). The file is shared by the three servers, so one entry covers all of them. The environment variable wins when both are set; the file is read on every call.
 
 ```json
-{ "allowedDirs": ["/Users/me/Documents/pdf-work"] }
+{ "inputDirs": ["/Users/me/Documents/pdf-in"], "outputDir": "/Users/me/Documents/pdf-out" }
 ```
 
-- **When nothing is set:** the server starts, prints a prominent notice on stderr, puts `IMPORTANT — NOT CONFIGURED` at the top of `instructions`, and refuses every call that takes a file path (`detail.reason: "ALLOWED_DIRS_NOT_SET"`). `read_url` is not affected.
+- **When neither folder is set:** the server starts, prints a prominent notice on stderr, puts `IMPORTANT — NOT CONFIGURED` at the top of `instructions`, and refuses every call that takes a file path (`detail.reason: "LOCATIONS_NOT_SET"`). `read_url` is not affected.
+- **`allowedDirs` of pdf-writer-mcp 0.34.0 is not read.** Move its folders to `inputDirs` and `outputDir`. While it is still set, the server prints a warning on stderr.
 - Out of scope: swapping a symbolic link between the check and the read (an attacker who can run processes on the same machine).
 
 Why: tools are called by an LLM, and instructions inside a document it reads can steer the arguments. Up to 0.34.1, any `.pdf` the server process could read was returned to the LLM, and `DOC_NOT_FOUND` told whether a file existed.
@@ -224,7 +235,7 @@ Add to your `claude_desktop_config.json`:
     "pdf-reader-mcp": {
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
-      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder" }
+      "env": { "PDF_INPUT_DIRS": "/absolute/folder", "PDF_OUTPUT_DIR": "/absolute/output-folder" }
     }
   }
 }
@@ -239,14 +250,15 @@ Add to your `claude_desktop_config.json`:
 ### Claude Code
 
 ```bash
-claude mcp add pdf-reader-mcp -e PDF_READER_ALLOWED_DIRS=/absolute/folder -- npx -y @shuji-bonji/pdf-reader-mcp@latest
+claude mcp add pdf-reader-mcp -e PDF_INPUT_DIRS=/absolute/folder -e PDF_OUTPUT_DIR=/absolute/output-folder -- npx -y @shuji-bonji/pdf-reader-mcp@latest
 ```
 
 ### Environment variables
 
 | Variable | What it sets | Default |
 |---|---|---|
-| `PDF_READER_ALLOWED_DIRS` | Folders whose PDFs the tools may read, separated by `:` (`;` on Windows). **Required since 0.35.0** (see [Readable folders](#readable-folders-required-since-0350)). Also `allowedDirs` in the config file | none: every call that takes a file path is refused |
+| `PDF_INPUT_DIRS` | Input folders whose PDFs the tools may read, separated by `:` (`;` on Windows). Shared with pdf-verify-mcp and pdf-writer-mcp. **This or `PDF_OUTPUT_DIR` is required since 0.35.0** (see [Readable folders](#readable-folders-required-since-0350)). Also `inputDirs` in the config file | none |
+| `PDF_OUTPUT_DIR` | The folder pdf-writer-mcp writes to; this server reads it too. Also `outputDir` in the config file | none (when neither is set, every call that takes a file path is refused) |
 | `PDF_READER_MAX_FILE_SIZE_MB` | Size limit, in MiB (1 MiB = 1,048,576 bytes), of a local PDF file that a tool reads whole. Since 0.29.0 it applies only to reads whose memory grows with the file: the tools that go through every page, `inspect_structure` / `compare_structure`, and rebuilding a damaged cross-reference table. Tools that read only the ranges they need are not limited | `200` (`50` up to 0.26.1) |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | Size limit of a `read_url` download, in MiB. Separate from the limit above: raising the local limit does not raise this one | `50` |
 | `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
@@ -261,7 +273,7 @@ A value that is not a positive number (not a number, `0`, negative, empty) is ig
     "pdf-reader-mcp": {
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-reader-mcp@latest"],
-      "env": { "PDF_READER_ALLOWED_DIRS": "/absolute/folder", "PDF_READER_MAX_FILE_SIZE_MB": "400" }
+      "env": { "PDF_INPUT_DIRS": "/absolute/folder", "PDF_READER_MAX_FILE_SIZE_MB": "400" }
     }
   }
 }

@@ -23,7 +23,7 @@ Case-insensitive search across all or specified pages. Each match includes the p
 The search runs over the same text \`read_text\` returns, so \`/ActualText\` replacements (ISO 32000-2 §14.9.4) match: a word carried as ActualText (ligature substitutes, hyphenation fixes) is found under the spelling a viewer shows, not under its glyph form. Rarely, a page's marked content cannot be aligned with the extracted text and the replacement is left unresolved; when that happens on a search with no hits, the result carries a \`note\` naming those pages.
 
 Args:
-  - file_path (string): Absolute path to a local PDF file
+  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - query (string): Text to search for (case-insensitive, 1-500 chars)
   - pages (string, optional): Page range to search. Omit for all pages.
   - context_chars (number): Characters of context before/after match (default: 80)

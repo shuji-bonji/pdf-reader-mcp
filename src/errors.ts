@@ -92,12 +92,18 @@ export interface LawServiceError {
       | FileSystemReason
       | 'FILE_CHANGED'
       | 'DESTINATION_NOT_PUBLIC'
-      | 'OUTSIDE_ALLOWED_DIRS'
-      | 'ALLOWED_DIRS_NOT_SET';
-    /** 許可フォルダーの外で断った引数の名前（0.35.0。`file_path`・`file_path_1`・`file_path_2`） */
+      | 'OUTSIDE_LOCATIONS'
+      | 'LOCATIONS_NOT_SET'
+      | 'AMBIGUOUS_PATH'
+      | 'NOT_FOUND_IN_LOCATIONS';
+    /** 読める場所の規則で断った引数の名前（0.35.0。`file_path`・`file_path_1`・`file_path_2`） */
     argument?: string;
-    /** 許可したフォルダー（実際のパス。0.35.0） */
-    allowed_dirs?: string[];
+    /** 入力の置き場所（`PDF_INPUT_DIRS`・`inputDirs`。実際のパス。0.35.0） */
+    input_dirs?: string[];
+    /** 出力先（`PDF_OUTPUT_DIR`・`outputDir`。実際のパス。0.35.0） */
+    output_dir?: string;
+    /** 相対パスが 2 か所以上で見つかったときの候補（絶対パス。0.35.0） */
+    candidates?: string[];
     /** 見に行った設定ファイル（0.35.0。設定が無いときだけ） */
     config_path?: string;
     /** 読めなかったパス */
