@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.2] - proposed
+
+Proposed version: 0.35.2 (the maintainer decides; `package.json` still says 0.35.1). Dependency
+update only: **normativepdf 0.10.0 → 0.12.0** and **@normativepdf/recover ^0.2.0 → ^0.2.1**.
+No tool, argument or response changes. No OpenSpec change.
+
+### Changed
+
+- **normativepdf 0.12.0 and @normativepdf/recover 0.2.1** (which carries the same normativepdf
+  0.12.0). Since recover 0.2.1 was published, a fresh install of 0.35.1 resolved `^0.2.0` to
+  0.2.1 and carried two copies of normativepdf (0.10.0 and 0.12.0). `npm ls normativepdf` now
+  shows a single, deduped 0.12.0.
+- This makes `readNumberTree` / `readParentTree` (normativepdf 0.11.0 and later) usable from this
+  server, which #87 needs. Nothing calls them yet. Raising normativepdf alone stopped `typecheck`
+  with 145 errors (recover 0.2.0 returns a `PdfDocument` of normativepdf 0.10.0); with both
+  raised it passes.
+
+### Acceptance
+
+- Golden A/B (`scripts/golden.mjs`; `tests/fixtures`, veraPDF-corpus and pdf20examples; 2,936
+  specimens × 23 calls = 67,528 calls; only the two dependencies swapped), taken in both
+  `--format json` and `--format markdown`: **0 differences** in each. `golden.mjs t3` reported all
+  20 of its planted changes. The `.golden/specimens` and `_wout` sets were not at hand and were
+  not measured.
+- The CI list (`check:engines`, `lint`, `format`, `typecheck`, `build`, `check:public-types`,
+  `test:fixtures`, `test`, `test:e2e`) and `openspec validate --all` / `spec-ids check` on Node
+  22.23.5: unit 711 passed / 1 failed / 2 skipped, e2e 495 passed / 1 failed / 2 skipped — the
+  same counts as 0.35.1 in the same environment. The one failure
+  (`SPEC-READER-READ-URL-004`, a host name written with a trailing dot) needs `localhost.` to
+  resolve, which this environment does not do; CI on `main` passes it.
+
 ## [0.35.1] - 2026-12-12
 
 Proposed version: 0.35.1 (the maintainer decides). Clearer refusal; nothing new is refused and
