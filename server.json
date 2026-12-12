@@ -8,12 +8,12 @@
     "url": "https://github.com/shuji-bonji/pdf-reader-mcp",
     "source": "github"
   },
-  "version": "0.35.1",
+  "version": "0.35.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@shuji-bonji/pdf-reader-mcp",
-      "version": "0.35.1",
+      "version": "0.35.2",
       "transport": {
         "type": "stdio"
       }
