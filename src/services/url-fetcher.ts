@@ -159,8 +159,8 @@ function destinationNotPublicError(host: string, redirectedFrom?: string): PdfRe
     {
       reason: 'DESTINATION_NOT_PUBLIC',
       host,
-      ...(redirectedFrom !== undefined ? { redirected_from: redirectedFrom } : {}),
-      env_var: PRIVATE_HOSTS_ENV,
+      ...(redirectedFrom !== undefined ? { redirectedFrom } : {}),
+      envVar: PRIVATE_HOSTS_ENV,
     },
   );
 }

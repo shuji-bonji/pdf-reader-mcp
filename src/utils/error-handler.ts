@@ -51,9 +51,15 @@ export class PdfReaderError extends Error {
 
 const NO_SPLIT_TOOL = 'This server has no tool that splits a PDF.';
 
-/** バイト数を MiB で書く（小数 1 桁。末尾の .0 は書かない）。 */
-function formatMib(bytes: number): string {
-  return `${Number((bytes / MIB).toFixed(1))} MiB`;
+/**
+ * 大きさをバイト数（3 桁ごとのコンマ）で書き、MiB の概数（小数 1 桁。末尾の .0 は書かない）を
+ * 括弧に入れて添える（SPEC-READER-COMMON-ERRORS-009・011。#86）。
+ *
+ * 🔴 MiB の概数だけを書かない。上限を 837 バイト超えたファイルで、大きさも上限も `200 MiB` に
+ *    なり、超えていることが文から読めなかった（0.36.0 まで）。
+ */
+function formatSize(bytes: number): string {
+  return `${bytes.toLocaleString('en-US')} bytes (${Number((bytes / MIB).toFixed(1))} MiB)`;
 }
 
 /**
@@ -90,7 +96,7 @@ export function fileTooLargeError(params: {
         'only the ranges they need are not limited.'
       : 'The whole download is held in memory, so its time and memory grow with the file.';
   return new PdfReaderError(
-    `${subject} is ${formatMib(sizeBytes)}, over this server's limit of ${formatMib(limitBytes)}.`,
+    `${subject} is ${formatSize(sizeBytes)}, over this server's limit of ${formatSize(limitBytes)}.`,
     'FILE_TOO_LARGE',
     "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
       `Annex C). To read this file this way, set the environment variable ${envVar} (in MiB) ` +
@@ -98,7 +104,7 @@ export function fileTooLargeError(params: {
       `server again. ${scope} ${NO_SPLIT_TOOL}`,
     'FILE_TOO_LARGE',
     [...(before ? [before] : []), NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
-    { size_bytes: sizeBytes, limit_bytes: limitBytes, env_var: envVar },
+    { sizeBytes, limitBytes, envVar },
   );
 }
 
@@ -118,8 +124,8 @@ export function wholeReadTooLargeError(params: {
 }): PdfReaderError {
   const { sizeBytes, next } = params;
   return new PdfReaderError(
-    `The file is ${formatMib(sizeBytes)}; reads that load the whole file can take at most ` +
-      `${formatMib(MAX_WHOLE_READ_BYTES)}.`,
+    `The file is ${formatSize(sizeBytes)}; reads that load the whole file can take at most ` +
+      `${formatSize(MAX_WHOLE_READ_BYTES)}.`,
     'FILE_TOO_LARGE',
     'This is a limit of the runtime this server runs on (one file read can be at most ' +
       `${MAX_WHOLE_READ_BYTES} bytes), not a limit of the PDF format and not a setting of this ` +
@@ -128,7 +134,7 @@ export function wholeReadTooLargeError(params: {
       NO_SPLIT_TOOL,
     'FILE_TOO_LARGE',
     [next],
-    { size_bytes: sizeBytes, limit_bytes: MAX_WHOLE_READ_BYTES },
+    { sizeBytes, limitBytes: MAX_WHOLE_READ_BYTES },
   );
 }
 
@@ -361,7 +367,7 @@ function fileSystemError(error: unknown): LawServiceError | null {
  * - それ以外は `INTERNAL_ERROR`
  */
 export function handleStructuredError(error: unknown): LawServiceError {
-  // 読める場所の規則（0.35.0）。detail のキーは reader の書き方（snake_case）にそろえる
+  // 読める場所の規則（0.35.0）。detail のキーは family の書き方（camelCase）。旧名は makeError が足す
   if (error instanceof LocationError) {
     const d = error.detail as {
       argument?: string;
@@ -377,10 +383,10 @@ export function handleStructuredError(error: unknown): LawServiceError {
         reason: error.reason as NonNullable<LawServiceError['detail']>['reason'],
         ...(d.argument !== undefined ? { argument: d.argument } : {}),
         ...(d.path !== undefined ? { path: d.path } : {}),
-        ...(d.inputDirs !== undefined ? { input_dirs: d.inputDirs } : {}),
-        ...(d.outputDir !== undefined ? { output_dir: d.outputDir } : {}),
+        ...(d.inputDirs !== undefined ? { inputDirs: d.inputDirs } : {}),
+        ...(d.outputDir !== undefined ? { outputDir: d.outputDir } : {}),
         ...(d.candidates !== undefined ? { candidates: d.candidates } : {}),
-        ...(d.configPath !== undefined ? { config_path: d.configPath } : {}),
+        ...(d.configPath !== undefined ? { configPath: d.configPath } : {}),
       },
     });
   }

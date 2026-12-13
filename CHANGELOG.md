@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.1] - proposed
+
+Version decided by the maintainer: 0.36.1 (`package.json` still says 0.36.0). Error responses
+only. Added `SPEC-READER-COMMON-ERRORS-012`; changed `SPEC-READER-COMMON-ERRORS-009` and `-011`.
+OpenSpec changes `file-too-large-exact-bytes` (#86) and `error-detail-camel-case`
+(pdf-agent-stack#67).
+
+### Changed
+
+- **`FILE_TOO_LARGE` writes the file size and the limit in bytes**, with the rounded MiB figure
+  in parentheses (#86).
+  - Before: `The file is 200 MiB, over this server's limit of 200 MiB.` — for a file 837 bytes
+    over the limit, both figures rounded to the same number and the sentence did not show that
+    the file was over.
+  - After: `The file is 209,716,037 bytes (200 MiB), over this server's limit of 209,715,200
+    bytes (200 MiB).`
+  - The same change applies to the `read_url` download limit (`The remote PDF is …`) and to the
+    2 GiB limit of one file read (`… can take at most 2,147,483,647 bytes (2048 MiB).`).
+  - `code`, `retryable`, `hint`, `next_actions` and the value of `raise_size_limit` are
+    unchanged.
+- **The fields inside `detail` are named in camelCase**, the same names pdf-verify-mcp and
+  pdf-writer-mcp use (pdf-agent-stack#67): `inputDirs`, `outputDir`, `configPath`, `sizeBytes`,
+  `limitBytes`, `envVar`, `redirectedFrom`.
+  - **Through 0.36.x the earlier names are returned as well, with the same values**
+    (`input_dirs`, `output_dir`, `config_path`, `size_bytes`, `limit_bytes`, `env_var`,
+    `redirected_from`). A caller can read either. **The earlier names are removed in 0.37.0** —
+    read the camelCase names from now on.
+  - What a caller may notice: `detail` now has more fields. A caller that compares `detail`
+    with an exact set of fields no longer matches.
+  - Not changed: the top-level fields (`next_actions` included), the keys of
+    `next_actions[].example` (the tool's own argument names, such as `file_path`), and the
+    fields of successful responses.
+  - `redirected_from` (the `read_url` refusal after a redirect) was not in the proposal's list
+    of six fields; it is renamed the same way so that no snake_case field is left without a
+    camelCase name.
+
+### Not verified
+
+- The A/B run of `scripts/golden.mjs` over the corpus (the corpus is not in the environment the
+  change was made in).
+
 ## [0.36.0] - proposed
 
 Proposed version: 0.36.0 (the maintainer decides; `package.json` still says 0.35.2). One new

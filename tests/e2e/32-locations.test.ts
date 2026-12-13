@@ -195,6 +195,27 @@ describe('SPEC-READER-LOCATIONS-003 断るときは、引数とパスと場所�
   });
 });
 
+describe('SPEC-READER-COMMON-ERRORS-012 detail の項目名は camelCase で書き、移行の版では旧名でも返す', () => {
+  it('SPEC-READER-COMMON-ERRORS-012 読んでよい場所の外のパスは、場所を新しい名前と旧名の両方で返す', async () => {
+    const res = await call('get_page_count', { file_path: pdfOutside });
+    const d = res.body.detail;
+    expect(d.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(Array.isArray(d.inputDirs)).toBe(true);
+    expect(d.inputDirs.length).toBeGreaterThan(0);
+    expect(d.input_dirs).toEqual(d.inputDirs);
+    expect(d.output_dir).toEqual(d.outputDir);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-012 設定が無いときは、設定ファイルの場所を新しい名前と旧名の両方で返す', async () => {
+    delete process.env.PDF_INPUT_DIRS;
+    const res = await call('get_page_count', { file_path: pdfInside });
+    const d = res.body.detail;
+    expect(d.reason).toBe('LOCATIONS_NOT_SET');
+    expect(typeof d.configPath).toBe('string');
+    expect(d.config_path).toBe(d.configPath);
+  });
+});
+
 describe('SPEC-READER-LOCATIONS-004 設定は必須とし、無いことを知らせる', () => {
   it('SPEC-READER-LOCATIONS-004 設定が無ければ断る', async () => {
     delete process.env.PDF_INPUT_DIRS;

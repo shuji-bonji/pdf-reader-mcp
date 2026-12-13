@@ -199,7 +199,7 @@ This server reads **only local PDFs inside the folders you set**. Since 0.35.0 t
 - **Absolute:** the real path (symbolic links resolved) must be inside one of the folders above. Otherwise the call is refused with `INVALID_ARGUMENT` (`detail.reason: "OUTSIDE_LOCATIONS"`) before the file is opened (its existence is not checked either). A sibling folder that only shares a name prefix (`/work-other` for `/work`) is outside.
 - **Relative** (for example `contracts/2026/report.pdf`): it is looked up in each input folder and in the output folder. One match is read. Several matches are refused with `detail.reason: "AMBIGUOUS_PATH"` and the absolute candidates in `detail.candidates`. No match returns `DOC_NOT_FOUND` (`detail.reason: "NOT_FOUND_IN_LOCATIONS"`). A relative path with `..` is refused.
 
-A refusal's `detail` carries the argument name (`argument`), the path received (`path`), the input folders (`input_dirs`) and the output folder (`output_dir`). The target of a symbolic link is never written into the response.
+A refusal's `detail` carries the argument name (`argument`), the path received (`path`), the input folders (`inputDirs`) and the output folder (`outputDir`). Through 0.36.x these are also returned under their earlier names (`input_dirs`, `output_dir`, and `config_path` for `configPath`); the earlier names are removed in 0.37.0. The target of a symbolic link is never written into the response.
 
 Set the folders in either place:
 

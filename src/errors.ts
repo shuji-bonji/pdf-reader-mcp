@@ -98,25 +98,36 @@ export interface LawServiceError {
       | 'NOT_FOUND_IN_LOCATIONS';
     /** 読める場所の規則で断った引数の名前（0.35.0。`file_path`・`file_path_1`・`file_path_2`） */
     argument?: string;
-    /** 入力の置き場所（`PDF_INPUT_DIRS`・`inputDirs`。実際のパス。0.35.0） */
-    input_dirs?: string[];
-    /** 出力先（`PDF_OUTPUT_DIR`・`outputDir`。実際のパス。0.35.0） */
-    output_dir?: string;
+    /** 入力の置き場所（`PDF_INPUT_DIRS`・`inputDirs`。実際のパス。0.35.0。名前は 0.36.1 から） */
+    inputDirs?: string[];
+    /** 出力先（`PDF_OUTPUT_DIR`・`outputDir`。実際のパス。0.35.0。名前は 0.36.1 から） */
+    outputDir?: string;
     /** 相対パスが 2 か所以上で見つかったときの候補（絶対パス。0.35.0） */
     candidates?: string[];
-    /** 見に行った設定ファイル（0.35.0。設定が無いときだけ） */
-    config_path?: string;
+    /** 見に行った設定ファイル（0.35.0。設定が無いときだけ。名前は 0.36.1 から） */
+    configPath?: string;
     /** 読めなかったパス */
     path?: string;
-    /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009） */
-    size_bytes?: number;
+    /** 上限を超えたファイルの大きさ（SPEC-READER-COMMON-ERRORS-009。名前は 0.36.1 から） */
+    sizeBytes?: number;
     /** そのときの上限 */
-    limit_bytes?: number;
+    limitBytes?: number;
     /** その上限（または接続を許すホスト）を変える環境変数の名前 */
-    env_var?: string;
+    envVar?: string;
     /** `read_url` が接続を断ったホスト（SPEC-READER-READ-URL-001〜003）。解決したアドレスは書かない */
     host?: string;
     /** 転送先で断ったときの、最初の URL のホスト（SPEC-READER-READ-URL-003） */
+    redirectedFrom?: string;
+    /**
+     * 旧名（0.36.0 まで）。移行の版（0.36.x）のあいだ、上の camelCase の項目と同じ値で返す
+     * （SPEC-READER-COMMON-ERRORS-012）。書くのは {@link withLegacyDetailNames} だけ。
+     */
+    input_dirs?: string[];
+    output_dir?: string;
+    config_path?: string;
+    size_bytes?: number;
+    limit_bytes?: number;
+    env_var?: string;
     redirected_from?: string;
   };
 }
@@ -183,8 +194,36 @@ export function makeError(
   if (options.next_actions && options.next_actions.length > 0) {
     err.next_actions = options.next_actions;
   }
-  if (options.detail) err.detail = options.detail;
+  if (options.detail) err.detail = withLegacyDetailNames(options.detail);
   return err;
+}
+
+/** 0.36.1 で名前を変えた `detail` の項目（新しい名前 → 旧名）。 */
+const LEGACY_DETAIL_NAMES = [
+  ['inputDirs', 'input_dirs'],
+  ['outputDir', 'output_dir'],
+  ['configPath', 'config_path'],
+  ['sizeBytes', 'size_bytes'],
+  ['limitBytes', 'limit_bytes'],
+  ['envVar', 'env_var'],
+  ['redirectedFrom', 'redirected_from'],
+] as const;
+
+/**
+ * `detail` の camelCase の項目を、旧名（snake_case）でも同じ値で持たせる
+ * （SPEC-READER-COMMON-ERRORS-012。移行の版 0.36.x のあいだだけ。0.37.0 で外す）。
+ *
+ * 🔴 エラーの本文を組む関数（{@link makeError}）の 1 か所だけで呼ぶ。投げる側は新しい名前
+ *    だけを書く。旧名を投げる側に書くと、片方だけ直して値がずれる。
+ */
+export function withLegacyDetailNames(
+  detail: NonNullable<LawServiceError['detail']>,
+): NonNullable<LawServiceError['detail']> {
+  const out: Record<string, unknown> = { ...detail };
+  for (const [name, legacy] of LEGACY_DETAIL_NAMES) {
+    if (out[name] !== undefined && out[legacy] === undefined) out[legacy] = out[name];
+  }
+  return out as NonNullable<LawServiceError['detail']>;
 }
 
 /** オブジェクトが LawServiceError かどうかの type guard */

@@ -181,7 +181,7 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 - **絶対パス:** シンボリックリンクを解いた実際のパスが、上のどちらかのフォルダーの中に無ければ、ファイルを開く前に（ファイルがあるかどうかも確かめずに）`INVALID_ARGUMENT`（`detail.reason: "OUTSIDE_LOCATIONS"`）で断ります。名前の前半だけが同じ隣のフォルダー（`/work` に対する `/work-other`）は外です。
 - **相対パス**（例: `contracts/2026/report.pdf`）: 入力の置き場所と出力先のそれぞれを基準に探します。1 か所で見つかればそのファイルを読みます。2 か所以上で見つかったときは `detail.reason: "AMBIGUOUS_PATH"` で断り、絶対パスの候補を `detail.candidates` に返します。どこにも無ければ `DOC_NOT_FOUND`（`detail.reason: "NOT_FOUND_IN_LOCATIONS"`）を返します。`..` を含む相対パスは断ります。
 
-断ったときの `detail` には、引数の名前（`argument`）、渡されたパス（`path`）、入力の置き場所（`input_dirs`）、出力先（`output_dir`）が入ります。シンボリックリンクの先のパスは応答に書きません。
+断ったときの `detail` には、引数の名前（`argument`）、渡されたパス（`path`）、入力の置き場所（`inputDirs`）、出力先（`outputDir`）が入ります。0.36.x のあいだは、以前の名前（`input_dirs`・`output_dir`。`configPath` は `config_path`）でも同じ値を返します。以前の名前は 0.37.0 で外します。シンボリックリンクの先のパスは応答に書きません。
 
 設定のしかたは 2 つです。
 

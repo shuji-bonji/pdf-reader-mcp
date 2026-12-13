@@ -99,6 +99,17 @@ function paddedPdf(padding: number): Buffer {
   return Buffer.concat(parts);
 }
 
+/** ちょうど `target` バイトの PDF（`/Length` の桁数で前後するので、合うまで詰め物を直す）。 */
+function pdfOfSize(target: number): Buffer {
+  let padding = target - paddedPdf(0).length;
+  for (let i = 0; i < 5; i++) {
+    const bytes = paddedPdf(padding);
+    if (bytes.length === target) return bytes;
+    padding -= bytes.length - target;
+  }
+  throw new Error(`could not build a PDF of exactly ${target} bytes`);
+}
+
 function setEnv(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
@@ -152,20 +163,68 @@ describe('26 - 大きさの上限', () => {
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
+    // 0.36.x は移行の版で、camelCase の名前と旧名の両方を同じ値で返す（COMMON-ERRORS-012）
     expect(res.body.detail).toEqual({
+      sizeBytes: bigSize,
+      limitBytes: MIB,
+      envVar: FILE_ENV,
       size_bytes: bigSize,
       limit_bytes: MIB,
       env_var: FILE_ENV,
     });
-    expect(res.body.error).toContain('1 MiB');
-    expect(res.body.error).toContain('1.2 MiB');
-    expect(res.body.error).not.toContain('50');
+    // #86: 大きさと上限はバイト数で書き、MiB の概数は括弧の中
+    expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
+    expect(res.body.error).toContain(`${bigSize.toLocaleString('en-US')} bytes (1.2 MiB)`);
+    expect(res.body.error).not.toContain('50 MiB');
     expect(res.body.hint).toContain(FILE_ENV);
     expect(res.body.next_actions).toContainEqual({
       action: 'raise_size_limit',
       reason: expect.stringContaining(FILE_ENV),
       example: { env: { [FILE_ENV]: '2' } },
     });
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-009 上限を 1 バイトだけ超えるファイルでも、文の中の大きさと上限は別の数になる', async () => {
+    // 0.36.0 までは MiB の概数だけを書いていて、どちらも `1 MiB` になった（#86）
+    const oneOver = join(mkdtempSync(join(tmpdir(), 'file-size-limit-one-over-')), 'one-over.pdf');
+    writeFileSync(oneOver, pdfOfSize(MIB + 1));
+    expect(statSync(oneOver).size).toBe(1_048_577);
+    setEnv(FILE_ENV, '1');
+    const res = await call('read_text', { file_path: oneOver });
+    expect(res.isError).toBe(true);
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    expect(res.body.error).toContain('1,048,577 bytes');
+    expect(res.body.error).toContain('1,048,576 bytes');
+    const raise = (res.body.next_actions as Body[]).find((a) => a.action === 'raise_size_limit');
+    expect(raise.example.env[FILE_ENV]).toBe('2');
+
+    // 対照: ちょうど上限の大きさのファイルは断らない
+    const exact = join(mkdtempSync(join(tmpdir(), 'file-size-limit-exact-')), 'exact.pdf');
+    writeFileSync(exact, pdfOfSize(MIB));
+    const ok = await call('read_text', { file_path: exact });
+    expect(ok.isError, ok.text).toBe(false);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-012 FILE_TOO_LARGE は新しい名前と旧名の両方を同じ値で返す', async () => {
+    setEnv(FILE_ENV, '1');
+    const res = await call('read_text', { file_path: big });
+    const d = res.body.detail;
+    expect(d.sizeBytes).toBe(bigSize);
+    expect(d.size_bytes).toBe(d.sizeBytes);
+    expect(d.limitBytes).toBe(1048576);
+    expect(d.limit_bytes).toBe(1048576);
+    expect(d.envVar).toBe(FILE_ENV);
+    expect(d.env_var).toBe(FILE_ENV);
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-012 example のキーは引数の名前のまま', async () => {
+    setEnv(FILE_ENV, '1');
+    const res = await call('read_text', { file_path: big });
+    const first = (res.body.next_actions as Body[])[0];
+    expect(Object.keys(first.example).sort()).toEqual(['file_path', 'pages']);
+    expect(first.example.filePath).toBeUndefined();
+    // 最上位の項目の名前も変えない
+    expect(Object.keys(res.body)).toContain('next_actions');
   });
 
   it('SPEC-READER-COMMON-ERRORS-009 案内された値にすると同じファイルを読める', async () => {
@@ -187,10 +246,15 @@ describe('26 - 大きさの上限', () => {
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
     expect(res.body.detail).toEqual({
+      sizeBytes: bigSize,
+      limitBytes: MIB,
+      envVar: DOWNLOAD_ENV,
       size_bytes: bigSize,
       limit_bytes: MIB,
       env_var: DOWNLOAD_ENV,
     });
+    expect(res.body.error).toContain('The remote PDF is ');
+    expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
     expect(res.body.hint).toContain(DOWNLOAD_ENV);
     expect(res.body.next_actions[0].example).toEqual({ env: { [DOWNLOAD_ENV]: '2' } });
 
@@ -362,7 +426,14 @@ describe('26 - 2 GiB を超えるファイル', () => {
     expect(res.isError, res.text).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
-    expect(res.body.detail).toEqual({ size_bytes: hugeSize, limit_bytes: NODE_MAX });
+    expect(res.body.detail).toEqual({
+      sizeBytes: hugeSize,
+      limitBytes: NODE_MAX,
+      size_bytes: hugeSize,
+      limit_bytes: NODE_MAX,
+    });
+    expect(res.body.error).toContain(`${hugeSize.toLocaleString('en-US')} bytes`);
+    expect(res.body.error).toContain('2,147,483,647 bytes');
     const actions = res.body.next_actions as Body[];
     expect(actions.map((a) => a.action)).not.toContain('raise_size_limit');
     expect(actions[0].action).toBe('read_text');

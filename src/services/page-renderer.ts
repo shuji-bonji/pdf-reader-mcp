@@ -273,7 +273,7 @@ function rendererFileTooLargeError(size: number): PdfReaderError {
       'affected by it.',
     'RENDERER_LIMIT_EXCEEDED',
     undefined,
-    { size_bytes: size, limit_bytes: MAX_RENDERER_FILE_BYTES },
+    { sizeBytes: size, limitBytes: MAX_RENDERER_FILE_BYTES },
   );
 }
 
