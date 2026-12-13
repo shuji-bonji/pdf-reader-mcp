@@ -2,7 +2,7 @@
 approved:
 pr:
 implementation: required
-targets: [common-errors, locations, read-url, render-page]
+targets: [common-errors]
 ---
 
 # Proposal
@@ -27,7 +27,9 @@ targets: [common-errors, locations, read-url, render-page]
 - `detail` の 6 項目を camelCase の名前で返す。
 - 移行の版（0.36.x）のあいだは、旧名でも同じ値で返す（新しい名前と旧名の両方が `detail` に入る）。旧名は次の minor（0.37.0）で外す。外すのは別の変更にする。
 
-この変更は、承認済みの change `file-too-large-exact-bytes`（#86。`FILE_TOO_LARGE` の文にバイト数を書く）と一緒に実装します（2026-12-13 の決定）。SPEC-READER-COMMON-ERRORS-009・011 の本文は、`file-too-large-exact-bytes` を取り込んだ後の文に、項目名の変更を重ねたものです。archive は `file-too-large-exact-bytes` を先に行います。
+この変更は、承認済みの change `file-too-large-exact-bytes`（#86。`FILE_TOO_LARGE` の文にバイト数を書く）と一緒に実装します（2026-12-13 の決定）。
+
+既存の要求のうち、旧名を本文や Scenario に書いているものが 6 つあります（common-errors 009・011、locations 003・004、read-url 004、render-page 004）。**この変更では、その 6 つを書き替えません。** 移行の版では旧名も返るので、6 つの文は正しいままです。旧名を外す変更（0.37.0）で、6 つを新しい名前に書き替えます。009・011 は `file-too-large-exact-bytes` が MODIFIED にしていて、開いている 2 つの change が同じ仕様 ID を持つと `spec-ids check` が採番の衝突として止めるためでもあります。
 
 ### 変わる振る舞い
 
@@ -49,12 +51,7 @@ targets: [common-errors, locations, read-url, render-page]
 
 ## Capabilities
 
-- `common-errors`（ADDED: 012、MODIFIED: 009・011）
-- `locations`（MODIFIED: 003・004）
-- `read-url`（MODIFIED: 004）
-- `render-page`（MODIFIED: 004）
-
-MODIFIED の 6 つは、本文と Scenario の中の項目名を書き替えただけです（`size_bytes` → `sizeBytes` など）。旧名も返すことは 012 に書きました。
+- `common-errors`（ADDED: 012）
 
 ## 人が判断すること
 
