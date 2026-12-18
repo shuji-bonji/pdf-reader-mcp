@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-18
+pr:99
 implementation: required
 targets: [common-errors, locations, read-url, render-page]
 ---
