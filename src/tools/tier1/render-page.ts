@@ -20,12 +20,6 @@ export function registerRenderPage(server: McpServer): void {
       title: 'Render PDF Page',
       description: `Rasterise pages of a PDF to PNG or JPEG images, returned as MCP image content blocks.
 
-This is the tool for documents whose text cannot be read as text: pages \`read_text\` reports as \`no_text_layer\` or \`not_extractable\`, vector drawings, forms, handwriting, stamps. It draws the PAGE — everything on it — where \`read_images\` only extracts the image XObjects a page happens to embed. Form fields and other annotations are drawn from their appearance streams (/AP); an annotation without one is not drawn. Document JavaScript is never run.
-
-Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdfium\`). Note this is a different engine from the pdf.js this server reads text with; where their behaviour on a damaged file differs, neither output is evidence about the other. If the dependency is not installed, this tool says so and every other tool works normally.
-
-\`pages\` is required — rendering is the most expensive operation here, and "all pages" of a large scan should be a decision, not a default. The response carries at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded images; pages past the budget are named with the reason, not dropped.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, REQUIRED): Page range: "1-3", "5", "1,3,5-7".
@@ -33,6 +27,12 @@ Args:
   - maxWidth (number, optional): Pixel-width cap; wins over dpi when smaller.
   - format ('png' | 'jpeg', optional): Default 'png'. 'jpeg' is usually right for scans.
   - quality (1-100, optional): JPEG quality.
+
+This is the tool for documents whose text cannot be read as text: pages \`read_text\` reports as \`no_text_layer\` or \`not_extractable\`, vector drawings, forms, handwriting, stamps. It draws the PAGE — everything on it — where \`read_images\` only extracts the image XObjects a page happens to embed. Form fields and other annotations are drawn from their appearance streams (/AP); an annotation without one is not drawn. Document JavaScript is never run.
+
+Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdfium\`). Note this is a different engine from the pdf.js this server reads text with; where their behaviour on a damaged file differs, neither output is evidence about the other. If the dependency is not installed, this tool says so and every other tool works normally.
+
+\`pages\` is required — rendering is the most expensive operation here, and "all pages" of a large scan should be a decision, not a default. The response carries at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded images; pages past the budget are named with the reason, not dropped.
 
 Returns:
   A text block that starts with "## Scope of this reading" (the pages requested, the pages rendered, and each page not rendered with the reason — present even when every page was rendered), then per-page metadata (point size, pixel size, effective dpi, bytes) and any omissions, then one image content block per rendered page.

@@ -14,12 +14,6 @@ export function registerReadImages(server: McpServer): void {
       title: 'Read PDF Images',
       description: `Extract embedded images from a PDF document as PNG or JPEG files.
 
-Each image is returned as an MCP image content block, so a vision-capable model can look at it directly. A text block lists the metadata for all of them (page, index, size in the file, size returned, colour space, encoded bytes).
-
-These are the image XObjects the page draws, not a picture of the page. A page whose content is vector drawing, or whose text is what you want to see, is not covered by this tool.
-
-Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`maxWidth\` or \`maxHeight\` when working with scans.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". **Omitting it means ALL pages** — on an image-heavy document that exhausts the byte budget immediately. Name the pages you need.
@@ -27,6 +21,12 @@ Args:
   - quality (1-100, optional): JPEG quality. Ignored for PNG.
   - maxWidth (number, optional): Downscale images wider than this (area average). Never enlarges.
   - maxHeight (number, optional): Downscale images taller than this.
+
+Each image is returned as an MCP image content block, so a vision-capable model can look at it directly. A text block lists the metadata for all of them (page, index, size in the file, size returned, colour space, encoded bytes).
+
+These are the image XObjects the page draws, not a picture of the page. A page whose content is vector drawing, or whose text is what you want to see, is not covered by this tool.
+
+Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`maxWidth\` or \`maxHeight\` when working with scans.
 
 Returns:
   A text block with the metadata table and any omissions, then one image content block per returned image.

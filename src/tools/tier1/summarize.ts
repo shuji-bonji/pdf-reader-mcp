@@ -155,8 +155,6 @@ export function registerSummarize(server: McpServer): void {
       title: 'Summarize PDF',
       description: `Generate a quick overview report of a PDF document.
 
-Combines metadata, text presence check, image count, and a text preview from the first page into a single summary. Useful as a first step before deciding which detailed tools to use.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
@@ -165,7 +163,9 @@ Args:
 
 \`declaredConformance\` is what the XMP packet (ISO 32000-2 §14.3.2) declares — PDF/A (\`pdfaid\`), PDF/UA (\`pdfuaid\`) and the W3C TDMRep rights statement (\`tdm\`) — as written. A PDF/UA declaration is the author's claim that the structure tree is complete, which is the cue to read through it rather than infer reading order; it is not a verdict (that is pdf-verify-mcp validate_conformance). All-null blocks mean the catalog has no /Metadata; \`null\` means the packet could not be read (see \`scope\`).
 
-The summary ends with a \`next\` list: tool suggestions derived from the observations themselves (hasText false → render_page; PDF/UA declared or tagged → extract_structured_text / extract_tables; large page count → search_text before read_text). Each line names the observation it follows from; nothing is enforced and no ordering is implied.
+The summary ends with a \`next\` list: tool suggestions derived from the observations themselves. Each line names the observation it follows from; nothing is enforced and no ordering is implied.
+
+Combines metadata, text presence check, image count, and a text preview from the first page into a single summary. Useful as a first step before deciding which detailed tools to use.
 
 Returns:
   Summary including: page count, PDF version, file size, tagged/encrypted/signature flags, text presence, per-document text extractability, the pages that are not fully extractable, image count, a text preview from page 1, and the \`next\` suggestions.

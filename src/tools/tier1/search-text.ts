@@ -18,10 +18,6 @@ export function registerSearchText(server: McpServer): void {
       title: 'Search PDF Text',
       description: `Search for text within a PDF document. Returns matching locations with surrounding context.
 
-Case-insensitive search across all or specified pages. Each match includes the page number, the matched text, and configurable surrounding context.
-
-The search runs over the same text \`read_text\` returns, so \`/ActualText\` replacements (ISO 32000-2 §14.9.4) match: a word carried as ActualText (ligature substitutes, hyphenation fixes) is found under the spelling a viewer shows, not under its glyph form. Rarely, a page's marked content cannot be aligned with the extracted text and the replacement is left unresolved; when that happens on a search with no hits, the result carries a \`note\` naming those pages.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - query (string): Text to search for (case-insensitive, 1-500 chars)
@@ -29,6 +25,10 @@ Args:
   - contextChars (number): Characters of context before/after match (default: 80)
   - maxResults (number): Maximum matches to return (default: 20, max: 100)
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+
+Case-insensitive search across all or specified pages. Each match includes the page number, the matched text, and configurable surrounding context.
+
+The search runs over the same text \`read_text\` returns, so \`/ActualText\` replacements (ISO 32000-2 §14.9.4) match: a word carried as ActualText (ligature substitutes, hyphenation fixes) is found under the spelling a viewer shows, not under its glyph form. Rarely, a page's marked content cannot be aligned with the extracted text and the replacement is left unresolved; when that happens on a search with no hits, the result carries a \`note\` naming those pages.
 
 Returns:
   Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers.

@@ -53,6 +53,34 @@ way (#85). Added `SPEC-READER-RESPONSE-LIMIT-005`, `SPEC-READER-INSPECT-CATALOG-
   for a catalog that cannot be read (where `isTagged` is `null`). The Markdown has the same
   "Scope of this reading" section.
 
+### Changed
+
+- **The server `instructions` now fit in 2,033 characters, with the rules first**
+  (pdf-agent-stack#66). Grok Build 1.0.104 cuts `instructions` and tool descriptions
+  at 2,033 characters. The 0.39.0 `instructions` were 3,018 characters and the model
+  saw them only up to "locate_objects turns an object number into a p…"; the
+  read-only rule and the folder rules never reached it. The rules (`null` is "not
+  read", an empty extraction is not "no text", signatures are structure only, no
+  conformance verdicts, folders and `OUTSIDE_LOCATIONS`, branch on `code`, read-only)
+  are now a list near the top, and end before character 2,033 even with the
+  "NOT CONFIGURED" notice in front. The text moved to `src/instructions.ts` so a test
+  can read it.
+- **Every tool description puts its purpose and `Args:` first** (pdf-agent-stack#65,
+  #66). Six descriptions are longer than 2,033 characters (after this change:
+  `extract_structured_text` 5,529, `read_text` 3,676, `inspect_catalog` 3,588,
+  `render_page` 3,312, `read_url` 2,639, `summarize` 2,424); in ten descriptions `Args:` came after the long
+  explanations. It now follows the first paragraph. No explanation was removed.
+- **`inspect_catalog` opens with attachments** (#84). It already returns each
+  embedded file's name, MIME type, size and `/AFRelationship`, but its first sentence
+  said "the document-level components hanging off the catalog dictionary", and a host
+  searching for "embedded files attachments" was shown `inspect_fonts` three times.
+  The first sentence now names attachments, embedded files and `/AFRelationship`.
+- **`summarize` and `read_url` no longer list other tools by name** (pdf-agent-stack#65).
+  Searching for `read_text` returned `summarize` or `read_url` first, whose
+  descriptions named `read_text` (and four other tools). `summarize` still returns the
+  `next` suggestions in its response.
+- `tests/tier1/instructions.test.ts` checks all four over `initialize` and `tools/list`.
+
 ### Not changed
 
 - `search_text` and `read_images` are not cut at the length limit: `search_text` stops at

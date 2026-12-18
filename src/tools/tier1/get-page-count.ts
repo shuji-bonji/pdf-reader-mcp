@@ -85,11 +85,11 @@ export function registerGetPageCount(server: McpServer): void {
       title: 'Get PDF Page Count',
       description: `Get the total number of pages in a PDF document.
 
-This is a lightweight operation that only reads the PDF header, not the full content.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+
+This is a lightweight operation that only reads the PDF header, not the full content.
 
 Returns:
   markdown (default) — the page count as a bare number, e.g. "126". This is the number the

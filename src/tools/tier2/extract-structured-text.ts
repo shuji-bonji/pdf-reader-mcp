@@ -30,9 +30,6 @@ export function registerExtractStructuredText(server: McpServer): void {
       title: 'Extract Structured Text',
       description: `Extract a tagged PDF's text in logical content order, with each piece labelled by its structure type.
 
-This answers "what is the text of the H1?" — which read_text (flat, coordinate order),
-inspect_tags (structure, no text) and extract_tables (text, tables only) each cannot.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range ("1-5", "3", "1,3,5-7"). Omit for all pages.
@@ -40,6 +37,9 @@ Args:
   - roles (string[], optional): Structure types to include, e.g. ["H1","H2"] for an outline
   - includeBbox (boolean): Also report where each element is drawn (default: false)
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+
+This answers "what is the text of the H1?" — which read_text (flat, coordinate order),
+inspect_tags (structure, no text) and extract_tables (text, tables only) each cannot.
 
 Returns:
   isTagged, the document language, and a flat list of elements in logical content order.

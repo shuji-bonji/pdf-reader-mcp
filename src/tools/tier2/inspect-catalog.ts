@@ -21,7 +21,7 @@ export function registerInspectCatalog(server: McpServer): void {
     'inspect_catalog',
     {
       title: 'Inspect PDF Catalog',
-      description: `List the document-level components hanging off the catalog dictionary (ISO 32000-2 §7.7.2, Table 29) — the parts of a PDF that are not page content and that page-oriented readers drop: bookmarks, layers, attachments, the XMP packet, and the actions that run when the document is opened.
+      description: `List a PDF's attachments (embedded files: name, MIME type, size, /AFRelationship), bookmarks (outline), layers, XMP declarations and open actions — the document-level components hanging off the catalog dictionary (ISO 32000-2 §7.7.2, Table 29) that page-oriented readers drop.
 
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
@@ -46,6 +46,7 @@ This tool reports what is written. A pdfuaid:part declaration is a claim about t
 
 Examples:
   - Use the bookmarks as a table of contents: take an item's page, then pass it as pages to read_text, extract_structured_text or render_page to read only that chapter
+  - List the embedded files (attachments) and their /AFRelationship, e.g. to read back what was attached
   - Find out whether a document carries attachments, layers or bookmarks before deciding how to read it
   - Read the XMP declarations (PDF/A, PDF/UA, TDMRep) that get_metadata, which reads the Info dictionary, does not see
   - See what a document will execute when opened (/OpenAction, /AA, document-level JavaScript)`,

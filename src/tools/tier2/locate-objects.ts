@@ -21,12 +21,12 @@ export function registerLocateObjects(server: McpServer): void {
       title: 'Locate PDF Objects (object number → page and rectangle)',
       description: `Report where the given objects sit on the page.
 
-Bridges "which object" to "which coordinates": pdf-verify-mcp's verify_integrity names the objects an incremental update changed, and pdf-writer-mcp's add_annotation wants a page number and a rectangle. The rectangle is returned in PDF user space (origin bottom-left, pt, x1 < x2 and y1 < y2 — ISO 32000-1 §7.9.5 normalised form), which is exactly what add_annotation takes.
-
 Args:
   - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - objectNumbers (number[]): Object numbers to locate, e.g. [25, 27]
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+
+Bridges "which object" to "which coordinates": pdf-verify-mcp's verify_integrity names the objects an incremental update changed, and pdf-writer-mcp's add_annotation wants a page number and a rectangle. The rectangle is returned in PDF user space (origin bottom-left, pt, x1 < x2 and y1 < y2 — ISO 32000-1 §7.9.5 normalised form), which is exactly what add_annotation takes.
 
 Returns:
   Per object: whether it exists, its /Type and /Subtype, and the places it occupies, each with the basis the coordinates rest on:

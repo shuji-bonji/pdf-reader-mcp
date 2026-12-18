@@ -28,6 +28,11 @@ export function registerExtractTables(server: McpServer): void {
       description: `Extract every \`<Table>\` subtree from a Tagged PDF as a structured row/cell list,
 optionally rendered as Markdown tables.
 
+Args:
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+
 How it works: walks the document's StructTreeRoot depth-first (the same walker
 as \`extract_structured_text\` / \`inspect_tags\`) and pulls cell text for each
 \`<TR>\` → \`<TH>/<TD>\`, then collapses kerning whitespace (e.g. "消 費 税 法" →
@@ -37,11 +42,6 @@ multi-column tables (typical of 新旧対照表 PDFs).
 A Table that continues across a page break is ONE table (ISO 32000-2 §14.8.2.5
 NOTE 2) — \`pages\` is an array, and a table touching the requested page range is
 returned whole. Cell text honours \`/ActualText\` replacements (§14.9.4).
-
-Args:
-  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
-  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Markdown — \`# Extracted Tables\` summary block followed by one
