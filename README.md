@@ -46,7 +46,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | `inspect_tags`        | Tagged PDF structure tree visualization                             |
 | `inspect_struct_parents` | The structural parent tree (`/ParentTree`, ISO 32000-2 §14.7.5.4): its shape, how many pages, annotations and XObjects carry a `StructParents` / `StructParent` key, and how many of those keys are not in the tree. Counts only, no verdict. Use it after editing a tagged PDF: `inspect_tags` walks the tree from the top, so its counts do not change when these entries are lost. Objects that no page refers to are not counted (reported in `scope`) |
 | `inspect_fonts`       | Font inventory (embedded/subset/type detection)                     |
-| `inspect_annotations` | Annotation listing (categorized by subtype)                         |
+| `inspect_annotations` | Annotation listing (categorized by subtype), with each annotation's flags (`annotationFlags`, `annotationFlagNames`). Annotations hidden from the screen by their flags are listed too |
 | `inspect_signatures`  | Digital signature field structure analysis                          |
 | `extract_structured_text` | Tagged PDF text in **logical content order** (ISO 32000-2 §14.8.2.5), each piece labelled with its structure type (`H1` / `P` / `Table` …). Resolves `/ActualText`, separates `/Alt` and list labels, keeps page-spanning elements whole. `include_bbox: true` adds **where each element is drawn** — one rectangle per page, in the form `add_annotation` takes |
 | `extract_tables`      | Tagged PDF `<Table>` subtree → Markdown table (preserves columns). A table continuing across a page break is ONE table (`pages` array) |

@@ -606,6 +606,13 @@ export interface AnnotationInfo {
   author: string | null;
   modificationDate: string | null;
   hasAppearance: boolean;
+  /**
+   * 注釈フラグ（注釈辞書の F。ISO 32000-2 §12.5.3 Table 167）。F が無ければ 0（Table 166 の既定）。
+   * SPEC-READER-INSPECT-ANNOTATIONS-002
+   */
+  annotationFlags: number;
+  /** 立っているビットの名前（Table 167 の 10 個。ビットの小さい順）。表に無いビットは入れない */
+  annotationFlagNames: string[];
 }
 
 /** inspect_annotations output */

@@ -19,7 +19,7 @@ export function registerInspectAnnotations(server: McpServer): void {
     'inspect_annotations',
     {
       title: 'Inspect PDF Annotations',
-      description: `Extract and categorize all annotations in a PDF document.
+      description: `Extract and categorize all annotations in a PDF document, including annotations whose annotation flags (the annotation dictionary's F, ISO 32000-2 Table 167) hide them from the screen.
 
 Args:
   - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
@@ -27,7 +27,7 @@ Args:
   - response_format ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
-  Total annotation count, breakdown by subtype (Link, Widget, Highlight, Text, etc.) and by page, flags for links/forms/markup presence, and individual annotation details.
+  Total annotation count, breakdown by subtype (Link, Widget, Highlight, Text, etc.) and by page, flags for links/forms/markup presence, and individual annotation details. Each annotation carries annotationFlags (the F value, 0 when absent) and annotationFlagNames (e.g. ["Print", "NoView"]: not shown on screen but printed).
 
 Examples:
   - Check for form fields (Widget annotations)

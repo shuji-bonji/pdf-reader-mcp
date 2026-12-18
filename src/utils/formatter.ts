@@ -584,6 +584,21 @@ export function formatAnnotationsMarkdown(analysis: AnnotationsAnalysis): string
     lines.push(`| ${page} | ${count} |`);
   }
 
+  // 画面に描かない指示のある注釈（注釈フラグの Invisible・Hidden・NoView。§12.5.3 Table 167）。
+  // Print と NoView が立った注釈は、画面に出ずに印刷される（#95）
+  const notShown = analysis.annotations.filter((a) =>
+    a.annotationFlagNames.some((n) => n === 'Invisible' || n === 'Hidden' || n === 'NoView'),
+  );
+  if (notShown.length > 0) {
+    lines.push('', '## Not Shown on Screen (annotation flags)', '');
+    lines.push('| Page | Subtype | Annotation flags |', '|---|---|---|');
+    for (const a of notShown) {
+      lines.push(
+        `| ${a.page} | ${a.subtype} | ${a.annotationFlagNames.join(', ')} (${a.annotationFlags}) |`,
+      );
+    }
+  }
+
   return lines.join('\n');
 }
 

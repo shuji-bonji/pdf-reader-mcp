@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.38.0] - proposed
+
+Version proposed: 0.38.0 (minor; 0.37.0 was released without this change). `inspect_annotations`
+only. Added the capability `inspect-annotations` with `SPEC-READER-INSPECT-ANNOTATIONS-001` and
+`-002`. OpenSpec change `annotation-flags` (#101, #95).
+
+### Fixed
+
+- **`inspect_annotations` left out annotations whose NoView or Invisible flag was set** (#95).
+  - Symptom: an annotation with `F 36` (Print + NoView) was not in `annotations` and was not
+    counted in `totalAnnotations`, `bySubtype` or `byPage`. A document whose only annotations
+    were such ones answered `totalAnnotations: 0`, the same as a document with no annotations.
+    Print + NoView is not shown on screen but is printed (ISO 32000-2 §12.5.3 Table 167), so
+    the screen and the paper can differ without the tool saying so.
+  - Cause: `page.getAnnotations()` was called with its default `intent: "display"`, which in
+    pdfjs-dist 4.10.38 drops annotations with Invisible or NoView set (Widgets excepted). It is
+    now called with `intent: "any"`.
+  - Why it was not caught: the fixtures had no annotation with those flags, and the response had
+    no field for the flags, so nothing showed that an annotation was missing. Found while
+    measuring #93 on the veraPDF corpus (`isartor-6-5-3-t02-fail-e.pdf`,
+    `6-3-2-t02-fail-d.pdf`).
+  - On affected documents `totalAnnotations`, `bySubtype` and `byPage` grow, and `hasLinks` /
+    `hasMarkup` can turn true. Other documents are unchanged apart from the new fields below.
+
+### Added
+
+- **Each annotation carries its annotation flags**: `annotationFlags` (the `F` value, 0 when
+  absent, the default in Table 166) and `annotationFlagNames` (the names from Table 167 in bit
+  order, e.g. `["Print", "NoView"]`; a bit outside the table stays in the integer only). Hidden
+  annotations were already returned but could not be told from visible ones.
+- The Markdown response lists the annotations that their flags keep off the screen (Invisible,
+  Hidden, NoView) in a table "Not Shown on Screen".
+
 ## [0.37.0] - proposed
 
 Version proposed: 0.37.0 (minor; not yet decided by the maintainer — `package.json` still says

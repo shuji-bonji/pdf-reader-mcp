@@ -1523,6 +1523,38 @@ export function isMarkupAnnotation(subtype: string): boolean {
 /**
  * Analyze annotations across all pages.
  */
+/**
+ * 注釈フラグのビットの名前（ISO 32000-2 §12.5.3 Table 167）。添字 + 1 がビットの位置。
+ */
+const ANNOTATION_FLAG_NAMES = [
+  'Invisible',
+  'Hidden',
+  'Print',
+  'NoZoom',
+  'NoRotate',
+  'NoView',
+  'ReadOnly',
+  'Locked',
+  'ToggleNoView',
+  'LockedContents',
+] as const;
+
+/**
+ * 注釈フラグを整数と名前で返す（SPEC-READER-INSPECT-ANNOTATIONS-002）。
+ * F が無い・整数でないときは 0（Table 166 の既定）。表に無いビットは名前に入れない。
+ */
+export function annotationFlagsOf(value: unknown): {
+  annotationFlags: number;
+  annotationFlagNames: string[];
+} {
+  const flags = typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+  const names: string[] = [];
+  ANNOTATION_FLAG_NAMES.forEach((name, i) => {
+    if ((flags & (1 << i)) !== 0) names.push(name);
+  });
+  return { annotationFlags: flags, annotationFlagNames: names };
+}
+
 export async function analyzeAnnotations(
   filePath: string,
   pages?: string,
@@ -1534,7 +1566,10 @@ export async function analyzeAnnotations(
 
     // 1 ページずつ注釈を取って解放する（#58）
     const pageResults = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
-      const annots = await page.getAnnotations();
+      // 🔴 既定の intent（"display"）は、注釈フラグの Invisible・NoView が立った注釈を返さない
+      // （pdfjs-dist 4.10.38 の getAnnotationsData。Widget だけは例外）。画面に描かないことの
+      // 指示で、注釈が無いことではないので、"any" ですべて取る（#95、SPEC-READER-INSPECT-ANNOTATIONS-001）
+      const annots = await page.getAnnotations({ intent: 'any' });
 
       const pageAnnotations: AnnotationInfo[] = [];
       const pageBySubtype: Record<string, number> = {};
@@ -1559,6 +1594,7 @@ export async function analyzeAnnotations(
           author: asStringOrNull(annot.titleObj?.str) ?? null,
           modificationDate: asStringOrNull(annot.modificationDate) ?? null,
           hasAppearance: annot.hasAppearance === true,
+          ...annotationFlagsOf(annot.annotationFlags),
         });
       }
 
