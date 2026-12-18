@@ -163,14 +163,11 @@ describe('26 - 大きさの上限', () => {
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
-    // 0.36.x は移行の版で、camelCase の名前と旧名の両方を同じ値で返す（COMMON-ERRORS-012）
+    // 0.37.0 で旧名（snake_case）を外した。camelCase の名前だけを返す（COMMON-ERRORS-013）
     expect(res.body.detail).toEqual({
       sizeBytes: bigSize,
       limitBytes: MIB,
       envVar: FILE_ENV,
-      size_bytes: bigSize,
-      limit_bytes: MIB,
-      env_var: FILE_ENV,
     });
     // #86: 大きさと上限はバイト数で書き、MiB の概数は括弧の中
     expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
@@ -205,19 +202,19 @@ describe('26 - 大きさの上限', () => {
     expect(ok.isError, ok.text).toBe(false);
   });
 
-  it('SPEC-READER-COMMON-ERRORS-012 FILE_TOO_LARGE は新しい名前と旧名の両方を同じ値で返す', async () => {
+  it('SPEC-READER-COMMON-ERRORS-013 FILE_TOO_LARGE は新しい名前だけを返す', async () => {
     setEnv(FILE_ENV, '1');
     const res = await call('read_text', { file_path: big });
     const d = res.body.detail;
     expect(d.sizeBytes).toBe(bigSize);
-    expect(d.size_bytes).toBe(d.sizeBytes);
     expect(d.limitBytes).toBe(1048576);
-    expect(d.limit_bytes).toBe(1048576);
     expect(d.envVar).toBe(FILE_ENV);
-    expect(d.env_var).toBe(FILE_ENV);
+    expect(d).not.toHaveProperty('size_bytes');
+    expect(d).not.toHaveProperty('limit_bytes');
+    expect(d).not.toHaveProperty('env_var');
   });
 
-  it('SPEC-READER-COMMON-ERRORS-012 example のキーは引数の名前のまま', async () => {
+  it('SPEC-READER-COMMON-ERRORS-013 example のキーは引数の名前のまま', async () => {
     setEnv(FILE_ENV, '1');
     const res = await call('read_text', { file_path: big });
     const first = (res.body.next_actions as Body[])[0];
@@ -249,9 +246,6 @@ describe('26 - 大きさの上限', () => {
       sizeBytes: bigSize,
       limitBytes: MIB,
       envVar: DOWNLOAD_ENV,
-      size_bytes: bigSize,
-      limit_bytes: MIB,
-      env_var: DOWNLOAD_ENV,
     });
     expect(res.body.error).toContain('The remote PDF is ');
     expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
@@ -429,8 +423,6 @@ describe('26 - 2 GiB を超えるファイル', () => {
     expect(res.body.detail).toEqual({
       sizeBytes: hugeSize,
       limitBytes: NODE_MAX,
-      size_bytes: hugeSize,
-      limit_bytes: NODE_MAX,
     });
     expect(res.body.error).toContain(`${hugeSize.toLocaleString('en-US')} bytes`);
     expect(res.body.error).toContain('2,147,483,647 bytes');

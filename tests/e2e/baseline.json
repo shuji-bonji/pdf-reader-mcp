@@ -3,48 +3,48 @@
   "entries": [
     {
       "operation": "getMetadata",
-      "durationMs": 150,
-      "timestamp": "2026-12-13T20:00:22.253Z"
+      "durationMs": 248,
+      "timestamp": "2026-12-18T13:10:19.078Z"
     },
     {
       "operation": "extractText-3pages",
-      "durationMs": 20,
-      "timestamp": "2026-12-13T20:00:22.274Z"
+      "durationMs": 40,
+      "timestamp": "2026-12-18T13:10:19.119Z"
     },
     {
       "operation": "searchText",
-      "durationMs": 8,
-      "timestamp": "2026-12-13T20:00:22.282Z"
+      "durationMs": 11,
+      "timestamp": "2026-12-18T13:10:19.130Z"
     },
     {
       "operation": "analyzeStructure",
-      "durationMs": 3,
-      "timestamp": "2026-12-13T20:00:22.286Z"
+      "durationMs": 16,
+      "timestamp": "2026-12-18T13:10:19.147Z"
     },
     {
       "operation": "analyzeFonts",
-      "durationMs": 1,
-      "timestamp": "2026-12-13T20:00:22.287Z"
+      "durationMs": 2,
+      "timestamp": "2026-12-18T13:10:19.152Z"
     },
     {
       "operation": "compareStructure",
-      "durationMs": 21,
-      "timestamp": "2026-12-13T20:00:22.308Z"
+      "durationMs": 22,
+      "timestamp": "2026-12-18T13:10:19.174Z"
     },
     {
       "operation": "getMetadata-all-7",
-      "durationMs": 28,
-      "timestamp": "2026-12-13T20:00:22.336Z"
+      "durationMs": 78,
+      "timestamp": "2026-12-18T13:10:19.253Z"
     },
     {
       "operation": "countImages",
-      "durationMs": 10,
-      "timestamp": "2026-12-13T20:00:22.346Z"
+      "durationMs": 16,
+      "timestamp": "2026-12-18T13:10:19.270Z"
     },
     {
       "operation": "analyzeSignatures",
-      "durationMs": 4,
-      "timestamp": "2026-12-13T20:00:22.350Z"
+      "durationMs": 7,
+      "timestamp": "2026-12-18T13:10:19.277Z"
     }
   ]
 }

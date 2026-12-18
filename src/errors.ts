@@ -118,17 +118,6 @@ export interface LawServiceError {
     host?: string;
     /** 転送先で断ったときの、最初の URL のホスト（SPEC-READER-READ-URL-003） */
     redirectedFrom?: string;
-    /**
-     * 旧名（0.36.0 まで）。移行の版（0.36.x）のあいだ、上の camelCase の項目と同じ値で返す
-     * （SPEC-READER-COMMON-ERRORS-012）。書くのは {@link withLegacyDetailNames} だけ。
-     */
-    input_dirs?: string[];
-    output_dir?: string;
-    config_path?: string;
-    size_bytes?: number;
-    limit_bytes?: number;
-    env_var?: string;
-    redirected_from?: string;
   };
 }
 
@@ -194,36 +183,8 @@ export function makeError(
   if (options.next_actions && options.next_actions.length > 0) {
     err.next_actions = options.next_actions;
   }
-  if (options.detail) err.detail = withLegacyDetailNames(options.detail);
+  if (options.detail) err.detail = options.detail;
   return err;
-}
-
-/** 0.36.1 で名前を変えた `detail` の項目（新しい名前 → 旧名）。 */
-const LEGACY_DETAIL_NAMES = [
-  ['inputDirs', 'input_dirs'],
-  ['outputDir', 'output_dir'],
-  ['configPath', 'config_path'],
-  ['sizeBytes', 'size_bytes'],
-  ['limitBytes', 'limit_bytes'],
-  ['envVar', 'env_var'],
-  ['redirectedFrom', 'redirected_from'],
-] as const;
-
-/**
- * `detail` の camelCase の項目を、旧名（snake_case）でも同じ値で持たせる
- * （SPEC-READER-COMMON-ERRORS-012。移行の版 0.36.x のあいだだけ。0.37.0 で外す）。
- *
- * 🔴 エラーの本文を組む関数（{@link makeError}）の 1 か所だけで呼ぶ。投げる側は新しい名前
- *    だけを書く。旧名を投げる側に書くと、片方だけ直して値がずれる。
- */
-export function withLegacyDetailNames(
-  detail: NonNullable<LawServiceError['detail']>,
-): NonNullable<LawServiceError['detail']> {
-  const out: Record<string, unknown> = { ...detail };
-  for (const [name, legacy] of LEGACY_DETAIL_NAMES) {
-    if (out[name] !== undefined && out[legacy] === undefined) out[legacy] = out[name];
-  }
-  return out as NonNullable<LawServiceError['detail']>;
 }
 
 /** オブジェクトが LawServiceError かどうかの type guard */

@@ -188,31 +188,31 @@ describe('SPEC-READER-LOCATIONS-003 断るときは、引数とパスと場所�
     const res = await call('get_page_count', { file_path: pdfOutside });
     expect(res.body.detail).toMatchObject({
       path: pdfOutside,
-      input_dirs: [expect.any(String)],
+      inputDirs: [expect.any(String)],
     });
     expect(res.body.hint).toContain('PDF_INPUT_DIRS');
     expect(res.body.retryable).toBe(true);
   });
 });
 
-describe('SPEC-READER-COMMON-ERRORS-012 detail の項目名は camelCase で書き、移行の版では旧名でも返す', () => {
-  it('SPEC-READER-COMMON-ERRORS-012 読んでよい場所の外のパスは、場所を新しい名前と旧名の両方で返す', async () => {
+describe('SPEC-READER-COMMON-ERRORS-013 detail の項目名は camelCase だけで書く', () => {
+  it('SPEC-READER-COMMON-ERRORS-013 読んでよい場所の外のパスは、場所を新しい名前だけで返す', async () => {
     const res = await call('get_page_count', { file_path: pdfOutside });
     const d = res.body.detail;
     expect(d.reason).toBe('OUTSIDE_LOCATIONS');
     expect(Array.isArray(d.inputDirs)).toBe(true);
     expect(d.inputDirs.length).toBeGreaterThan(0);
-    expect(d.input_dirs).toEqual(d.inputDirs);
-    expect(d.output_dir).toEqual(d.outputDir);
+    expect(d).not.toHaveProperty('input_dirs');
+    expect(d).not.toHaveProperty('output_dir');
   });
 
-  it('SPEC-READER-COMMON-ERRORS-012 設定が無いときは、設定ファイルの場所を新しい名前と旧名の両方で返す', async () => {
+  it('SPEC-READER-COMMON-ERRORS-013 設定が無いときは、設定ファイルの場所を新しい名前だけで返す', async () => {
     delete process.env.PDF_INPUT_DIRS;
     const res = await call('get_page_count', { file_path: pdfInside });
     const d = res.body.detail;
     expect(d.reason).toBe('LOCATIONS_NOT_SET');
     expect(typeof d.configPath).toBe('string');
-    expect(d.config_path).toBe(d.configPath);
+    expect(d).not.toHaveProperty('config_path');
   });
 });
 
@@ -221,7 +221,7 @@ describe('SPEC-READER-LOCATIONS-004 設定は必須とし、無いことを知�
     delete process.env.PDF_INPUT_DIRS;
     const res = await call('get_page_count', { file_path: pdfInside });
     expect(res.body.code).toBe('INVALID_ARGUMENT');
-    expect(res.body.detail).toMatchObject({ reason: 'LOCATIONS_NOT_SET', input_dirs: [] });
+    expect(res.body.detail).toMatchObject({ reason: 'LOCATIONS_NOT_SET', inputDirs: [] });
   });
 
   it('SPEC-READER-LOCATIONS-004 設定ファイルの inputDirs を読む', async () => {

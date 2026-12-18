@@ -367,7 +367,7 @@ function fileSystemError(error: unknown): LawServiceError | null {
  * - それ以外は `INTERNAL_ERROR`
  */
 export function handleStructuredError(error: unknown): LawServiceError {
-  // 読める場所の規則（0.35.0）。detail のキーは family の書き方（camelCase）。旧名は makeError が足す
+  // 読める場所の規則（0.35.0）。detail のキーは family の書き方（camelCase）だけで書く（0.37.0。SPEC-READER-COMMON-ERRORS-013）
   if (error instanceof LocationError) {
     const d = error.detail as {
       argument?: string;

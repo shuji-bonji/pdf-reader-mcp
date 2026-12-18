@@ -181,7 +181,7 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 - **絶対パス:** シンボリックリンクを解いた実際のパスが、上のどちらかのフォルダーの中に無ければ、ファイルを開く前に（ファイルがあるかどうかも確かめずに）`INVALID_ARGUMENT`（`detail.reason: "OUTSIDE_LOCATIONS"`）で断ります。名前の前半だけが同じ隣のフォルダー（`/work` に対する `/work-other`）は外です。
 - **相対パス**（例: `contracts/2026/report.pdf`）: 入力の置き場所と出力先のそれぞれを基準に探します。1 か所で見つかればそのファイルを読みます。2 か所以上で見つかったときは `detail.reason: "AMBIGUOUS_PATH"` で断り、絶対パスの候補を `detail.candidates` に返します。どこにも無ければ `DOC_NOT_FOUND`（`detail.reason: "NOT_FOUND_IN_LOCATIONS"`）を返します。`..` を含む相対パスは断ります。
 
-断ったときの `detail` には、引数の名前（`argument`）、渡されたパス（`path`）、入力の置き場所（`inputDirs`）、出力先（`outputDir`）が入ります。0.36.x のあいだは、以前の名前（`input_dirs`・`output_dir`。`configPath` は `config_path`）でも同じ値を返します。以前の名前は 0.37.0 で外します。シンボリックリンクの先のパスは応答に書きません。
+断ったときの `detail` には、引数の名前（`argument`）、渡されたパス（`path`）、入力の置き場所（`inputDirs`）、出力先（`outputDir`）が入ります。0.36.x までの snake_case の名前（`input_dirs`・`output_dir`・`config_path`）は、0.37.0 から返しません。シンボリックリンクの先のパスは応答に書きません。
 
 設定のしかたは 2 つです。
 
@@ -555,12 +555,12 @@ pdf-reader-mcp/
 | `INVALID_PDF` | ISO 32000 の構造の条文に反していて読めない（0 バイト・PDF でない・途中で切れた）。文書についての所見で、サーバーの故障ではない | `false` |
 | `ENCRYPTED_PDF` | 空の利用者パスワードから暗号鍵を導けない。本サーバーはパスワードを受け取らないので、復号したファイルを渡す | `false` |
 | `UNSUPPORTED_PDF_FEATURE` | サポート外の PDF 機能 | `false` |
-| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `size_bytes`・`limit_bytes`・`env_var`、`next_actions` は `raise_size_limit`（このファイルが通る値を添える）。`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text` を `pages` 無しで呼んだときは、その前に同じツールに `pages` を渡す手を置く。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `env_var` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
+| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `sizeBytes`・`limitBytes`・`envVar`、`next_actions` は `raise_size_limit`（このファイルが通る値を添える）。`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text` を `pages` 無しで呼んだときは、その前に同じツールに `pages` を渡す手を置く。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `envVar` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
 | `SOURCE_API_ERROR` | `read_url` の HTTP エラー (4xx/5xx)、または TLS の失敗（証明書の期限切れ・名前の不一致・中間証明書の欠落・信頼されていない CA や自己署名・TLS の版や暗号スイートの不一致・この端末の日時のずれ） | `false` |
 | `SOURCE_TIMEOUT` | `read_url` のタイムアウト | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url` で接続を拒まれた・切られた、またはホスト名を引けない | `true` |
 | `RENDERER_NOT_AVAILABLE` | `render_page` の任意の部品 `@hyzyla/pdfium` が無い。入れてから再度呼べばよく、再起動は要らない | `true` |
-| `RENDERER_LIMIT_EXCEEDED` | `render_page` に 4 GiB 以上のファイルを渡した。描画の部品はファイルの位置を 32 ビットで扱うので描けない。大きさの上限を上げても通らず、ほかのツールには当たらない。`detail` に `size_bytes`・`limit_bytes` | `false` |
+| `RENDERER_LIMIT_EXCEEDED` | `render_page` に 4 GiB 以上のファイルを渡した。描画の部品はファイルの位置を 32 ビットで扱うので描けない。大きさの上限を上げても通らず、ほかのツールには当たらない。`detail` に `sizeBytes`・`limitBytes` | `false` |
 | `INTERNAL_ERROR` | サーバー内部の故障 | `false` |
 
 ### 移行ノート (v0.5.x → v0.6.0)

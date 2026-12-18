@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.0] - proposed
+
+Version proposed: 0.37.0 (minor; not yet decided by the maintainer — `package.json` still says
+0.36.1). Error responses only. Removed `SPEC-READER-COMMON-ERRORS-012`, added `-013`, and
+rewrote the field names in `SPEC-READER-COMMON-ERRORS-009`, `-011`, `SPEC-READER-LOCATIONS-003`,
+`-004`, `SPEC-READER-READ-URL-003`, `-004` and `SPEC-READER-RENDER-PAGE-004`. OpenSpec change
+`remove-legacy-detail-names` (#99, pdf-agent-stack#67).
+
+### Removed
+
+- **The snake_case names inside `detail`**, which 0.36.1 returned next to the camelCase names
+  for one release: `size_bytes`, `limit_bytes`, `env_var`, `input_dirs`, `output_dir`,
+  `config_path` and `redirected_from`. Read `sizeBytes`, `limitBytes`, `envVar`, `inputDirs`,
+  `outputDir`, `configPath` and `redirectedFrom` instead. The values are unchanged.
+  - The readers in the PDF family read the camelCase names first since pdf-read 0.2.7,
+    pdf-trust 0.9.1 and pdf-publish 0.9.0 (2026-12-17).
+  - `next_actions[].example` keeps the argument names (`file_path`, `pages`); tool arguments
+    are a separate change (pdf-agent-stack#75).
+
 ## [0.36.1] - proposed
 
 Version decided by the maintainer: 0.36.1 (`package.json` still says 0.36.0). Error responses

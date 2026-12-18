@@ -184,7 +184,7 @@ describe('SPEC-READER-READ-URL-003 転送先にも同じ検査をかける', () 
     const res = await readUrl(`http://localhost:${origin.port}/`);
     expect(res.body.code).toBe('INVALID_ARGUMENT');
     expect(res.body.detail?.host).toBe('127.0.0.1');
-    expect(res.body.detail?.redirected_from).toBe('localhost');
+    expect(res.body.detail?.redirectedFrom).toBe('localhost');
     expect(origin.hits()).toBe(1);
     expect(target.hits()).toBe(0);
   });
@@ -222,7 +222,7 @@ describe('SPEC-READER-READ-URL-004 PDF_READER_PRIVATE_HOSTS に書いたホス�
     process.env.PDF_READER_PRIVATE_HOSTS = 'intranet.example';
     const res = await readUrl(`http://127.0.0.1:${s.port}/a.pdf`);
     expect(res.body.code).toBe('INVALID_ARGUMENT');
-    expect(res.body.detail?.env_var).toBe('PDF_READER_PRIVATE_HOSTS');
+    expect(res.body.detail?.envVar).toBe('PDF_READER_PRIVATE_HOSTS');
     expect(String(res.body.hint)).toContain('PDF_READER_PRIVATE_HOSTS');
     expect(s.hits()).toBe(0);
   });

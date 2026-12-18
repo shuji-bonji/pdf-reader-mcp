@@ -456,8 +456,6 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     expect(body.detail).toEqual({
       sizeBytes: MAX_RENDERER_FILE_BYTES + 1,
       limitBytes: 4294967295,
-      size_bytes: MAX_RENDERER_FILE_BYTES + 1,
-      limit_bytes: 4294967295,
     });
     expect(body.error).toContain('render_page can address at most');
     expect(body.next_actions).toBeUndefined();

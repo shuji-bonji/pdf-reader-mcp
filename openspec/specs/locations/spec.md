@@ -85,12 +85,12 @@ introduced_by: locations
 
 ### Requirement: SPEC-READER-LOCATIONS-003 断るときは、引数とパスと場所を返す
 
-001・002・004 で断るときの本文は、`detail.argument` に引数の名前、`detail.path` に渡された文字列、`detail.input_dirs` に使える入力の置き場所（出力先があれば `detail.output_dir`）を書き、`hint` に `PDF_INPUT_DIRS` を書く（SHALL）。シンボリックリンクを解いた先のパスは書かない（SHALL）。`retryable` は `true` とする（SHALL）。
+001・002・004 で断るときの本文は、`detail.argument` に引数の名前、`detail.path` に渡された文字列、`detail.inputDirs` に使える入力の置き場所（出力先があれば `detail.outputDir`）を書き、`hint` に `PDF_INPUT_DIRS` を書く（SHALL）。シンボリックリンクを解いた先のパスは書かない（SHALL）。`retryable` は `true` とする（SHALL）。
 
 #### Scenario: 断った本文に引数・パス・場所と環境変数の名前がある
 
 - **WHEN** 外のパスを `get_page_count` に渡す
-- **THEN** `hint` に `PDF_INPUT_DIRS` があり、`detail.path` は渡した文字列、`detail.input_dirs` は 1 件、`retryable` は `true` である
+- **THEN** `hint` に `PDF_INPUT_DIRS` があり、`detail.path` は渡した文字列、`detail.inputDirs` は 1 件、`retryable` は `true` である
 
 ### Requirement: SPEC-READER-LOCATIONS-004 設定は必須とし、無いことを知らせる
 
@@ -99,7 +99,7 @@ introduced_by: locations
 #### Scenario: 設定が無ければ断る
 
 - **WHEN** 設定が無いまま `get_page_count` を呼ぶ
-- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `LOCATIONS_NOT_SET`、`detail.input_dirs` は空の配列である
+- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `LOCATIONS_NOT_SET`、`detail.inputDirs` は空の配列である
 
 #### Scenario: 設定ファイルの inputDirs を読む
 
