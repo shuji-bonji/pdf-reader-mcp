@@ -95,6 +95,38 @@ jobs:
           fi
           echo "Version verified: $PACKAGE_VERSION"
 
+      # CHANGELOG がこのリリースを書いているかを確かめる（pdf-spec-mcp と同じ検査 + 日付）。
+      # 0.35.2 以降、実装 PR で書いた「- proposed」の見出しが公開のときに直されず残っていた。
+      #   1. このバージョンの節があるか（タグだけ先行する事故）
+      #   2. 見出しが `## [X.Y.Z] - YYYY-MM-DD` か（proposed などのまま出る事故）
+      #   3. その節に中身があるか（空 bump）
+      #   4. [Unreleased] が空か（書いたが移し忘れ、無記載のまま出る事故）
+      - name: Verify CHANGELOG documents this release
+        run: |
+          VERSION=${GITHUB_REF#refs/tags/v}
+          ESCAPED=$(printf '%s' "$VERSION" | sed 's/\./\\./g')
+          if ! grep -qE "^## \[$ESCAPED\]" CHANGELOG.md; then
+            echo "Error: CHANGELOG.md has no '## [$VERSION]' section."
+            exit 1
+          fi
+          if ! grep -qE "^## \[$ESCAPED\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+            echo "Error: the heading must be '## [$VERSION] - YYYY-MM-DD' (release date, JST)."
+            grep -E "^## \[$ESCAPED\]" CHANGELOG.md
+            exit 1
+          fi
+          BODY=$(sed -n "/^## \[$ESCAPED\]/,/^## \[/{/^## \[/!p}" CHANGELOG.md | grep -v '^\s*$' || true)
+          if [ -z "$BODY" ]; then
+            echo "Error: the '## [$VERSION]' section is empty."
+            exit 1
+          fi
+          UNRELEASED=$(sed -n "/^## \[Unreleased\]/,/^## \[/{/^## \[/!p}" CHANGELOG.md | grep -v '^\s*$' || true)
+          if [ -n "$UNRELEASED" ]; then
+            echo "Error: CHANGELOG.md still has content under [Unreleased]."
+            echo "Move it under '## [$VERSION] - YYYY-MM-DD' before tagging."
+            exit 1
+          fi
+          echo "CHANGELOG verified for $VERSION"
+
       # Trusted Publisher + provenance つき publish。
       # Node 同梱の npm 10.x は OIDC 連携が不完全で 404 になるため、
       # npx で最新の npm（11.x 以降）を明示的に使う。
