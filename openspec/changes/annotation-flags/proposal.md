@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-18
+pr: 101
 implementation: required
 targets: [inspect-annotations]
 ---
