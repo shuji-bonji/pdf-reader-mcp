@@ -1,0 +1,40 @@
+---
+spec_id: READER
+kind: tool
+introduced_by: annotation-flags
+---
+
+## ADDED Requirements
+
+### Requirement: SPEC-READER-INSPECT-ANNOTATIONS-001 注釈フラグの値にかかわらず、ページの注釈をすべて返す
+
+`inspect_annotations` は、範囲のページの `/Annots`（ISO 32000-2 §7.7.3.3）にある注釈を、注釈フラグ（注釈辞書の `F`。§12.5.2 Table 166、各ビットは §12.5.3 Table 167）の値にかかわらず `annotations` に返し、`totalAnnotations`・`bySubtype`・`byPage` に数える（SHALL）。Invisible（ビット 1）・Hidden（ビット 2）・NoView（ビット 6）が立った注釈も除かない（SHALL）。これらは画面に描かないことを指示するビットで、注釈がファイルに無いことを意味しない。Print と NoView が立った注釈は、画面に描かれずに印刷される（§12.5.3 Table 167）。
+
+#### Scenario: NoView の注釈も返して数える
+
+- **WHEN** 1 ページ目の `/Annots` に、`F` が 36（Print + NoView）の Circle 注釈と、`F` が 28 の Popup 注釈を持つ文書を渡す
+- **THEN** `totalAnnotations` は 2、`bySubtype.Circle` は 1、`byPage` の 1 ページ目は 2 で、`annotations` に Circle がある
+
+#### Scenario: Hidden の注釈も返して数える
+
+- **WHEN** 1 ページ目の `/Annots` に、`F` が 6（Hidden + Print）の Line 注釈だけを持つ文書を渡す
+- **THEN** `totalAnnotations` は 1 で、`annotations[0].subtype` は `Line`
+
+### Requirement: SPEC-READER-INSPECT-ANNOTATIONS-002 注釈ごとに注釈フラグを整数と名前の両方で返す
+
+`inspect_annotations` は、`annotations` の各注釈に、注釈辞書の `F` の値を `annotationFlags`（整数）に、立っているビットの名前を `annotationFlagNames`（文字列の配列）に返す（SHALL）。`F` が無い注釈は、Table 166 の既定の 0 と空の配列を返す（SHALL）。名前は Table 167 の 10 個（`Invisible`・`Hidden`・`Print`・`NoZoom`・`NoRotate`・`NoView`・`ReadOnly`・`Locked`・`ToggleNoView`・`LockedContents`）をビットの小さい順に並べ、Table 167 に無いビットは名前に入れず `annotationFlags` の整数にだけ残す（SHALL）。
+
+#### Scenario: Print と NoView が立った注釈
+
+- **WHEN** `F` が 36 の Circle 注釈を持つ文書を渡す
+- **THEN** その注釈の `annotationFlags` は 36、`annotationFlagNames` は `["Print", "NoView"]`
+
+#### Scenario: F の無い注釈
+
+- **WHEN** `F` を持たない Text 注釈を持つ文書を渡す
+- **THEN** その注釈の `annotationFlags` は 0、`annotationFlagNames` は空の配列
+
+#### Scenario: Table 167 に無いビットは整数にだけ残す
+
+- **WHEN** `F` が 4100（Print + ビット 13）の Square 注釈を持つ文書を渡す
+- **THEN** その注釈の `annotationFlags` は 4100、`annotationFlagNames` は `["Print"]`
