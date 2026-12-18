@@ -34,11 +34,13 @@ targets: [common-errors, locations, read-url, render-page]
 | `config_path` | `configPath` | 場所の規則（`LOCATIONS_NOT_SET`） |
 | `redirected_from` | `redirectedFrom` | `read_url` が転送先を断ったとき |
 
-012 の本文は「6 項目」と書いていますが、0.36.1 の実装は `redirected_from` も含めた 7 項目を旧名で返しています（`LEGACY_DETAIL_NAMES`）。この変更では 7 項目とも外し、012 の本文にも 7 つを並べます。
+012 の本文は「6 項目」と書いていますが、0.36.1 の実装は `redirected_from` も含めた 7 項目を旧名で返しています（`LEGACY_DETAIL_NAMES`）。この変更では 7 項目とも外します。
 
-既存の要求のうち、本文や Scenario に旧名を書いているものを、新しい名前に書き替えます（`error-detail-camel-case` の proposal が「旧名を外す変更で書き替える」と予告した 6 つと、read-url の 003）。
+012 は「移行の版では旧名でも返す」ための要求なので、REMOVED にし、「`detail` の項目名は camelCase だけで書く」を新しい ID の 013 として足します。012 を MODIFIED にしないのは、Scenario の名前（「新しい名前と旧名の両方で返す」）が変わり、`openspec validate --strict` が MODIFIED での Scenario の入れ替えを止めるためです。
 
-- common-errors: 009・011・012
+既存の要求のうち、本文や Scenario に旧名を書いているものを、新しい名前に書き替えます（`error-detail-camel-case` の proposal が「旧名を外す変更で書き替える」と予告した 6 つと、read-url の 003。計 7 つ）。
+
+- common-errors: 009・011
 - locations: 003・004
 - read-url: 003・004
 - render-page: 004
@@ -65,7 +67,7 @@ targets: [common-errors, locations, read-url, render-page]
 
 ## Capabilities
 
-- `common-errors`（MODIFIED: 009・011・012）
+- `common-errors`（MODIFIED: 009・011、REMOVED: 012、ADDED: 013）
 - `locations`（MODIFIED: 003・004）
 - `read-url`（MODIFIED: 003・004）
 - `render-page`（MODIFIED: 004）

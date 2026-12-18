@@ -103,8 +103,9 @@
 - **WHEN** `PDF_READER_MAX_FILE_SIZE_MB` を `4096` にして、2 GiB を超える PDF を `summarize` に渡す
 - **THEN** `code` は `FILE_TOO_LARGE` で、本文に `INTERNAL_ERROR` を含まず、`next_actions` の `action` は `read_text`
 
+## ADDED Requirements
 
-### Requirement: SPEC-READER-COMMON-ERRORS-012 detail の項目名は camelCase だけで書く
+### Requirement: SPEC-READER-COMMON-ERRORS-013 detail の項目名は camelCase だけで書く
 
 エラー応答の `detail` の中の項目名は camelCase で書く（SHALL）。pdf-verify-mcp・pdf-writer-mcp と同じ意味の項目には同じ名前を使う（`inputDirs`・`outputDir`・`configPath`・`sizeBytes`・`limitBytes`・`envVar`）（SHALL）。0.36.x で新しい名前と並べて返していた旧名（`input_dirs`・`output_dir`・`config_path`・`size_bytes`・`limit_bytes`・`env_var`・`redirected_from`）は返さない（SHALL）。最上位の項目（`next_actions` を含む）と `next_actions[].example` のキーは変えない（SHALL）。
 
@@ -127,3 +128,10 @@
 
 - **WHEN** 上の `FILE_TOO_LARGE` の `next_actions` を読む
 - **THEN** 1 つ目の `example` のキーは `file_path` と `pages` で、`filePath` は無い
+
+## REMOVED Requirements
+
+### Requirement: SPEC-READER-COMMON-ERRORS-012 detail の項目名は camelCase で書き、移行の版では旧名でも返す
+
+**Reason**: 移行の版（0.36.x）のための要求で、旧名を外したので役目を終えた。
+**Migration**: SPEC-READER-COMMON-ERRORS-013 に移す。`detail` は camelCase の名前だけで読む。

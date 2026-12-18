@@ -5,7 +5,7 @@
 
 ## 2. 受入テストを先に書く
 
-- [ ] 2.1 SPEC-READER-COMMON-ERRORS-012 の 4 件を、新しい名前だけがあり旧名が無いことを見る形に書き替え、落ちることを確かめる
+- [ ] 2.1 SPEC-READER-COMMON-ERRORS-012 のテスト 4 件を 013 に置き換え（新しい名前だけがあり旧名が無いことを見る）、落ちることを確かめる。012 の ID はテストから外す
 - [ ] 2.2 旧名を見ている既存のテスト（`tests/e2e/26-file-size-limit.test.ts`・`27-read-once.test.ts`・`31-read-url-destination.test.ts`・`32-locations.test.ts`）を新しい名前に書き替える。describe / it の名前の仕様 ID と Scenario 名は、MODIFIED の本文に合わせる。期待値は名前だけを変える
 
 ## 3. 実装
