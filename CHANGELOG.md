@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.39.0] - proposed
+## [0.39.0] - 2026-12-19
 
-Version proposed: 0.39.0 (minor). Every tool. Added the capability `argument-names` with
+Minor release. Every tool. Added the capability `argument-names` with
 `SPEC-READER-ARGUMENT-NAMES-001` to `-004`, and changed the argument names in the requirements of
 `common-errors`, `extract-structured-text`, `get-page-count`, `inspect-catalog`, `locations` and
 `response-limit`. OpenSpec change `camel-case-arguments` (#103, pdf-agent-stack#75).
@@ -45,10 +45,9 @@ Version proposed: 0.39.0 (minor). Every tool. Added the capability `argument-nam
     handler, so the old names are moved to the new ones inside the schema's validation step
     (`src/tools/legacy-arguments.ts`); the JSON Schema shown by `tools/list` is the original one.
 
-## [0.38.0] - proposed
+## [0.38.0] - 2026-12-18
 
-Version proposed: 0.38.0 (minor; 0.37.0 was released without this change). `inspect_annotations`
-only. Added the capability `inspect-annotations` with `SPEC-READER-INSPECT-ANNOTATIONS-001` and
+Minor release (0.37.0 was released without this change). `inspect_annotations` only. Added the capability `inspect-annotations` with `SPEC-READER-INSPECT-ANNOTATIONS-001` and
 `-002`. OpenSpec change `annotation-flags` (#101, #95).
 
 ### Fixed
@@ -78,10 +77,9 @@ only. Added the capability `inspect-annotations` with `SPEC-READER-INSPECT-ANNOT
 - The Markdown response lists the annotations that their flags keep off the screen (Invisible,
   Hidden, NoView) in a table "Not Shown on Screen".
 
-## [0.37.0] - proposed
+## [0.37.0] - 2026-12-18
 
-Version proposed: 0.37.0 (minor; not yet decided by the maintainer — `package.json` still says
-0.36.1). Error responses only. Removed `SPEC-READER-COMMON-ERRORS-012`, added `-013`, and
+Minor release. Error responses only. Removed `SPEC-READER-COMMON-ERRORS-012`, added `-013`, and
 rewrote the field names in `SPEC-READER-COMMON-ERRORS-009`, `-011`, `SPEC-READER-LOCATIONS-003`,
 `-004`, `SPEC-READER-READ-URL-003`, `-004` and `SPEC-READER-RENDER-PAGE-004`. OpenSpec change
 `remove-legacy-detail-names` (#99, pdf-agent-stack#67).
@@ -97,10 +95,9 @@ rewrote the field names in `SPEC-READER-COMMON-ERRORS-009`, `-011`, `SPEC-READER
   - `next_actions[].example` keeps the argument names (`file_path`, `pages`); tool arguments
     are a separate change (pdf-agent-stack#75).
 
-## [0.36.1] - proposed
+## [0.36.1] - 2026-12-14
 
-Version decided by the maintainer: 0.36.1 (`package.json` still says 0.36.0). Error responses
-only. Added `SPEC-READER-COMMON-ERRORS-012`; changed `SPEC-READER-COMMON-ERRORS-009` and `-011`.
+Patch release. Error responses only. Added `SPEC-READER-COMMON-ERRORS-012`; changed `SPEC-READER-COMMON-ERRORS-009` and `-011`.
 OpenSpec changes `file-too-large-exact-bytes` (#86) and `error-detail-camel-case`
 (pdf-agent-stack#67).
 
@@ -138,10 +135,9 @@ OpenSpec changes `file-too-large-exact-bytes` (#86) and `error-detail-camel-case
 - The A/B run of `scripts/golden.mjs` over the corpus (the corpus is not in the environment the
   change was made in).
 
-## [0.36.0] - proposed
+## [0.36.0] - 2026-12-13
 
-Proposed version: 0.36.0 (the maintainer decides; `package.json` still says 0.35.2). One new
-tool and one added field. New capability `inspect-struct-parents`
+Minor release. One new tool and one added field. New capability `inspect-struct-parents`
 (`SPEC-READER-INSPECT-STRUCT-PARENTS-001`–`006`), added `SPEC-READER-INSPECT-TAGS-003`, and
 `SPEC-READER-TOOLS-LIST-003` in place of `-001`. OpenSpec change `inspect-struct-parents` (#87).
 
@@ -186,10 +182,9 @@ tool and one added field. New capability `inspect-struct-parents`
   ways — not looking keys up, not descending into form XObjects, not adding `next`, counting by
   scanning every object — 3, 1, 2 and 2 of them fail.
 
-## [0.35.2] - proposed
+## [0.35.2] - 2026-12-13
 
-Proposed version: 0.35.2 (the maintainer decides; `package.json` still says 0.35.1). Dependency
-update only: **normativepdf 0.10.0 → 0.12.0** and **@normativepdf/recover ^0.2.0 → ^0.2.1**.
+Patch release. Dependency update only: **normativepdf 0.10.0 → 0.12.0** and **@normativepdf/recover ^0.2.0 → ^0.2.1**.
 No tool, argument or response changes. No OpenSpec change.
 
 ### Changed
