@@ -32,7 +32,7 @@ function specimen(name: string, spec: MetadataSpecimen): string {
 async function metadata(path: string, format: 'json' | 'markdown' = 'json'): Promise<any> {
   const result = (await client.callTool({
     name: 'get_metadata',
-    arguments: { file_path: path, response_format: format },
+    arguments: { filePath: path, responseFormat: format },
   })) as { isError?: boolean; content: Array<{ type: string; text?: string }> };
   const text = result.content.find((c) => c.type === 'text')?.text ?? '';
   expect(result.isError, text).not.toBe(true);

@@ -34,12 +34,12 @@ This answers "what is the text of the H1?" — which read_text (flat, coordinate
 inspect_tags (structure, no text) and extract_tables (text, tables only) each cannot.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range ("1-5", "3", "1,3,5-7"). Omit for all pages.
     An element that touches the range is returned whole, even if it continues outside it.
   - roles (string[], optional): Structure types to include, e.g. ["H1","H2"] for an outline
-  - include_bbox (boolean): Also report where each element is drawn (default: false)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - includeBbox (boolean): Also report where each element is drawn (default: false)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   isTagged, the document language, and a flat list of elements in logical content order.
@@ -70,7 +70,7 @@ Key properties:
   - Artifacts (page numbers, running heads) are excluded: §14.8.2.5 NOTE 3 puts them
     outside the logical content order.
 
-With include_bbox (answers "where is this paragraph?", so an annotation can be placed on it):
+With includeBbox (answers "where is this paragraph?", so an annotation can be placed on it):
   Each element gains boxes — ONE RECTANGLE PER PAGE, because an element that spans pages
   has no single rectangle. Each is { page, rect: {x1,y1,x2,y2}, basis } in PDF default user
   space (origin bottom-left, pt, already normalised), which is exactly what pdf-writer-mcp
@@ -103,11 +103,11 @@ order, so a guess could not be trusted. To add a structure scaffold, use pdf-wri
 ensure_tagged and retry.
 
 Examples:
-  - Extract a document outline: { file_path: "/doc.pdf", roles: ["H1","H2","H3"] }
-  - Get content for reflow / conversion, structure preserved: { file_path: "/doc.pdf" }
-  - Read the text of a specific section's pages: { file_path: "/doc.pdf", pages: "4-6" }
+  - Extract a document outline: { filePath: "/doc.pdf", roles: ["H1","H2","H3"] }
+  - Get content for reflow / conversion, structure preserved: { filePath: "/doc.pdf" }
+  - Read the text of a specific section's pages: { filePath: "/doc.pdf", pages: "4-6" }
   - Find where to put an annotation:
-    { file_path: "/doc.pdf", roles: ["P"], include_bbox: true } → hand a box straight to
+    { filePath: "/doc.pdf", roles: ["P"], includeBbox: true } → hand a box straight to
     pdf-writer-mcp add_annotation. To go the other way, from an object number a diff
     reported to a rectangle, use locate_objects.`,
       inputSchema: ExtractStructuredTextSchema,
@@ -122,7 +122,7 @@ Examples:
       // pages が無ければ全ページの文字を読み、ファイル全体を読む。pages があれば、返す要素の
       // 文字が載っているページだけを範囲ごとに読む（SPEC-READER-COMMON-ERRORS-009・011、#67）
       if (params.pages === undefined) {
-        const refused = await refuseIfWholeReadTooLarge(params.file_path);
+        const refused = await refuseIfWholeReadTooLarge(params.filePath);
         if (refused) return refused;
       }
       // 🔴 構造木の読み取りと §9.10.1 の観測は別々に失敗しうる。
@@ -132,16 +132,16 @@ Examples:
         scope,
       } = await bothHalves(
         () =>
-          extractStructuredText(params.file_path, {
+          extractStructuredText(params.filePath, {
             pages: params.pages,
             roles: params.roles,
-            includeBbox: params.include_bbox,
+            includeBbox: params.includeBbox,
           }),
         // #21: logical order does not make characters convertible. A tagged
         // page drawn with an Identity-H font that has no /ToUnicode returns a
         // correct tree over unreadable text, and that has to be visible here
         // too — otherwise this is the one path that still hides it.
-        () => observeExtractability(params.file_path, params.pages),
+        () => observeExtractability(params.filePath, params.pages),
       );
 
       if (!structured.ok && !observation.ok) {
@@ -164,7 +164,7 @@ Examples:
         : { scope, isTagged: null, lang: null, elements: null, extractability: observations };
 
       const text =
-        params.response_format === ResponseFormat.JSON
+        params.responseFormat === ResponseFormat.JSON
           ? formatJsonWithinLimit(result, {
               hint: pagesHint(
                 'extract_structured_text',

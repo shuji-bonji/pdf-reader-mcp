@@ -22,8 +22,8 @@ export function registerInspectSignatures(server: McpServer): void {
       description: `Examine digital signature fields in a PDF document.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Total signature field count, signed/unsigned breakdown, and details for each field (signer name, reason, location, signing time, filter/subFilter).
@@ -44,10 +44,10 @@ Examples:
     },
     async (params: InspectSignaturesInput) => {
       try {
-        const analysis = await analyzeSignatures(params.file_path);
+        const analysis = await analyzeSignatures(params.filePath);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_signatures') })
             : truncateMarkdown(
                 formatSignaturesMarkdown(analysis),

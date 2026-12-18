@@ -62,7 +62,7 @@ What it does NOT do:
     server keeps them apart.
 
 It DOES map content to coordinates: locate_objects turns an object number into a page and a
-rectangle, and extract_structured_text with include_bbox does the same for a structure element.
+rectangle, and extract_structured_text with includeBbox does the same for a structure element.
 Both answer in the form pdf-writer-mcp add_annotation takes, so "annotate the thing that
 changed" needs no coordinate conversion in between. Every rectangle names its basis — a
 measurement and a rectangle the file merely declares are not the same claim.

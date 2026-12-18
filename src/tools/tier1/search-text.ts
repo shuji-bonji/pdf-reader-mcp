@@ -23,19 +23,19 @@ Case-insensitive search across all or specified pages. Each match includes the p
 The search runs over the same text \`read_text\` returns, so \`/ActualText\` replacements (ISO 32000-2 §14.9.4) match: a word carried as ActualText (ligature substitutes, hyphenation fixes) is found under the spelling a viewer shows, not under its glyph form. Rarely, a page's marked content cannot be aligned with the extracted text and the replacement is left unresolved; when that happens on a search with no hits, the result carries a \`note\` naming those pages.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - query (string): Text to search for (case-insensitive, 1-500 chars)
   - pages (string, optional): Page range to search. Omit for all pages.
-  - context_chars (number): Characters of context before/after match (default: 80)
-  - max_results (number): Maximum matches to return (default: 20, max: 100)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - contextChars (number): Characters of context before/after match (default: 80)
+  - maxResults (number): Maximum matches to return (default: 20, max: 100)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers.
 
 Examples:
-  - Search entire PDF: { file_path: "/path/to/doc.pdf", query: "digital signature" }
-  - Search specific pages: { file_path: "/path/to/doc.pdf", query: "error", pages: "1-10" }`,
+  - Search entire PDF: { filePath: "/path/to/doc.pdf", query: "digital signature" }
+  - Search specific pages: { filePath: "/path/to/doc.pdf", query: "error", pages: "1-10" }`,
       inputSchema: SearchTextSchema,
       annotations: {
         readOnlyHint: true,
@@ -47,7 +47,7 @@ Examples:
     async (params: SearchTextInput) => {
       // pages が無ければ全ページを回り、ファイル全体を読む（SPEC-READER-COMMON-ERRORS-009・011）
       if (params.pages === undefined) {
-        const refused = await refuseIfWholeReadTooLarge(params.file_path);
+        const refused = await refuseIfWholeReadTooLarge(params.filePath);
         if (refused) return refused;
       }
       // 🔴 検索と観測は別々に失敗しうる。Promise.all に入れると、先に失敗した
@@ -57,10 +57,10 @@ Examples:
         observation,
         scope,
       } = await bothHalves(
-        () => searchText(params.file_path, params.query, params.context_chars, params.pages),
+        () => searchText(params.filePath, params.query, params.contextChars, params.pages),
         // #21: zero hits on a page whose characters do not convert to Unicode
         // is "not found in what could be read", not "not in the document".
-        () => observeExtractability(params.file_path, params.pages),
+        () => observeExtractability(params.filePath, params.pages),
       );
 
       if (!search.ok && !observation.ok) {
@@ -82,8 +82,8 @@ Examples:
       const unresolvedPages = search.ok ? search.value.unresolvedPages : [];
       const unresolvedReason = search.ok ? search.value.unresolvedReason : undefined;
 
-      const truncated = allMatches === null ? null : allMatches.length > params.max_results;
-      const matches = allMatches === null ? null : allMatches.slice(0, params.max_results);
+      const truncated = allMatches === null ? null : allMatches.length > params.maxResults;
+      const matches = allMatches === null ? null : allMatches.slice(0, params.maxResults);
 
       const result: SearchResult = {
         scope,
@@ -127,7 +127,7 @@ Examples:
       }
 
       const text =
-        params.response_format === ResponseFormat.JSON
+        params.responseFormat === ResponseFormat.JSON
           ? JSON.stringify(result, null, 2)
           : [...formatReadingScope(scope), '', formatSearchResultMarkdown(result)].join('\n');
 

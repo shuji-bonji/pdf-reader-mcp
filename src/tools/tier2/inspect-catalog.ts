@@ -22,11 +22,11 @@ export function registerInspectCatalog(server: McpServer): void {
       description: `List the document-level components hanging off the catalog dictionary (ISO 32000-2 §7.7.2, Table 29) — the parts of a PDF that are not page content and that page-oriented readers drop: bookmarks, layers, attachments, the XMP packet, and the actions that run when the document is opened.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - max_outline_items (integer, 1-500, default 50): how many bookmark items to list (count and depth cover the whole tree)
-  - outline_start (integer, 1-10000, default 1): the bookmark item to start at, counted from 1 in document order. A response cut at the length limit names the value that continues the list
-  - include_xmp (boolean, default false): also return the XMP packet text (capped at 64 KiB)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - maxOutlineItems (integer, 1-500, default 50): how many bookmark items to list (count and depth cover the whole tree)
+  - outlineStart (integer, 1-10000, default 1): the bookmark item to start at, counted from 1 in document order. A response cut at the length limit names the value that continues the list
+  - includeXmp (boolean, default false): also return the XMP packet text (capped at 64 KiB)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns, per entry:
   - outlines (/Outlines, §12.3.3): item count, depth, start (the position of the first item returned), and the items from there with title and target page. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
@@ -57,15 +57,15 @@ Examples:
     },
     async (params: InspectCatalogInput) => {
       try {
-        const inventory = await inspectCatalog(params.file_path, {
-          maxOutlineItems: params.max_outline_items,
-          outlineStart: params.outline_start,
+        const inventory = await inspectCatalog(params.filePath, {
+          maxOutlineItems: params.maxOutlineItems,
+          outlineStart: params.outlineStart,
         });
-        const output = applyXmpPolicy(inventory, params.include_xmp);
+        const output = applyXmpPolicy(inventory, params.includeXmp);
 
         const text =
-          params.response_format === ResponseFormat.JSON
-            ? formatJsonWithinLimit(output, { hint: catalogHint(params.outline_start) })
+          params.responseFormat === ResponseFormat.JSON
+            ? formatJsonWithinLimit(output, { hint: catalogHint(params.outlineStart) })
             : truncateMarkdown(formatCatalogMarkdown(output), CATALOG_MARKDOWN_HINT).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {

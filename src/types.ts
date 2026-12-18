@@ -187,7 +187,7 @@ export interface ExtractedImage {
   mimeType: string;
   /** Size in bytes of the encoded image, before base64. */
   encodedBytes: number;
-  /** True when `max_width` / `max_height` reduced the image. */
+  /** True when `maxWidth` / `maxHeight` reduced the image. */
   downscaled: boolean;
   /** Base64 of a complete PNG or JPEG file — not raw pixels. */
   dataBase64: string;
@@ -367,20 +367,20 @@ export interface StructuredElement {
   /**
    * Where this element is drawn, one rectangle per page (Issue #20, stage 2).
    *
-   * Present only when `include_bbox` was requested AND a rectangle could be
+   * Present only when `includeBbox` was requested AND a rectangle could be
    * arrived at. An array, not a rectangle: an element that spans pages has no
    * single rectangle, and merging them would place content on a page it is not on.
    */
   boxes?: ElementBox[];
   /**
    * Why there is no rectangle, or what the returned one does and does not cover.
-   * Present only when `include_bbox` was requested and something has to be said.
+   * Present only when `includeBbox` was requested and something has to be said.
    */
   boxNote?: string;
   /**
    * Pages of this element outside the `pages` range, whose rectangles were not measured
    * (#76), in the form `pages` takes (`"1-3,7"`). Present only when both `pages` and
-   * `include_bbox` were given and the element reaches past the range.
+   * `includeBbox` were given and the element reaches past the range.
    */
   boxesOmittedPages?: string;
 }
@@ -434,7 +434,7 @@ export interface StructuredTextResult {
   extractability?: PageExtractability[];
   /** Why extraction is not possible, when `isTagged` is false. */
   note?: string;
-  /** What the rectangles do and do not mean. Present only when `include_bbox`. */
+  /** What the rectangles do and do not mean. Present only when `includeBbox`. */
   bboxNotes?: string[];
 }
 
@@ -768,7 +768,7 @@ export type XmpMetadataInfo =
       /** Every `xmlns:` declaration in the packet, so a caller can see which vocabularies are present. */
       namespaces: { prefix: string; uri: string }[];
       declarations: XmpDeclarations;
-      /** The packet text. Present from the service; dropped from the tool output unless `include_xmp` is set. */
+      /** The packet text. Present from the service; dropped from the tool output unless `includeXmp` is set. */
       xml?: string;
     }
   | { status: 'unreadable'; reason: string };
@@ -808,9 +808,9 @@ export interface OutlinesInfo {
   /** All items in the tree, counted by walking `/First` / `/Next` (not `/Count`, which may be wrong). */
   count: number;
   maxDepth: number;
-  /** Up to `max_outline_items` items in document order, starting at item `start`. */
+  /** Up to `maxOutlineItems` items in document order, starting at item `start`. */
   items: OutlineItemInfo[];
-  /** The position of `items[0]` in document order, counted from 1 (`outline_start`). */
+  /** The position of `items[0]` in document order, counted from 1 (`outlineStart`). */
   start: number;
   /** Items remain after the last one returned. */
   truncated: boolean;

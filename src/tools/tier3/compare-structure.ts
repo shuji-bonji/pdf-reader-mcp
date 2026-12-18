@@ -22,9 +22,9 @@ export function registerCompareStructure(server: McpServer): void {
       description: `Compare the internal structures of two PDF documents and identify differences.
 
 Args:
-  - file_path_1 (string): Path to the first PDF file (absolute, or relative to the input / output folders)
-  - file_path_2 (string): Path to the second PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath1 (string): Path to the first PDF file (absolute, or relative to the input / output folders)
+  - filePath2 (string): Path to the second PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Structural comparison including: property-by-property diff (page count, PDF version, encryption, tagged status, object counts, page dimensions, file size, catalog entries, signatures), font comparison (fonts unique to each file and shared fonts), and a summary.
@@ -46,12 +46,12 @@ Examples:
     async (params: CompareStructureInput) => {
       try {
         // 引数の名前を本文に出すため、ここで先に確かめる（0.35.0。許可フォルダーの検査を含む）
-        validatePdfPath(params.file_path_1, 'file_path_1');
-        validatePdfPath(params.file_path_2, 'file_path_2');
-        const result = await compareStructure(params.file_path_1, params.file_path_2);
+        validatePdfPath(params.filePath1, 'filePath1');
+        validatePdfPath(params.filePath2, 'filePath2');
+        const result = await compareStructure(params.filePath1, params.filePath2);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(result, { hint: noNarrowingHint('compare_structure') })
             : truncateMarkdown(
                 formatCompareStructureMarkdown(result),

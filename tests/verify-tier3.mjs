@@ -76,9 +76,9 @@ async function main() {
   {
     const text = getText(
       await callTool('compare_structure', {
-        file_path_1: SIMPLE_PDF,
-        file_path_2: ANNOTATED_PDF,
-        response_format: 'json',
+        filePath1: SIMPLE_PDF,
+        filePath2: ANNOTATED_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -111,9 +111,9 @@ async function main() {
   {
     const text = getText(
       await callTool('compare_structure', {
-        file_path_1: SIMPLE_PDF,
-        file_path_2: ANNOTATED_PDF,
-        response_format: 'markdown',
+        filePath1: SIMPLE_PDF,
+        filePath2: ANNOTATED_PDF,
+        responseFormat: 'markdown',
       }),
     );
     record(
@@ -141,9 +141,9 @@ async function main() {
   {
     const text = getText(
       await callTool('compare_structure', {
-        file_path_1: SIMPLE_PDF,
-        file_path_2: SIMPLE_PDF,
-        response_format: 'json',
+        filePath1: SIMPLE_PDF,
+        filePath2: SIMPLE_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -165,8 +165,8 @@ async function main() {
   {
     const text = getText(
       await callTool('compare_structure', {
-        file_path_1: '/nonexistent.pdf',
-        file_path_2: SIMPLE_PDF,
+        filePath1: '/nonexistent.pdf',
+        filePath2: SIMPLE_PDF,
       }),
     );
     record(

@@ -34,7 +34,7 @@ export const XMP_NAMESPACES = {
   tdm: ['http://www.w3.org/ns/tdmrep/', 'http://www.w3.org/ns/tdmrep#'],
 } as const;
 
-/** `include_xmp` で本体を返すときの上限（バイト）。XMP は通常数 KB、パケット全体でも数十 KB。 */
+/** `includeXmp` で本体を返すときの上限（バイト）。XMP は通常数 KB、パケット全体でも数十 KB。 */
 export const XMP_RETURN_LIMIT = 65_536;
 
 /**

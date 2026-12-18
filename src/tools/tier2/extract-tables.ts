@@ -39,9 +39,9 @@ NOTE 2) — \`pages\` is an array, and a table touching the requested page range
 returned whole. Cell text honours \`/ActualText\` replacements (§14.9.4).
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Markdown — \`# Extracted Tables\` summary block followed by one
@@ -73,12 +73,12 @@ Examples:
     async (params: ExtractTablesInput) => {
       // 構造木を読むために、pages の有無にかかわらずファイル全体を読む
       // （SPEC-READER-COMMON-ERRORS-009・011）
-      const refused = await refuseIfWholeReadTooLarge(params.file_path);
+      const refused = await refuseIfWholeReadTooLarge(params.filePath);
       if (refused) return refused;
       try {
-        const result = await extractTables(params.file_path, params.pages);
+        const result = await extractTables(params.filePath, params.pages);
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(result, { hint: pagesHint('extract_tables'), pageKeyed: true })
             : truncateMarkdown(formatTablesMarkdown(result), pagesMarkdownHint('extract_tables'))
                 .text;

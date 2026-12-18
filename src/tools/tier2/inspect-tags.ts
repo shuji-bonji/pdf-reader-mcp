@@ -22,8 +22,8 @@ export function registerInspectTags(server: McpServer): void {
       description: `Analyze the Tagged PDF structure tree for accessibility assessment.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Whether the PDF is tagged, the structure tree hierarchy with roles, max nesting depth, total element count, and role distribution (e.g., Document, P, H1, Table, Figure).
@@ -43,10 +43,10 @@ Examples:
     },
     async (params: InspectTagsInput) => {
       try {
-        const analysis = await analyzeTags(params.file_path);
+        const analysis = await analyzeTags(params.filePath);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_tags') })
             : truncateMarkdown(
                 formatTagsMarkdown(analysis),

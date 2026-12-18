@@ -22,8 +22,8 @@ export function registerInspectStructure(server: McpServer): void {
       description: `Examine PDF internal object structure including catalog entries, page tree, and object statistics.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Catalog entries (keys and COS types), page tree info (page count, MediaBox samples), object statistics, and encryption status.
@@ -49,10 +49,10 @@ Examples:
     },
     async (params: InspectStructureInput) => {
       try {
-        const analysis = await analyzeStructure(params.file_path);
+        const analysis = await analyzeStructure(params.filePath);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_structure') })
             : truncateMarkdown(
                 formatStructureMarkdown(analysis),

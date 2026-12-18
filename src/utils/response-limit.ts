@@ -450,29 +450,29 @@ export function pagesHint(tool: string, narrowing?: string): TruncationHint {
 
 /** `pages` の引数を持つツールの Markdown の注記。 */
 export function pagesMarkdownHint(tool: string): string {
-  return `Call ${tool} again with a narrower pages range. With response_format: "json" the response is cut at an element boundary and names the pages it did not return.`;
+  return `Call ${tool} again with a narrower pages range. With responseFormat: "json" the response is cut at an element boundary and names the pages it did not return.`;
 }
 
 /**
- * inspect_catalog。続きを取る `outline_start` と、しおりの件数の引数を案内する（#75）。
- * `start` は、この応答の `outline_start`（`items[0]` の番号）。
+ * inspect_catalog。続きを取る `outlineStart` と、しおりの件数の引数を案内する（#75）。
+ * `start` は、この応答の `outlineStart`（`items[0]` の番号）。
  */
 export function catalogHint(start: number): TruncationHint {
   return (t) =>
     t.path === 'outlines.items' && t.returned !== undefined
-      ? `The bookmark list was cut after ${t.returned} of ${t.total} items. Pass outline_start: ${start + t.returned} to continue from the next item, or max_outline_items: ${t.returned} for a response that is not cut.`
+      ? `The bookmark list was cut after ${t.returned} of ${t.total} items. Pass outlineStart: ${start + t.returned} to continue from the next item, or maxOutlineItems: ${t.returned} for a response that is not cut.`
       : 'inspect_catalog has no argument that narrows this part of its output; the list above is complete up to the cut.';
 }
 
 export const CATALOG_MARKDOWN_HINT =
-  'Pass outline_start to begin later in the bookmark list, or a smaller max_outline_items for a response that is not cut. With response_format: "json" the response is cut at an item boundary and names the outline_start that continues the list.';
+  'Pass outlineStart to begin later in the bookmark list, or a smaller maxOutlineItems for a response that is not cut. With responseFormat: "json" the response is cut at an item boundary and names the outlineStart that continues the list.';
 
 /** locate_objects。渡すオブジェクト番号を減らす手を案内する。 */
 export const locateObjectsHint: TruncationHint = (t) =>
-  `Call locate_objects again with fewer object_numbers${t.returned !== undefined ? ` (${t.returned} of ${t.total} fitted)` : ''}.`;
+  `Call locate_objects again with fewer objectNumbers${t.returned !== undefined ? ` (${t.returned} of ${t.total} fitted)` : ''}.`;
 
 export const LOCATE_OBJECTS_MARKDOWN_HINT =
-  'Call locate_objects again with fewer object_numbers. With response_format: "json" the response is cut at an item boundary and states how many items it returned.';
+  'Call locate_objects again with fewer objectNumbers. With responseFormat: "json" the response is cut at an item boundary and states how many items it returned.';
 
 /** 出力を絞る引数を持たないツール。取る手が無いことを書く。 */
 export function noNarrowingHint(tool: string): TruncationHint {
@@ -482,5 +482,5 @@ export function noNarrowingHint(tool: string): TruncationHint {
 
 /** 出力を絞る引数を持たないツールの Markdown の注記。 */
 export function noNarrowingMarkdownHint(tool: string): string {
-  return `${tool} has no argument that narrows its output. With response_format: "json" the response is cut at an item boundary and states how many items it returned.`;
+  return `${tool} has no argument that narrows its output. With responseFormat: "json" the response is cut at an item boundary and states how many items it returned.`;
 }

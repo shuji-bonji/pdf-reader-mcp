@@ -231,7 +231,7 @@ introduced_by: family-error-contract
 
 これ以外の、範囲ごとに読む読み（`get_page_count`・`get_metadata`・`inspect_catalog`・`inspect_fonts`・`inspect_signatures`・`inspect_tags`・`locate_objects`・`render_page`、`pages` を渡した `read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text`）には上限を当てない（SHALL）。これらのツールのメモリーは、ファイルの大きさにかかわらず変わらない（#59。1 GiB と 2.5 GiB の詰め物で、どちらも約 150 MiB）。`pages` に多くのページを渡したときは、文字の抽出の部品が読んだ範囲の合計だけメモリーを使うが、上限は当てない（利用者が明示した読みであるため）。全体を読む読みはファイルの約 1.1 倍、全オブジェクトを解析する読みは約 2.1 倍を使う。
 
-上限を超えたときの `FILE_TOO_LARGE` は、`error` にファイルの大きさとそのときの上限を書き、`hint` に上限を変える環境変数の名前と、上限が当たるのはファイル全体を読む読みだけであることを書き、`detail` に `sizeBytes`・`limitBytes`・`envVar` を書く（SHALL）。`error` に書く大きさと上限は、`detail.sizeBytes`・`detail.limitBytes` と同じバイト数（3 桁ごとにコンマで区切る）で書き、MiB に直した概数は括弧に入れて添える（SHALL）。概数だけを書くと、限界をわずかに超えたファイルで大きさと限界が同じ数になり、超えていることが文から読めない。`next_actions` は `raise_size_limit`（`example.env` に、その環境変数と、このファイルが通る値）にする（SHALL）。`pages` を渡せば全体を読まずに済むツール（`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text`）を `pages` 無しで呼んで断るときは、`raise_size_limit` の前に、同じツールの名前を `action` にし、`example` に `file_path` と `pages`（`"1"`）を書いた手を置く（SHALL）。上限はこのサーバーが決めた値で、PDF の形式の制限ではない（ISO 32000-2 Annex C の C.1 は、規格がファイルの大きさを制限しないことと、処理系に実際上の限界があることを書いている。C.4 は、相互参照表が壊れた文書を、ファイルの全オブジェクトを走査して組み直せることを書いている）。
+上限を超えたときの `FILE_TOO_LARGE` は、`error` にファイルの大きさとそのときの上限を書き、`hint` に上限を変える環境変数の名前と、上限が当たるのはファイル全体を読む読みだけであることを書き、`detail` に `sizeBytes`・`limitBytes`・`envVar` を書く（SHALL）。`error` に書く大きさと上限は、`detail.sizeBytes`・`detail.limitBytes` と同じバイト数（3 桁ごとにコンマで区切る）で書き、MiB に直した概数は括弧に入れて添える（SHALL）。概数だけを書くと、限界をわずかに超えたファイルで大きさと限界が同じ数になり、超えていることが文から読めない。`next_actions` は `raise_size_limit`（`example.env` に、その環境変数と、このファイルが通る値）にする（SHALL）。`pages` を渡せば全体を読まずに済むツール（`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text`）を `pages` 無しで呼んで断るときは、`raise_size_limit` の前に、同じツールの名前を `action` にし、`example` に `filePath` と `pages`（`"1"`）を書いた手を置く（SHALL）。上限はこのサーバーが決めた値で、PDF の形式の制限ではない（ISO 32000-2 Annex C の C.1 は、規格がファイルの大きさを制限しないことと、処理系に実際上の限界があることを書いている。C.4 は、相互参照表が壊れた文書を、ファイルの全オブジェクトを走査して組み直せることを書いている）。
 
 #### Scenario: 上限を超えるファイルは実際の上限と大きさを書く
 
@@ -246,7 +246,7 @@ introduced_by: family-error-contract
 #### Scenario: pages を渡せば全体を読まずに済むツールは pages を渡す手を先に案内する
 
 - **WHEN** `PDF_READER_MAX_FILE_SIZE_MB` を `1` にして、1 MiB を超える PDF を `pages` 無しで `read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text`（タグ付きの PDF）のそれぞれに渡す
-- **THEN** `next_actions` は 2 つで、1 つ目の `action` はそのツールの名前、`example` は `file_path` とその PDF のパス・`pages` と `"1"` を含み、2 つ目の `action` は `raise_size_limit`
+- **THEN** `next_actions` は 2 つで、1 つ目の `action` はそのツールの名前、`example` は `filePath` とその PDF のパス・`pages` と `"1"` を含み、2 つ目の `action` は `raise_size_limit`
 
 #### Scenario: 案内された pages を渡すと同じ上限のまま読める
 
@@ -353,7 +353,7 @@ introduced_by: family-error-contract
 
 ### Requirement: SPEC-READER-COMMON-ERRORS-013 detail の項目名は camelCase だけで書く
 
-エラー応答の `detail` の中の項目名は camelCase で書く（SHALL）。pdf-verify-mcp・pdf-writer-mcp と同じ意味の項目には同じ名前を使う（`inputDirs`・`outputDir`・`configPath`・`sizeBytes`・`limitBytes`・`envVar`）（SHALL）。0.36.x で新しい名前と並べて返していた旧名（`input_dirs`・`output_dir`・`config_path`・`size_bytes`・`limit_bytes`・`env_var`・`redirected_from`）は返さない（SHALL）。最上位の項目（`next_actions` を含む）と `next_actions[].example` のキーは変えない（SHALL）。
+エラー応答の `detail` の中の項目名は camelCase で書く（SHALL）。pdf-verify-mcp・pdf-writer-mcp と同じ意味の項目には同じ名前を使う（`inputDirs`・`outputDir`・`configPath`・`sizeBytes`・`limitBytes`・`envVar`）（SHALL）。0.36.x で新しい名前と並べて返していた旧名（`input_dirs`・`output_dir`・`config_path`・`size_bytes`・`limit_bytes`・`env_var`・`redirected_from`）は返さない（SHALL）。最上位の項目（`next_actions` を含む）は変えない（SHALL）。`next_actions[].example` のキーは、そのツールの `tools/list` の `inputSchema` に出ている引数の名前と同じにする（SHALL。SPEC-READER-ARGUMENT-NAMES-001）。
 
 #### Scenario: FILE_TOO_LARGE は新しい名前だけを返す
 
@@ -373,4 +373,4 @@ introduced_by: family-error-contract
 #### Scenario: example のキーは引数の名前のまま
 
 - **WHEN** 上の `FILE_TOO_LARGE` の `next_actions` を読む
-- **THEN** 1 つ目の `example` のキーは `file_path` と `pages` で、`filePath` は無い
+- **THEN** 1 つ目の `example` のキーは `filePath` と `pages` で、`file_path` は無い

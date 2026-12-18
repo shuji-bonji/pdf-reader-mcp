@@ -81,12 +81,12 @@ async function createEmptyPdf(): Promise<void> {
 }
 
 /**
- * Untagged 2-column PDF for Issue #3 (`split_columns`) regression.
+ * Untagged 2-column PDF for Issue #3 (`splitColumns`) regression.
  *
  * Layout: A4 portrait, two columns sharing the page horizontally. Each
  * column has 4 lines stacked top-to-bottom. Y-coordinates are paired
  * across columns so that **plain Y-sort interleaves the columns**, while
- * `split_columns: 2` should restore left-then-right reading order.
+ * `splitColumns: 2` should restore left-then-right reading order.
  *
  *   LEFT-1                         RIGHT-1
  *   LEFT-2                         RIGHT-2
@@ -111,7 +111,7 @@ async function createTwoColumnPdf(): Promise<void> {
 
   doc.setTitle('Two-Column Test PDF');
   doc.setAuthor('pdf-reader-mcp');
-  doc.setSubject('Issue #3 split_columns regression fixture');
+  doc.setSubject('Issue #3 splitColumns regression fixture');
   doc.setCreator('pdf-lib');
 
   const bytes = await doc.save();

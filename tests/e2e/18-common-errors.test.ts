@@ -35,23 +35,23 @@ const JAPANESE = /[぀-ヿ㐀-鿿]/;
 
 /** ファイルを 1 つ（compare_structure は 2 つ）受け取る 17 ツールと、呼ぶのに要る引数 */
 const FILE_TOOLS: Record<string, (p: string) => Record<string, unknown>> = {
-  get_page_count: (p) => ({ file_path: p }),
-  get_metadata: (p) => ({ file_path: p }),
-  read_text: (p) => ({ file_path: p }),
-  search_text: (p) => ({ file_path: p, query: 'a' }),
-  read_images: (p) => ({ file_path: p }),
-  render_page: (p) => ({ file_path: p, pages: '1' }),
-  summarize: (p) => ({ file_path: p }),
-  inspect_structure: (p) => ({ file_path: p }),
-  inspect_catalog: (p) => ({ file_path: p }),
-  inspect_tags: (p) => ({ file_path: p }),
-  inspect_fonts: (p) => ({ file_path: p }),
-  inspect_annotations: (p) => ({ file_path: p }),
-  inspect_signatures: (p) => ({ file_path: p }),
-  extract_tables: (p) => ({ file_path: p }),
-  extract_structured_text: (p) => ({ file_path: p }),
-  locate_objects: (p) => ({ file_path: p, object_numbers: [1] }),
-  compare_structure: (p) => ({ file_path_1: p, file_path_2: p }),
+  get_page_count: (p) => ({ filePath: p }),
+  get_metadata: (p) => ({ filePath: p }),
+  read_text: (p) => ({ filePath: p }),
+  search_text: (p) => ({ filePath: p, query: 'a' }),
+  read_images: (p) => ({ filePath: p }),
+  render_page: (p) => ({ filePath: p, pages: '1' }),
+  summarize: (p) => ({ filePath: p }),
+  inspect_structure: (p) => ({ filePath: p }),
+  inspect_catalog: (p) => ({ filePath: p }),
+  inspect_tags: (p) => ({ filePath: p }),
+  inspect_fonts: (p) => ({ filePath: p }),
+  inspect_annotations: (p) => ({ filePath: p }),
+  inspect_signatures: (p) => ({ filePath: p }),
+  extract_tables: (p) => ({ filePath: p }),
+  extract_structured_text: (p) => ({ filePath: p }),
+  locate_objects: (p) => ({ filePath: p, objectNumbers: [1] }),
+  compare_structure: (p) => ({ filePath1: p, filePath2: p }),
 };
 
 let client: Client;
@@ -135,38 +135,38 @@ afterAll(async () => {
 
 describe('18 - common-errors', () => {
   it('SPEC-READER-COMMON-ERRORS-001 存在しないパスのエラーが形どおり', async () => {
-    const res = await call('get_page_count', { file_path: files.missing });
+    const res = await call('get_page_count', { filePath: files.missing });
     expect(res.isError).toBe(true);
     expect(shapeViolations(res.body)).toEqual([]);
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 存在しないパスは DOC_NOT_FOUND', async () => {
-    const res = await call('get_page_count', { file_path: files.missing });
+    const res = await call('get_page_count', { filePath: files.missing });
     expect(res.body.code).toBe('DOC_NOT_FOUND');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 相対パスは INVALID_ARGUMENT', async () => {
-    const res = await call('read_text', { file_path: '../relative/dir/file.pdf' });
+    const res = await call('read_text', { filePath: '../relative/dir/file.pdf' });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('INVALID_ARGUMENT');
     expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 見つからない相対パスは DOC_NOT_FOUND', async () => {
-    const res = await call('read_text', { file_path: 'relative/dir/no-such-file.pdf' });
+    const res = await call('read_text', { filePath: 'relative/dir/no-such-file.pdf' });
     expect(res.body.code).toBe('DOC_NOT_FOUND');
     expect(res.body.detail?.reason).toBe('NOT_FOUND_IN_LOCATIONS');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 読んでよい場所の外は INVALID_ARGUMENT', async () => {
-    const res = await call('read_text', { file_path: '/no-such-root/file.pdf' });
+    const res = await call('read_text', { filePath: '/no-such-root/file.pdf' });
     expect(res.body.code).toBe('INVALID_ARGUMENT');
     expect(res.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
   });
 
   it('SPEC-READER-COMMON-ERRORS-002 範囲外のページは INVALID_ARGUMENT', async () => {
-    const pages = Number((await call('get_page_count', { file_path: FIXTURES.simple })).text);
-    const res = await call('read_images', { file_path: FIXTURES.simple, pages: String(pages + 4) });
+    const pages = Number((await call('get_page_count', { filePath: FIXTURES.simple })).text);
+    const res = await call('read_images', { filePath: FIXTURES.simple, pages: String(pages + 4) });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('INVALID_ARGUMENT');
   });
@@ -192,30 +192,30 @@ describe('18 - common-errors', () => {
   }
 
   it('SPEC-READER-COMMON-ERRORS-004 引数の誤りは再試行できる', async () => {
-    const res = await call('get_page_count', { file_path: '/no-such-root/file.pdf' });
+    const res = await call('get_page_count', { filePath: '/no-such-root/file.pdf' });
     expect(res.body.retryable).toBe(true);
   });
 
   it('SPEC-READER-COMMON-ERRORS-004 存在しないパスは再試行できない', async () => {
-    const res = await call('get_page_count', { file_path: files.missing });
+    const res = await call('get_page_count', { filePath: files.missing });
     expect(res.body.retryable).toBe(false);
   });
 
   it('SPEC-READER-COMMON-ERRORS-004 文書の所見は再試行できない', async () => {
-    const res = await call('get_page_count', { file_path: files.notPdf });
+    const res = await call('get_page_count', { filePath: files.notPdf });
     expect(res.body.code).toBe('INVALID_PDF');
     expect(res.body.retryable).toBe(false);
   });
 
   it('SPEC-READER-COMMON-ERRORS-005 どの失敗の文も英語', async () => {
     const cases: Array<[string, Record<string, unknown>]> = [
-      ['get_page_count', { file_path: files.missing }],
-      ['get_page_count', { file_path: files.notPdf }],
-      ['get_page_count', { file_path: files.empty }],
-      ['get_page_count', { file_path: 'relative/file.pdf' }],
-      ['read_images', { file_path: FIXTURES.simple, pages: '999' }],
-      ['read_text', { file_path: files.encrypted }],
-      ['compare_structure', { file_path_1: FIXTURES.simple, file_path_2: files.notPdf }],
+      ['get_page_count', { filePath: files.missing }],
+      ['get_page_count', { filePath: files.notPdf }],
+      ['get_page_count', { filePath: files.empty }],
+      ['get_page_count', { filePath: 'relative/file.pdf' }],
+      ['read_images', { filePath: FIXTURES.simple, pages: '999' }],
+      ['read_text', { filePath: files.encrypted }],
+      ['compare_structure', { filePath1: FIXTURES.simple, filePath2: files.notPdf }],
       ['read_url', { url: `${origin}/missing.pdf` }],
     ];
     const japanese: string[] = [];
@@ -228,7 +228,7 @@ describe('18 - common-errors', () => {
   });
 
   it('SPEC-READER-COMMON-ERRORS-005 next_actions の action の値は変わらない', async () => {
-    const res = await call('get_page_count', { file_path: files.missing });
+    const res = await call('get_page_count', { filePath: files.missing });
     expect(res.body.next_actions[0].action).toBe('verify_file_path');
   });
 
@@ -241,7 +241,7 @@ describe('18 - common-errors', () => {
   });
 
   it('SPEC-READER-COMMON-ERRORS-006 暗号化文書のエラーは reader が受け取らないことを書く', async () => {
-    const res = await call('read_text', { file_path: files.encrypted });
+    const res = await call('read_text', { filePath: files.encrypted });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('ENCRYPTED_PDF');
     const hint: string = res.body.hint ?? '';

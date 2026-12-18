@@ -46,7 +46,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'get_page_count',
-      arguments: { file_path: SIMPLE_PDF },
+      arguments: { filePath: SIMPLE_PDF },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record('get_page_count', 'simple.pdf → 3 pages', text === '3', `got: ${text}`);
@@ -54,7 +54,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'get_page_count',
-      arguments: { file_path: EMPTY_PDF },
+      arguments: { filePath: EMPTY_PDF },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record('get_page_count', 'empty.pdf → 1 page', text === '1', `got: ${text}`);
@@ -65,7 +65,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'get_metadata',
-      arguments: { file_path: SIMPLE_PDF, response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const meta = JSON.parse(text);
@@ -88,7 +88,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'get_metadata',
-      arguments: { file_path: SIMPLE_PDF, response_format: 'markdown' },
+      arguments: { filePath: SIMPLE_PDF, responseFormat: 'markdown' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record(
@@ -110,7 +110,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'read_text',
-      arguments: { file_path: SIMPLE_PDF, pages: '1' },
+      arguments: { filePath: SIMPLE_PDF, pages: '1' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record('read_text', 'page 1: has title', text.includes('Hello PDF World'), `found title text`);
@@ -119,7 +119,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'read_text',
-      arguments: { file_path: SIMPLE_PDF, pages: '2-3', response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, pages: '2-3', responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const pages = JSON.parse(text);
@@ -140,7 +140,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'read_text',
-      arguments: { file_path: EMPTY_PDF },
+      arguments: { filePath: EMPTY_PDF },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record(
@@ -156,7 +156,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'search_text',
-      arguments: { file_path: SIMPLE_PDF, query: 'digital signatures', response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, query: 'digital signatures', responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const result = JSON.parse(text);
@@ -176,7 +176,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'search_text',
-      arguments: { file_path: SIMPLE_PDF, query: 'PDF', response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, query: 'PDF', responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const result = JSON.parse(text);
@@ -190,7 +190,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'search_text',
-      arguments: { file_path: SIMPLE_PDF, query: 'xyznonexistent', response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, query: 'xyznonexistent', responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const result = JSON.parse(text);
@@ -205,10 +205,10 @@ async function main() {
     const res = await client.callTool({
       name: 'search_text',
       arguments: {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'Page Two',
         pages: '2',
-        response_format: 'json',
+        responseFormat: 'json',
       },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
@@ -224,9 +224,9 @@ async function main() {
     const res = await client.callTool({
       name: 'search_text',
       arguments: {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'digital signatures',
-        response_format: 'markdown',
+        responseFormat: 'markdown',
       },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
@@ -243,7 +243,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'read_images',
-      arguments: { file_path: SIMPLE_PDF },
+      arguments: { filePath: SIMPLE_PDF },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record(
@@ -288,7 +288,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'summarize',
-      arguments: { file_path: SIMPLE_PDF, response_format: 'markdown' },
+      arguments: { filePath: SIMPLE_PDF, responseFormat: 'markdown' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record('summarize', 'markdown: has header', text.includes('# PDF Summary'), `has header`);
@@ -304,7 +304,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'summarize',
-      arguments: { file_path: SIMPLE_PDF, response_format: 'json' },
+      arguments: { filePath: SIMPLE_PDF, responseFormat: 'json' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     const summary = JSON.parse(text);
@@ -323,7 +323,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'get_page_count',
-      arguments: { file_path: '/nonexistent/path.pdf' },
+      arguments: { filePath: '/nonexistent/path.pdf' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record(
@@ -336,7 +336,7 @@ async function main() {
   {
     const res = await client.callTool({
       name: 'read_text',
-      arguments: { file_path: SIMPLE_PDF, pages: '99' },
+      arguments: { filePath: SIMPLE_PDF, pages: '99' },
     });
     const text = (res.content as { type: string; text: string }[])[0]?.text;
     record(

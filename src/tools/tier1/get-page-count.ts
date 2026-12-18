@@ -88,8 +88,8 @@ export function registerGetPageCount(server: McpServer): void {
 This is a lightweight operation that only reads the PDF header, not the full content.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   markdown (default) — the page count as a bare number, e.g. "126". This is the number the
@@ -113,7 +113,7 @@ Examples:
     },
     async (params: GetPageCountInput) => {
       try {
-        const doc = await loadDocument(params.file_path);
+        const doc = await loadDocument(params.filePath);
         let count: number;
         try {
           count = doc.numPages;
@@ -121,10 +121,10 @@ Examples:
           await doc.destroy();
         }
         // 既定は数値だけ（互換。SPEC-READER-GET-PAGE-COUNT-001）
-        if (params.response_format !== ResponseFormat.JSON) {
+        if (params.responseFormat !== ResponseFormat.JSON) {
           return { content: [{ type: 'text' as const, text: String(count) }] };
         }
-        const scope = await readPageCountScope(params.file_path);
+        const scope = await readPageCountScope(params.filePath);
         return {
           content: [
             { type: 'text' as const, text: JSON.stringify({ pageCount: count, scope }, null, 2) },

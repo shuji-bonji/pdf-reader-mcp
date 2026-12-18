@@ -151,7 +151,7 @@ describe('26 - 大きさの上限', () => {
   it('対照: 設定が無いとき、1.2 MiB の文書は読める', async () => {
     setEnv(FILE_ENV, undefined);
     expect(bigSize).toBeGreaterThan(MIB);
-    const res = await call('get_page_count', { file_path: big });
+    const res = await call('get_page_count', { filePath: big });
     expect(res.isError, res.text).toBe(false);
     expect(res.text.trim()).toBe('1');
   });
@@ -159,7 +159,7 @@ describe('26 - 大きさの上限', () => {
   it('SPEC-READER-COMMON-ERRORS-009 上限を超えるファイルは実際の上限と大きさを書く', async () => {
     setEnv(FILE_ENV, '1');
     // 0.28.0 までは get_page_count で確かめていた。案 C で範囲読みのツールには上限を当てない
-    const res = await call('read_text', { file_path: big });
+    const res = await call('read_text', { filePath: big });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
@@ -187,7 +187,7 @@ describe('26 - 大きさの上限', () => {
     writeFileSync(oneOver, pdfOfSize(MIB + 1));
     expect(statSync(oneOver).size).toBe(1_048_577);
     setEnv(FILE_ENV, '1');
-    const res = await call('read_text', { file_path: oneOver });
+    const res = await call('read_text', { filePath: oneOver });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.error).toContain('1,048,577 bytes');
@@ -198,13 +198,13 @@ describe('26 - 大きさの上限', () => {
     // 対照: ちょうど上限の大きさのファイルは断らない
     const exact = join(mkdtempSync(join(tmpdir(), 'file-size-limit-exact-')), 'exact.pdf');
     writeFileSync(exact, pdfOfSize(MIB));
-    const ok = await call('read_text', { file_path: exact });
+    const ok = await call('read_text', { filePath: exact });
     expect(ok.isError, ok.text).toBe(false);
   });
 
   it('SPEC-READER-COMMON-ERRORS-013 FILE_TOO_LARGE は新しい名前だけを返す', async () => {
     setEnv(FILE_ENV, '1');
-    const res = await call('read_text', { file_path: big });
+    const res = await call('read_text', { filePath: big });
     const d = res.body.detail;
     expect(d.sizeBytes).toBe(bigSize);
     expect(d.limitBytes).toBe(1048576);
@@ -216,22 +216,22 @@ describe('26 - 大きさの上限', () => {
 
   it('SPEC-READER-COMMON-ERRORS-013 example のキーは引数の名前のまま', async () => {
     setEnv(FILE_ENV, '1');
-    const res = await call('read_text', { file_path: big });
+    const res = await call('read_text', { filePath: big });
     const first = (res.body.next_actions as Body[])[0];
-    expect(Object.keys(first.example).sort()).toEqual(['file_path', 'pages']);
-    expect(first.example.filePath).toBeUndefined();
+    expect(Object.keys(first.example).sort()).toEqual(['filePath', 'pages']);
+    expect(first.example.file_path).toBeUndefined();
     // 最上位の項目の名前も変えない
     expect(Object.keys(res.body)).toContain('next_actions');
   });
 
   it('SPEC-READER-COMMON-ERRORS-009 案内された値にすると同じファイルを読める', async () => {
     setEnv(FILE_ENV, '1');
-    const refused = await call('read_text', { file_path: big });
+    const refused = await call('read_text', { filePath: big });
     const raise = (refused.body.next_actions as Body[]).find(
       (a) => a.action === 'raise_size_limit',
     );
     setEnv(FILE_ENV, raise.example.env[FILE_ENV]);
-    const res = await call('read_text', { file_path: big });
+    const res = await call('read_text', { filePath: big });
     expect(res.isError, res.text).toBe(false);
   });
 
@@ -260,7 +260,7 @@ describe('26 - 大きさの上限', () => {
 
   it('SPEC-READER-COMMON-ERRORS-005 next_actions はこのサーバーに無いツールを案内しない', async () => {
     setEnv(FILE_ENV, '1');
-    const res = await call('read_text', { file_path: big });
+    const res = await call('read_text', { filePath: big });
     const tools = (await client.listTools()).tools.map((t) => t.name);
     const actions = (res.body.next_actions as Array<{ action: string }>).map((a) => a.action);
     expect(actions).not.toContain('split_pdf');
@@ -288,10 +288,10 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
   it('対照: 上限を下げなければ、タグ付きの 1.2 MiB の文書から構造で読める', async () => {
     setEnv(FILE_ENV, undefined);
     for (const name of ['summarize', 'extract_tables', 'extract_structured_text']) {
-      const res = await call(name, { file_path: taggedBig });
+      const res = await call(name, { filePath: taggedBig });
       expect(res.isError, `${name}: ${res.text}`).toBe(false);
     }
-    const structured = await call('extract_structured_text', { file_path: taggedBig });
+    const structured = await call('extract_structured_text', { filePath: taggedBig });
     expect(structured.text).toContain(SPARSE_TEXT);
   });
 
@@ -302,19 +302,19 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
   for (const name of PAGE_TOOLS) {
     it(`SPEC-READER-COMMON-ERRORS-009 pages を渡せば全体を読まずに済むツールは pages を渡す手を先に案内する（${name}）`, async () => {
       setEnv(FILE_ENV, '1');
-      const res = await call(name, { file_path: big, ...extra(name) });
+      const res = await call(name, { filePath: big, ...extra(name) });
       expect(res.isError).toBe(true);
       expect(res.body.code).toBe('FILE_TOO_LARGE');
       const actions = res.body.next_actions as Body[];
       expect(actions).toHaveLength(2);
       expect(actions[0].action).toBe(name);
-      expect(actions[0].example).toEqual({ file_path: big, pages: '1', ...extra(name) });
+      expect(actions[0].example).toEqual({ filePath: big, pages: '1', ...extra(name) });
       expect(actions[1].action).toBe('raise_size_limit');
     });
 
     it(`SPEC-READER-COMMON-ERRORS-009 案内された pages を渡すと同じ上限のまま読める（${name}）`, async () => {
       setEnv(FILE_ENV, '1');
-      const refused = await call(name, { file_path: big, ...extra(name) });
+      const refused = await call(name, { filePath: big, ...extra(name) });
       const res = await call(name, refused.body.next_actions[0].example);
       expect(res.isError, res.text).toBe(false);
     });
@@ -324,17 +324,17 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
   // 構造木が要るので、検体はタグ付きにする
   it('SPEC-READER-COMMON-ERRORS-009 pages を渡せば全体を読まずに済むツールは pages を渡す手を先に案内する（extract_structured_text）', async () => {
     setEnv(FILE_ENV, '1');
-    const res = await call('extract_structured_text', { file_path: taggedBig });
+    const res = await call('extract_structured_text', { filePath: taggedBig });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     const actions = res.body.next_actions as Body[];
     expect(actions.map((a) => a.action)).toEqual(['extract_structured_text', 'raise_size_limit']);
-    expect(actions[0].example).toEqual({ file_path: taggedBig, pages: '1' });
+    expect(actions[0].example).toEqual({ filePath: taggedBig, pages: '1' });
   });
 
   it('SPEC-READER-COMMON-ERRORS-009 案内された pages を渡すと同じ上限のまま読める（extract_structured_text）', async () => {
     setEnv(FILE_ENV, '1');
-    const refused = await call('extract_structured_text', { file_path: taggedBig });
+    const refused = await call('extract_structured_text', { filePath: taggedBig });
     const res = await call('extract_structured_text', refused.body.next_actions[0].example);
     expect(res.isError, res.text).toBe(false);
     expect(res.text).toContain(SPARSE_TEXT);
@@ -345,7 +345,7 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
     it(`SPEC-READER-COMMON-ERRORS-009 pages を渡しても全体を読むツールは pages を渡す手を案内しない（${name}）`, async () => {
       setEnv(FILE_ENV, '1');
       const args = name === 'summarize' ? {} : { pages: '1' };
-      const res = await call(name, { file_path: taggedBig, ...args });
+      const res = await call(name, { filePath: taggedBig, ...args });
       expect(res.isError, res.text).toBe(true);
       expect(res.body.code).toBe('FILE_TOO_LARGE');
       expect((res.body.next_actions as Body[]).map((a) => a.action)).toEqual(['raise_size_limit']);
@@ -356,9 +356,9 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
     setEnv(FILE_ENV, '1');
     const small = join(mkdtempSync(join(tmpdir(), 'file-size-limit-small-')), 'small.pdf');
     writeSparsePdf(small, 1024);
-    const structure = await call('inspect_structure', { file_path: big });
+    const structure = await call('inspect_structure', { filePath: big });
     expect(structure.body?.code, structure.text).toBe('FILE_TOO_LARGE');
-    const compared = await call('compare_structure', { file_path_1: small, file_path_2: big });
+    const compared = await call('compare_structure', { filePath1: small, filePath2: big });
     expect(compared.body?.code, compared.text).toBe('FILE_TOO_LARGE');
   });
 
@@ -371,12 +371,12 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
       ['inspect_fonts', {}],
       ['inspect_signatures', {}],
       ['inspect_tags', {}],
-      ['locate_objects', { object_numbers: [3] }],
+      ['locate_objects', { objectNumbers: [3] }],
       ['render_page', { pages: '1', dpi: 36 }],
       ...PAGE_TOOLS.map((n): [string, Record<string, unknown>] => [n, { pages: '1', ...extra(n) }]),
     ];
     for (const [name, args] of calls) {
-      const res = await call(name, { file_path: big, ...args });
+      const res = await call(name, { filePath: big, ...args });
       expect(res.isError, `${name}: ${res.text}`).toBe(false);
     }
   });
@@ -387,12 +387,12 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
     // 対照: 上限を下げなければ、組み直して読める
     setEnv(FILE_ENV, undefined);
     for (const name of ['get_page_count', 'inspect_catalog']) {
-      const ok = await call(name, { file_path: broken });
+      const ok = await call(name, { filePath: broken });
       expect(ok.isError, `${name}: ${ok.text}`).toBe(false);
     }
     setEnv(FILE_ENV, '1');
     for (const name of ['get_page_count', 'inspect_catalog']) {
-      const res = await call(name, { file_path: broken });
+      const res = await call(name, { filePath: broken });
       expect(res.body?.code, `${name}: ${res.text}`).toBe('FILE_TOO_LARGE');
     }
   });
@@ -416,7 +416,7 @@ describe('26 - 2 GiB を超えるファイル', () => {
 
   it('SPEC-READER-COMMON-ERRORS-011 上限を上げていても 2 GiB を超えるファイルは全体を読まずに断る', async () => {
     setEnv(FILE_ENV, '4096');
-    const res = await call('read_text', { file_path: huge });
+    const res = await call('read_text', { filePath: huge });
     expect(res.isError, res.text).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
@@ -434,7 +434,7 @@ describe('26 - 2 GiB を超えるファイル', () => {
 
   it('SPEC-READER-COMMON-ERRORS-011 2 GiB を超えるファイルでも pages を渡せば読める', async () => {
     setEnv(FILE_ENV, '4096');
-    const refused = await call('read_text', { file_path: huge });
+    const refused = await call('read_text', { filePath: huge });
     const res = await call('read_text', refused.body.next_actions[0].example);
     expect(res.isError, res.text).toBe(false);
     expect(res.text).toContain(SPARSE_TEXT);
@@ -442,7 +442,7 @@ describe('26 - 2 GiB を超えるファイル', () => {
 
   it('SPEC-READER-COMMON-ERRORS-011 summarize は 2 GiB を超えるファイルを射程の INTERNAL_ERROR にしない', async () => {
     setEnv(FILE_ENV, '4096');
-    const res = await call('summarize', { file_path: huge });
+    const res = await call('summarize', { filePath: huge });
     expect(res.isError, res.text).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.text).not.toContain('INTERNAL_ERROR');

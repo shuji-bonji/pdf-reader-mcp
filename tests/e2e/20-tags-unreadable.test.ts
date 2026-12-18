@@ -59,7 +59,7 @@ afterAll(async () => {
 
 describe('20 - tags unreadable when the key cannot be derived', () => {
   it('SPEC-READER-INSPECT-TAGS-001 鍵を導けない文書では isTagged が null', async () => {
-    const res = await call('inspect_tags', { file_path: locked, response_format: 'json' });
+    const res = await call('inspect_tags', { filePath: locked, responseFormat: 'json' });
     expect(res.isError).toBe(false);
     expect(res.body.isTagged).toBeNull();
     expect(res.body.totalElements).toBeNull();
@@ -69,34 +69,34 @@ describe('20 - tags unreadable when the key cannot be derived', () => {
   });
 
   it('SPEC-READER-INSPECT-TAGS-001 markdown でもタグが無いとは書かない', async () => {
-    const res = await call('inspect_tags', { file_path: locked });
+    const res = await call('inspect_tags', { filePath: locked });
     expect(res.text).not.toMatch(/not tagged/i);
     expect(res.text).not.toContain('**Tagged**: No');
     expect(res.text).toMatch(UNREAD);
   });
 
   it('SPEC-READER-INSPECT-TAGS-001 タグの無い暗号化されていない文書は今までどおり false', async () => {
-    const res = await call('inspect_tags', { file_path: FIXTURES.simple, response_format: 'json' });
+    const res = await call('inspect_tags', { filePath: FIXTURES.simple, responseFormat: 'json' });
     expect(res.body.isTagged).toBe(false);
   });
 
   it('SPEC-READER-EXTRACT-TABLES-001 鍵を導けない文書では isTagged と tables が null', async () => {
-    const res = await call('extract_tables', { file_path: locked, response_format: 'json' });
+    const res = await call('extract_tables', { filePath: locked, responseFormat: 'json' });
     expect(res.isError).toBe(false);
     expect(res.body.isTagged).toBeNull();
     expect(res.body.tables).toBeNull();
     expect(res.body.totalTables).toBeNull();
     expect(res.body.note).toMatch(UNREAD);
     expect(res.body.note).not.toMatch(/column-aware/);
-    const md = await call('extract_tables', { file_path: locked });
+    const md = await call('extract_tables', { filePath: locked });
     expect(md.text).not.toContain('**Tagged**: No');
     expect(md.text).not.toContain('No tables were extracted');
   });
 
   it('SPEC-READER-EXTRACT-TABLES-001 タグの無い暗号化されていない文書は今までどおり false', async () => {
     const res = await call('extract_tables', {
-      file_path: FIXTURES.simple,
-      response_format: 'json',
+      filePath: FIXTURES.simple,
+      responseFormat: 'json',
     });
     expect(res.body.isTagged).toBe(false);
     expect(res.body.tables).toEqual([]);
@@ -104,8 +104,8 @@ describe('20 - tags unreadable when the key cannot be derived', () => {
 
   it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-001 鍵を導けない文書では ENCRYPTED_PDF のエラーになる', async () => {
     const res = await call('extract_structured_text', {
-      file_path: locked,
-      response_format: 'json',
+      filePath: locked,
+      responseFormat: 'json',
     });
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('ENCRYPTED_PDF');
@@ -113,8 +113,8 @@ describe('20 - tags unreadable when the key cannot be derived', () => {
 
   it('暗号化していない同じ文書は表を読める（検体の前提）', async () => {
     const res = await call('extract_tables', {
-      file_path: FIXTURES.spanningTable,
-      response_format: 'json',
+      filePath: FIXTURES.spanningTable,
+      responseFormat: 'json',
     });
     expect(res.body.isTagged).toBe(true);
     expect(res.body.totalTables).toBeGreaterThan(0);

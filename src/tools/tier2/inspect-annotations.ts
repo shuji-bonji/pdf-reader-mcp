@@ -22,9 +22,9 @@ export function registerInspectAnnotations(server: McpServer): void {
       description: `Extract and categorize all annotations in a PDF document, including annotations whose annotation flags (the annotation dictionary's F, ISO 32000-2 Table 167) hide them from the screen.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Total annotation count, breakdown by subtype (Link, Widget, Highlight, Text, etc.) and by page, flags for links/forms/markup presence, and individual annotation details. Each annotation carries annotationFlags (the F value, 0 when absent) and annotationFlagNames (e.g. ["Print", "NoView"]: not shown on screen but printed).
@@ -43,10 +43,10 @@ Examples:
     },
     async (params: InspectAnnotationsInput) => {
       try {
-        const analysis = await analyzeAnnotations(params.file_path, params.pages);
+        const analysis = await analyzeAnnotations(params.filePath, params.pages);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, {
                 hint: pagesHint('inspect_annotations'),
                 pageKeyed: true,

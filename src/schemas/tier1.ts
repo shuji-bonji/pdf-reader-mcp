@@ -9,28 +9,28 @@ import { FilePathSchema, PagesSchema, ResponseFormatSchema, UrlSchema } from './
 /** get_page_count */
 export const GetPageCountSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** get_metadata */
 export const GetMetadataSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /**
- * `split_columns` — Issue #3: column-aware extraction for untagged
+ * `splitColumns` — Issue #3: column-aware extraction for untagged
  * multi-column PDFs.
  *
  * Acts as an opt-in override for the default reading-order strategy. When
  * `>= 2`, items are bucketed by X-coordinate into N equal-width columns and
  * the buckets are concatenated left-to-right. `1` (default) preserves the
  * existing Y-sort behaviour. Tagged PDFs with proper `<Table>` markup should
- * use `extract_tables` instead — `split_columns` is for untagged cases.
+ * use `extract_tables` instead — `splitColumns` is for untagged cases.
  */
 export const SplitColumnsSchema = z
   .number()
@@ -46,7 +46,7 @@ export const SplitColumnsSchema = z
   );
 
 /**
- * `compact_whitespace` — Issue #4: collapse runs of ASCII / fullwidth
+ * `compactWhitespace` — Issue #4: collapse runs of ASCII / fullwidth
  * whitespace down to a single ASCII space, and trim each line.
  *
  * Default `false` keeps the existing extraction byte-for-byte. When set to
@@ -54,7 +54,7 @@ export const SplitColumnsSchema = z
  * and trailing/leading whitespace is removed line by line. This typically
  * cuts 20–40% of token consumption for Japanese form-style PDFs without
  * losing any content. Inter-column blank-line separators (from
- * `split_columns`) are preserved.
+ * `splitColumns`) are preserved.
  */
 export const CompactWhitespaceSchema = z
   .boolean()
@@ -68,39 +68,39 @@ export const CompactWhitespaceSchema = z
 /** read_text */
 export const ReadTextSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: PagesSchema,
-    response_format: ResponseFormatSchema,
-    split_columns: SplitColumnsSchema,
-    compact_whitespace: CompactWhitespaceSchema,
+    responseFormat: ResponseFormatSchema,
+    splitColumns: SplitColumnsSchema,
+    compactWhitespace: CompactWhitespaceSchema,
   })
   .strict();
 
 /** search_text */
 export const SearchTextSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     query: z
       .string()
       .min(1, 'Search query is required')
       .max(500, 'Query must not exceed 500 characters')
       .describe('Text to search for (case-insensitive)'),
     pages: PagesSchema,
-    context_chars: z
+    contextChars: z
       .number()
       .int()
       .min(0)
       .max(500)
       .default(DEFAULT_SEARCH_CONTEXT)
       .describe('Number of characters to show before and after each match'),
-    max_results: z
+    maxResults: z
       .number()
       .int()
       .min(1)
       .max(MAX_SEARCH_RESULTS)
       .default(20)
       .describe('Maximum number of matches to return'),
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
@@ -115,7 +115,7 @@ export const SearchTextSchema = z
  */
 export const ReadImagesSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: PagesSchema,
     format: z
       .enum(['png', 'jpeg'])
@@ -133,7 +133,7 @@ export const ReadImagesSchema = z
       .describe(
         `JPEG quality 1-100 (default ${DEFAULT_IMAGE_QUALITY}). Ignored when format is png.`,
       ),
-    max_width: z
+    maxWidth: z
       .number()
       .int()
       .min(1)
@@ -143,7 +143,7 @@ export const ReadImagesSchema = z
         'Downscale images wider than this, averaging over the source pixels. Images are ' +
           'never enlarged. Omit to return each image at its own size.',
       ),
-    max_height: z
+    maxHeight: z
       .number()
       .int()
       .min(1)
@@ -158,17 +158,17 @@ export const ReadUrlSchema = z
   .object({
     url: UrlSchema,
     pages: PagesSchema,
-    response_format: ResponseFormatSchema,
-    split_columns: SplitColumnsSchema,
-    compact_whitespace: CompactWhitespaceSchema,
+    responseFormat: ResponseFormatSchema,
+    splitColumns: SplitColumnsSchema,
+    compactWhitespace: CompactWhitespaceSchema,
   })
   .strict();
 
 /** summarize */
 export const SummarizeSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
@@ -183,7 +183,7 @@ export const SummarizeSchema = z
  */
 export const RenderPageSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: z
       .string()
       .min(1, 'Page range is required — e.g. "1-3", "5", "1,3,5-7"')
@@ -195,7 +195,7 @@ export const RenderPageSchema = z
       .max(600)
       .optional()
       .describe('Rasterisation density (default 150). PDF points are 1/72 inch.'),
-    max_width: z
+    maxWidth: z
       .number()
       .int()
       .min(1)

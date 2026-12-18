@@ -902,7 +902,7 @@ export function formatCatalogMarkdown(inv: CatalogInventory): string {
     if (inv.outlines.truncated) {
       const next = inv.outlines.start + inv.outlines.items.length;
       lines.push(
-        `- … ${inv.outlines.count - next + 1} more (pass outline_start: ${next} to continue)`,
+        `- … ${inv.outlines.count - next + 1} more (pass outlineStart: ${next} to continue)`,
       );
     }
   }

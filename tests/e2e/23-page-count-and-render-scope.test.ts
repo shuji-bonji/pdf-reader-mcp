@@ -64,16 +64,16 @@ afterAll(async () => {
 
 describe('23 - get_page_count scope', () => {
   it('SPEC-READER-GET-PAGE-COUNT-001 引数無しでは数値だけ', async () => {
-    const res = await call('get_page_count', { file_path: FIXTURES.simple });
+    const res = await call('get_page_count', { filePath: FIXTURES.simple });
     expect(res.isError).toBe(false);
     expect(res.text).toMatch(/^\d+$/);
   });
 
   it('SPEC-READER-GET-PAGE-COUNT-002 JSON では pageCount と scope を返す', async () => {
-    const plain = Number((await call('get_page_count', { file_path: FIXTURES.simple })).text);
+    const plain = Number((await call('get_page_count', { filePath: FIXTURES.simple })).text);
     const res = await call('get_page_count', {
-      file_path: FIXTURES.simple,
-      response_format: 'json',
+      filePath: FIXTURES.simple,
+      responseFormat: 'json',
     });
     const body = JSON.parse(res.text);
     expect(body.pageCount).toBe(plain);
@@ -87,7 +87,7 @@ describe('23 - get_page_count scope', () => {
   it('SPEC-READER-GET-PAGE-COUNT-002 /Count が葉の数と違えば両方を返す', async () => {
     const path = join(dir, 'count-mismatch.pdf');
     writeFileSync(path, countMismatchPdf());
-    const res = await call('get_page_count', { file_path: path, response_format: 'json' });
+    const res = await call('get_page_count', { filePath: path, responseFormat: 'json' });
     expect(res.isError, res.text).toBe(false);
     const body = JSON.parse(res.text);
     expect(body.scope.declaredCount).toBe(3);
@@ -97,7 +97,7 @@ describe('23 - get_page_count scope', () => {
 
 describe.skipIf(!available)('23 - render_page scope', () => {
   it('SPEC-READER-RENDER-PAGE-002 全ページを描画したときも射程の節を出す', async () => {
-    const res = await call('render_page', { file_path: FIXTURES.simple, pages: '1' });
+    const res = await call('render_page', { filePath: FIXTURES.simple, pages: '1' });
     expect(res.isError).toBe(false);
     expect(res.images).toBe(1);
     expect(res.text.startsWith('## Scope of this reading')).toBe(true);

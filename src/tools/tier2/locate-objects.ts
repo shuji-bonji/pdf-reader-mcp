@@ -24,9 +24,9 @@ export function registerLocateObjects(server: McpServer): void {
 Bridges "which object" to "which coordinates": pdf-verify-mcp's verify_integrity names the objects an incremental update changed, and pdf-writer-mcp's add_annotation wants a page number and a rectangle. The rectangle is returned in PDF user space (origin bottom-left, pt, x1 < x2 and y1 < y2 — ISO 32000-1 §7.9.5 normalised form), which is exactly what add_annotation takes.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - object_numbers (number[]): Object numbers to locate, e.g. [25, 27]
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - objectNumbers (number[]): Object numbers to locate, e.g. [25, 27]
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Per object: whether it exists, its /Type and /Subtype, and the places it occupies, each with the basis the coordinates rest on:
@@ -53,10 +53,10 @@ Examples:
     },
     async (params: LocateObjectsInput) => {
       try {
-        const result = await locateObjects(params.file_path, params.object_numbers);
+        const result = await locateObjects(params.filePath, params.objectNumbers);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(result, { hint: locateObjectsHint })
             : truncateMarkdown(formatObjectLocationsMarkdown(result), LOCATE_OBJECTS_MARKDOWN_HINT)
                 .text;

@@ -560,7 +560,7 @@ export function handleError(error: unknown): string {
  * - Path must not contain `..` segments after normalization
  * - Path must have a `.pdf` extension
  */
-export function validatePdfPath(filePath: string, argument = 'file_path'): void {
+export function validatePdfPath(filePath: string, argument = 'filePath'): void {
   if (!filePath) {
     throw new PdfReaderError(
       'File path is required.',

@@ -166,12 +166,12 @@ describe('truncateMarkdown', () => {
   it('SPEC-READER-RESPONSE-LIMIT-002: Markdown は上限で切り、そのツールで取れる手を注記に書く', () => {
     const { text, truncated } = truncateMarkdown(
       'x'.repeat(LIMIT + 10),
-      'Pass a smaller max_outline_items.',
+      'Pass a smaller maxOutlineItems.',
       LIMIT,
     );
     expect(truncated).toBe(true);
     expect(text.startsWith('x'.repeat(LIMIT))).toBe(true);
-    expect(text).toContain('Pass a smaller max_outline_items.');
+    expect(text).toContain('Pass a smaller maxOutlineItems.');
     expect(text).not.toContain('Use page range parameters');
   });
 

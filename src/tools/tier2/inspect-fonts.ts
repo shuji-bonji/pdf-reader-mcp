@@ -23,8 +23,8 @@ export function registerInspectFonts(server: McpServer): void {
       description: `List all fonts used in a PDF document with their properties.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Font name, type (TrueType, Type1, CIDFont, etc.), encoding, embedded/subset status, and pages where each font is used.
@@ -43,7 +43,7 @@ Examples:
     },
     async (params: InspectFontsInput) => {
       try {
-        const result = await analyzeFonts(params.file_path);
+        const result = await analyzeFonts(params.filePath);
         const fonts = Array.from(result.fontMap.values());
 
         const analysis: FontsAnalysis = {
@@ -56,7 +56,7 @@ Examples:
         };
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_fonts') })
             : truncateMarkdown(
                 formatFontsMarkdown(analysis),

@@ -47,7 +47,7 @@ describe('17 - inspect_catalog', () => {
     expect(o.truncated).toBe(false);
   });
 
-  it('IC-1b: max_outline_items caps the list but not the count', async () => {
+  it('IC-1b: maxOutlineItems caps the list but not the count', async () => {
     const capped = await inspectCatalog(FIXTURES.catalogFeatures, { maxOutlineItems: 1 });
     const o = present(capped.outlines);
     expect(o.count).toBe(3);
@@ -55,7 +55,7 @@ describe('17 - inspect_catalog', () => {
     expect(o.truncated).toBe(true);
   });
 
-  it('SPEC-READER-INSPECT-CATALOG-003: outline_start の番目から返し、count と深さは木全体で数える', async () => {
+  it('SPEC-READER-INSPECT-CATALOG-003: outlineStart の番目から返し、count と深さは木全体で数える', async () => {
     const r = await inspectCatalog(FIXTURES.catalogFeatures, {
       maxOutlineItems: 1,
       outlineStart: 2,
@@ -68,14 +68,14 @@ describe('17 - inspect_catalog', () => {
     expect(o.truncated).toBe(true);
   });
 
-  it('SPEC-READER-INSPECT-CATALOG-003: outline_start を渡さないときは 1 番目から返し、start に 1 を書く', () => {
+  it('SPEC-READER-INSPECT-CATALOG-003: outlineStart を渡さないときは 1 番目から返し、start に 1 を書く', () => {
     const o = present(inv.outlines);
     expect(o.start).toBe(1);
     expect(o.items).toHaveLength(3);
     expect(o.truncated).toBe(false);
   });
 
-  it('SPEC-READER-INSPECT-CATALOG-003: しおりの数より大きい outline_start は、空の items を返す', async () => {
+  it('SPEC-READER-INSPECT-CATALOG-003: しおりの数より大きい outlineStart は、空の items を返す', async () => {
     const r = await inspectCatalog(FIXTURES.catalogFeatures, {
       maxOutlineItems: 50,
       outlineStart: 4,
@@ -87,11 +87,11 @@ describe('17 - inspect_catalog', () => {
     expect(o.truncated).toBe(false);
   });
 
-  it('SPEC-READER-INSPECT-CATALOG-003: Markdown は続きを取る outline_start を書く', async () => {
+  it('SPEC-READER-INSPECT-CATALOG-003: Markdown は続きを取る outlineStart を書く', async () => {
     const r = await inspectCatalog(FIXTURES.catalogFeatures, { maxOutlineItems: 1 });
     const md = formatCatalogMarkdown(r);
     expect(md).toContain('2 more');
-    expect(md).toContain('outline_start: 2');
+    expect(md).toContain('outlineStart: 2');
   });
 
   // IC-2: /OCProperties
@@ -174,7 +174,7 @@ describe('17 - inspect_catalog', () => {
   });
 
   // IC-8: markdown carries the declared values and the actions
-  it('IC-8: markdown rendering; the packet text only with include_xmp', () => {
+  it('IC-8: markdown rendering; the packet text only with includeXmp', () => {
     const md = formatCatalogMarkdown(applyXmpPolicy(inv, false));
     expect(md).toContain('Chapter 1 → p.1');
     expect(md).toContain('| data.csv | data.csv | text/csv | 22 B | Data | Source figures |');

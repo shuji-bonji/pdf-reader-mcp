@@ -27,10 +27,10 @@ Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdf
 \`pages\` is required — rendering is the most expensive operation here, and "all pages" of a large scan should be a decision, not a default. The response carries at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded images; pages past the budget are named with the reason, not dropped.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, REQUIRED): Page range: "1-3", "5", "1,3,5-7".
   - dpi (36-600, optional): Density, default ${DEFAULT_RENDER_DPI}. 150 reads well; 300 for small print.
-  - max_width (number, optional): Pixel-width cap; wins over dpi when smaller.
+  - maxWidth (number, optional): Pixel-width cap; wins over dpi when smaller.
   - format ('png' | 'jpeg', optional): Default 'png'. 'jpeg' is usually right for scans.
   - quality (1-100, optional): JPEG quality.
 
@@ -42,8 +42,8 @@ Rasterising a page can take unbounded time — a function-based shading (ISO 320
 A rendered page is not proof that everything on it was drawn. The renderer may skip a tiling pattern (ISO 32000-2 §8.7.3.1) whose cell is so small that filling the area would take an extremely large number of tiles: the page is returned as rendered, with that area left unpainted, and nothing in the response says so. Measured: a pattern with \`/YStep\` 0.01 over a 500-point square was drawn, one with 0.001 or smaller was not. When a page looks emptier than its content suggests, inspect its resources with \`inspect_structure\` or \`locate_objects\`.
 
 Examples:
-  - A scanned page: { file_path: "/path/to/scan.pdf", pages: "1", format: "jpeg" }
-  - A diagram at high detail: { file_path: "/path/to/doc.pdf", pages: "3", dpi: 300 }`,
+  - A scanned page: { filePath: "/path/to/scan.pdf", pages: "1", format: "jpeg" }
+  - A diagram at high detail: { filePath: "/path/to/doc.pdf", pages: "3", dpi: 300 }`,
       inputSchema: RenderPageSchema,
       annotations: {
         readOnlyHint: true,
@@ -63,9 +63,9 @@ Examples:
           };
         }
 
-        const result = await renderPages(params.file_path, params.pages, {
+        const result = await renderPages(params.filePath, params.pages, {
           dpi: params.dpi,
-          maxWidth: params.max_width,
+          maxWidth: params.maxWidth,
           format: params.format,
           quality: params.quality,
         });

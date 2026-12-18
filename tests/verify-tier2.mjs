@@ -74,7 +74,7 @@ async function main() {
   console.log('\n━━━ inspect_structure ━━━');
   {
     const text = getText(
-      await callTool('inspect_structure', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('inspect_structure', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     if (text.startsWith('Error')) {
       record('inspect_structure', 'JSON parse', false, text.substring(0, 80));
@@ -103,7 +103,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('inspect_structure', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('inspect_structure', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record('inspect_structure', 'markdown header', text.includes('# PDF Structure Analysis'), 'OK');
     record('inspect_structure', 'markdown catalog', text.includes('Catalog Entries'), 'OK');
@@ -113,7 +113,7 @@ async function main() {
   console.log('\n━━━ inspect_tags ━━━');
   {
     const text = getText(
-      await callTool('inspect_tags', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('inspect_tags', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     if (text.startsWith('Error')) {
       record('inspect_tags', 'JSON parse', false, text.substring(0, 80));
@@ -126,7 +126,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('inspect_tags', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('inspect_tags', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record('inspect_tags', 'markdown untagged', text.includes('not tagged'), 'shows notice');
   }
@@ -135,7 +135,7 @@ async function main() {
   console.log('\n━━━ inspect_fonts ━━━');
   {
     const text = getText(
-      await callTool('inspect_fonts', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('inspect_fonts', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     if (text.startsWith('Error')) {
       record('inspect_fonts', 'JSON parse', false, text.substring(0, 80));
@@ -155,7 +155,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('inspect_fonts', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('inspect_fonts', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record('inspect_fonts', 'markdown header', text.includes('# Font Analysis'), 'OK');
   }
@@ -164,7 +164,7 @@ async function main() {
   console.log('\n━━━ inspect_annotations ━━━');
   {
     const text = getText(
-      await callTool('inspect_annotations', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('inspect_annotations', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     if (text.startsWith('Error')) {
       record('inspect_annotations', 'JSON parse', false, text.substring(0, 80));
@@ -182,7 +182,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('inspect_annotations', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('inspect_annotations', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record(
       'inspect_annotations',
@@ -196,7 +196,7 @@ async function main() {
   console.log('\n━━━ inspect_signatures ━━━');
   {
     const text = getText(
-      await callTool('inspect_signatures', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('inspect_signatures', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     if (text.startsWith('Error')) {
       record('inspect_signatures', 'JSON parse', false, text.substring(0, 80));
@@ -213,7 +213,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('inspect_signatures', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('inspect_signatures', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record(
       'inspect_signatures',
@@ -228,8 +228,8 @@ async function main() {
   {
     const text = getText(
       await callTool('inspect_annotations', {
-        file_path: ANNOTATED_PDF,
-        response_format: 'json',
+        filePath: ANNOTATED_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -251,8 +251,8 @@ async function main() {
   {
     const text = getText(
       await callTool('inspect_signatures', {
-        file_path: ANNOTATED_PDF,
-        response_format: 'json',
+        filePath: ANNOTATED_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -279,8 +279,8 @@ async function main() {
   {
     const text = getText(
       await callTool('inspect_fonts', {
-        file_path: ANNOTATED_PDF,
-        response_format: 'json',
+        filePath: ANNOTATED_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -307,8 +307,8 @@ async function main() {
   {
     const text = getText(
       await callTool('inspect_structure', {
-        file_path: ANNOTATED_PDF,
-        response_format: 'json',
+        filePath: ANNOTATED_PDF,
+        responseFormat: 'json',
       }),
     );
     if (text.startsWith('Error')) {
@@ -333,7 +333,7 @@ async function main() {
   // ─── Error case ────────────────────────────
   console.log('\n━━━ Error cases ━━━');
   {
-    const text = getText(await callTool('inspect_structure', { file_path: '/nonexistent.pdf' }));
+    const text = getText(await callTool('inspect_structure', { filePath: '/nonexistent.pdf' }));
     record('error', 'nonexistent file', text.includes('Error'), text.substring(0, 60));
   }
 

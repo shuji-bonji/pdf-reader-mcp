@@ -16,8 +16,8 @@ export function registerInspectStructParents(server: McpServer): void {
       description: `Count what links page content back to structure elements in a Tagged PDF: the structural parent tree (/ParentTree, ISO 32000-2 §14.7.5.4) and the pages, annotations and XObjects whose StructParents / StructParent key points into it. Use it after a tagged PDF has been edited (pages, annotations or form fields added or removed), to see whether those links are still there — the element counts of the structure tree do not change when they are lost.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   - parentTree: nodes, leaves, depth, entries, least and greatest key, /ParentTreeNextKey, and a record of places that depart from the number-tree rules.
@@ -36,9 +36,9 @@ Returns:
     },
     async (params: InspectStructParentsInput) => {
       try {
-        const report = await inspectStructParents(params.file_path);
+        const report = await inspectStructParents(params.filePath);
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? JSON.stringify(report, null, 2)
             : formatStructParentsMarkdown(report);
         return { content: [{ type: 'text' as const, text }] };

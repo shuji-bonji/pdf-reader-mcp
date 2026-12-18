@@ -33,24 +33,24 @@ Downloads the PDF from the specified URL, then extracts text with Y-coordinate-b
 
 **Destinations:** only public addresses are fetched. A URL whose host is, or resolves to, a loopback, private, link-local or other non-public address is refused before any connection (INVALID_ARGUMENT, detail.reason DESTINATION_NOT_PUBLIC), and every redirect target is checked the same way. The operator can allow specific hosts with PDF_READER_PRIVATE_HOSTS; do not try another URL form to reach a refused host.
 
-**Scope (#25):** the fetched bytes are discarded after extraction; this tool deliberately does not save them. Every other tool of this server takes a \`file_path\`, so to use search_text, inspect_structure, extract_tables, render_page or anything else on a URL's PDF, download the file to local disk FIRST (with whatever fetch capability the calling environment has) and pass its path. This keeps every tool of this server read-only with respect to the file system — writing files is not a reader's job. read_url exists for the one-shot case: "what does the document at this URL say?"
+**Scope (#25):** the fetched bytes are discarded after extraction; this tool deliberately does not save them. Every other tool of this server takes a \`filePath\`, so to use search_text, inspect_structure, extract_tables, render_page or anything else on a URL's PDF, download the file to local disk FIRST (with whatever fetch capability the calling environment has) and pass its path. This keeps every tool of this server read-only with respect to the file system — writing files is not a reader's job. read_url exists for the one-shot case: "what does the document at this URL say?"
 
-Like \`read_text\`, accepts \`split_columns: 2 | 3\` for **untagged** multi-column PDFs and \`compact_whitespace: true\` to collapse U+3000 / ASCII whitespace runs. Tagged PDFs should use \`extract_tables\` instead.
+Like \`read_text\`, accepts \`splitColumns: 2 | 3\` for **untagged** multi-column PDFs and \`compactWhitespace: true\` to collapse U+3000 / ASCII whitespace runs. Tagged PDFs should use \`extract_tables\` instead.
 
 Args:
   - url (string): URL pointing to a PDF file (HTTP or HTTPS)
   - pages (string, optional): Page range to extract. Format: "1-5", "3", or "1,3,5-7". Omit for all pages.
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
-  - split_columns (1 | 2 | 3, optional): Column-aware reordering. Default 1 = existing Y-sort.
-  - compact_whitespace (boolean, optional): Collapse whitespace runs (incl. U+3000) to one ASCII space. Default false.
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
+  - splitColumns (1 | 2 | 3, optional): Column-aware reordering. Default 1 = existing Y-sort.
+  - compactWhitespace (boolean, optional): Collapse whitespace runs (incl. U+3000) to one ASCII space. Default false.
 
 Returns:
   \`{ scope, pages }\`, the same shape as read_text: \`pages\` is the extracted text by page number, and \`scope\` says which of the two readings behind it were done — taking the characters off the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). Either can fail on its own; only when neither could be done is this an error, and it then names both reasons.
 
 Examples:
   - Read remote PDF: { url: "https://example.com/document.pdf" }
-  - Untagged 2-column PDF: { url: "https://...", split_columns: 2 }
-  - Japanese form: { url: "https://...", compact_whitespace: true }`,
+  - Untagged 2-column PDF: { url: "https://...", splitColumns: 2 }
+  - Japanese form: { url: "https://...", compactWhitespace: true }`,
       inputSchema: ReadUrlSchema,
       annotations: {
         readOnlyHint: true,
@@ -88,8 +88,8 @@ Examples:
         async () => {
           doc = await loadDocumentFromData(data);
           return extractTextFromDoc(doc, params.pages, {
-            splitColumns: params.split_columns,
-            compactWhitespace: params.compact_whitespace,
+            splitColumns: params.splitColumns,
+            compactWhitespace: params.compactWhitespace,
           });
         },
         // #21: the same four-state answer as read_text — the fetched bytes are
@@ -121,7 +121,7 @@ Examples:
         : observations.map((o) => ({ page: o.page, text: null, extractability: o }));
 
       let text: string;
-      if (params.response_format === ResponseFormat.JSON) {
+      if (params.responseFormat === ResponseFormat.JSON) {
         text = formatJsonWithinLimit(
           { scope, pages: results },
           { hint: pagesHint('read_url'), pageKeyed: true },

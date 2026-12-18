@@ -125,29 +125,29 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
    * [ツール, 引数, ファイル全体を読む回数, 範囲ごとに読むために開く回数]
    */
   const expected: Array<[string, Record<string, unknown>, number, number]> = [
-    ['get_page_count', { file_path: p }, 0, 1],
-    ['read_images', { file_path: p }, 1, 0],
-    ['read_images', { file_path: p, pages: '1' }, 0, 1],
-    ['inspect_annotations', { file_path: p }, 1, 0],
-    ['inspect_annotations', { file_path: p, pages: '1' }, 0, 1],
+    ['get_page_count', { filePath: p }, 0, 1],
+    ['read_images', { filePath: p }, 1, 0],
+    ['read_images', { filePath: p, pages: '1' }, 0, 1],
+    ['inspect_annotations', { filePath: p }, 1, 0],
+    ['inspect_annotations', { filePath: p, pages: '1' }, 0, 1],
     // 描画の部品は、開いたファイルから要る範囲だけを読む（#59 の段階 3）。
     // 読むのは worker なので、ここで数える `read` には現れない（読んだ量は下の節で確かめる）
-    ['render_page', { file_path: p, pages: '1' }, 0, 1],
+    ['render_page', { filePath: p, pages: '1' }, 0, 1],
     // 範囲の 1 回は、ヘッダーの版（§7.5.2）を読むために先頭の数バイトだけを読む分
-    ['inspect_structure', { file_path: p }, 0, 2],
-    ['inspect_catalog', { file_path: p }, 0, 1],
-    ['inspect_tags', { file_path: p }, 0, 1],
-    ['inspect_fonts', { file_path: p }, 0, 1],
-    ['inspect_signatures', { file_path: p }, 0, 1],
-    ['locate_objects', { file_path: p, object_numbers: [1] }, 0, 1],
-    ['extract_tables', { file_path: p }, 1, 1],
-    ['get_metadata', { file_path: p }, 0, 2],
-    ['read_text', { file_path: p }, 1, 1],
-    ['read_text', { file_path: p, pages: '1' }, 0, 2],
-    ['search_text', { file_path: p, query: 'a' }, 1, 1],
-    ['search_text', { file_path: p, query: 'a', pages: '1' }, 0, 2],
-    ['extract_structured_text', { file_path: p }, 1, 1],
-    ['summarize', { file_path: p }, 1, 1],
+    ['inspect_structure', { filePath: p }, 0, 2],
+    ['inspect_catalog', { filePath: p }, 0, 1],
+    ['inspect_tags', { filePath: p }, 0, 1],
+    ['inspect_fonts', { filePath: p }, 0, 1],
+    ['inspect_signatures', { filePath: p }, 0, 1],
+    ['locate_objects', { filePath: p, objectNumbers: [1] }, 0, 1],
+    ['extract_tables', { filePath: p }, 1, 1],
+    ['get_metadata', { filePath: p }, 0, 2],
+    ['read_text', { filePath: p }, 1, 1],
+    ['read_text', { filePath: p, pages: '1' }, 0, 2],
+    ['search_text', { filePath: p, query: 'a' }, 1, 1],
+    ['search_text', { filePath: p, query: 'a', pages: '1' }, 0, 2],
+    ['extract_structured_text', { filePath: p }, 1, 1],
+    ['summarize', { filePath: p }, 1, 1],
   ];
 
   for (const [name, args, whole, range] of expected) {
@@ -165,7 +165,7 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
   // 範囲の 3 回は、文字の抽出の部品の分と、ヘッダーの版を読む分と、recover の読み口の分
   it('compare_structure は、2 つのファイルをそれぞれ全体を読まず、範囲ごとに 3 回開く', async () => {
     const other = FIXTURES.simple;
-    const res = await call('compare_structure', { file_path_1: p, file_path_2: other });
+    const res = await call('compare_structure', { filePath1: p, filePath2: other });
     expect(res.isError, res.text).toBe(false);
     expect(reads.filter((r) => r === p)).toHaveLength(0);
     expect(reads.filter((r) => r === other)).toHaveLength(0);
@@ -175,8 +175,8 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
   });
 
   it('次の呼び出しには持ち越さない（呼び出しごとに開き直し、閉じる）', async () => {
-    await call('inspect_structure', { file_path: p });
-    await call('inspect_structure', { file_path: p });
+    await call('inspect_structure', { filePath: p });
+    await call('inspect_structure', { filePath: p });
     expect(reads).toHaveLength(0);
     expect(ranged.opened).toHaveLength(4);
     expect(ranged.closed).toBe(4);
@@ -278,7 +278,7 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
   });
 
   it('get_page_count は、8 MiB の文書の 1 MiB 未満しか読まない', async () => {
-    const res = await call('get_page_count', { file_path: padded });
+    const res = await call('get_page_count', { filePath: padded });
     expect(res.text.trim()).toBe('1');
     expect(reads).toHaveLength(0);
     expect(ranged.bytes).toBeGreaterThan(0);
@@ -293,9 +293,7 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
   for (const name of ['inspect_catalog', 'inspect_signatures', 'inspect_fonts', 'locate_objects']) {
     it(`${name} は、8 MiB の文書の 1 MiB 未満しか読まず、全体を読まない`, async () => {
       const args =
-        name === 'locate_objects'
-          ? { file_path: padded, object_numbers: [2] }
-          : { file_path: padded };
+        name === 'locate_objects' ? { filePath: padded, objectNumbers: [2] } : { filePath: padded };
       const res = await call(name, args);
       expect(res.isError, res.text).toBe(false);
       expect(reads).toHaveLength(0);
@@ -307,12 +305,12 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
 
   it('pages を受け取った read_text は、範囲ごとに読んでも全体を読んだときと同じ文字を返す', async () => {
     const some = await call('read_text', {
-      file_path: padded,
+      filePath: padded,
       pages: '1',
-      response_format: 'json',
+      responseFormat: 'json',
     });
     const textBytes = ranged.bytes;
-    const every = await call('read_text', { file_path: padded, response_format: 'json' });
+    const every = await call('read_text', { filePath: padded, responseFormat: 'json' });
     expect(some.isError, some.text).toBe(false);
     expect(some.text).toContain('Hello range reading');
     expect(JSON.parse(some.text).pages).toEqual(JSON.parse(every.text).pages);
@@ -327,7 +325,7 @@ describe('27 - 要る範囲だけを読む（#59 の段階 2b）', () => {
     const saved = process.env.PDF_READER_MAX_FILE_SIZE_MB;
     process.env.PDF_READER_MAX_FILE_SIZE_MB = '1';
     try {
-      const res = await call('get_page_count', { file_path: padded });
+      const res = await call('get_page_count', { filePath: padded });
       expect(res.isError, res.text).toBe(false);
       expect(res.text.trim()).toBe('1');
       // 8 MiB の文書の 1 MiB 未満しか読まない
@@ -447,7 +445,7 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
   it('SPEC-READER-RENDER-PAGE-004 上限を上げても 4 GiB 以上は描画の部品の限界として断る', async () => {
     const huge = hugeSparseFile();
     const res = await withSizeLimit('8192', () =>
-      call('render_page', { file_path: huge, pages: '1' }),
+      call('render_page', { filePath: huge, pages: '1' }),
     );
     expect(res.isError, res.text).toBe(true);
     const body = JSON.parse(res.text);
@@ -468,7 +466,7 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
   it('SPEC-READER-RENDER-PAGE-004 上限を上げていなくても 4 GiB 以上は描画の部品の限界として断る', async () => {
     const huge = hugeSparseFile();
     const res = await withSizeLimit(undefined, () =>
-      call('render_page', { file_path: huge, pages: '1' }),
+      call('render_page', { filePath: huge, pages: '1' }),
     );
     const body = JSON.parse(res.text);
     // 🔴 0.26.0 は FILE_TOO_LARGE を返し、上限を 4096 以上にするよう案内していた。
@@ -486,7 +484,7 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
     const big = join(mkdtempSync(join(tmpdir(), 'render-big-')), 'big.pdf');
     writeSparsePdf(big, 256 * 1024 * 1024);
     const res = await withSizeLimit(undefined, () =>
-      call('render_page', { file_path: big, pages: '1', dpi: 36 }),
+      call('render_page', { filePath: big, pages: '1', dpi: 36 }),
     );
     expect(res.isError, res.text).toBe(false);
     expect(res.text).toContain('Pages rendered: 1');
@@ -494,14 +492,14 @@ describe('27 - 描画も要る範囲だけを読む（#59 の段階 3）', () =>
 
   it('SPEC-READER-COMMON-ERRORS-002 描画の部品が扱えない大きさのファイルは RENDERER_LIMIT_EXCEEDED', async () => {
     const res = await withSizeLimit('8192', () =>
-      call('render_page', { file_path: hugeSparseFile(), pages: '1' }),
+      call('render_page', { filePath: hugeSparseFile(), pages: '1' }),
     );
     expect(JSON.parse(res.text).code).toBe('RENDERER_LIMIT_EXCEEDED');
   });
 
   it('SPEC-READER-COMMON-ERRORS-004 描画の部品の限界は再試行できない', async () => {
     const res = await withSizeLimit('8192', () =>
-      call('render_page', { file_path: hugeSparseFile(), pages: '1' }),
+      call('render_page', { filePath: hugeSparseFile(), pages: '1' }),
     );
     expect(JSON.parse(res.text).retryable).toBe(false);
   });

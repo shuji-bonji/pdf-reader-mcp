@@ -30,9 +30,9 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | ---------------- | -------------------------------------------------------- |
 | `get_page_count` | Lightweight page count retrieval                         |
 | `get_metadata`   | Full metadata extraction (title, author, PDF version...) |
-| `read_text`      | Text extraction with Y-coordinate reading order (opt-in `split_columns: 2 \| 3` for untagged multi-column PDFs, `compact_whitespace` for Japanese forms). Resolves `/ActualText` replacements (§14.9.4, both the structure-element and the `Span` marked-content path). Reports **text extractability** per page (§9.10.1) so an empty result is never mistaken for an empty page. For **logical** order in tagged PDFs, prefer `extract_structured_text` |
+| `read_text`      | Text extraction with Y-coordinate reading order (opt-in `splitColumns: 2 \| 3` for untagged multi-column PDFs, `compactWhitespace` for Japanese forms). Resolves `/ActualText` replacements (§14.9.4, both the structure-element and the `Span` marked-content path). Reports **text extractability** per page (§9.10.1) so an empty result is never mistaken for an empty page. For **logical** order in tagged PDFs, prefer `extract_structured_text` |
 | `search_text`    | Full-text search with surrounding context. Searches the same text `read_text` returns, `/ActualText` included, so a hit means what a reader sees (a `note` names any page whose marked content could not be aligned) |
-| `read_images`    | Embedded image XObjects as **PNG or JPEG files**, returned as MCP image content blocks so a vision model can read them. `max_width` / `max_height` downscale by area average; the response has a byte budget and names anything it leaves out |
+| `read_images`    | Embedded image XObjects as **PNG or JPEG files**, returned as MCP image content blocks so a vision model can read them. `maxWidth` / `maxHeight` downscale by area average; the response has a byte budget and names anything it leaves out |
 | `read_url`       | Fetch a remote PDF and extract its **text** — nothing more. The bytes are not saved; to use the other 17 tools on a URL's PDF, download it first and pass the local path (see "read_url and the read-only boundary") |
 | `render_page`    | Rasterise pages to **PNG/JPEG** via PDFium-WASM (optional dependency `@hyzyla/pdfium`). The next step when text extractability says `no_text_layer` / `not_extractable` — draws the whole page, vector art and forms included |
 | `summarize`      | Quick overview report (metadata + text + image count + per-document text extractability) |
@@ -42,13 +42,13 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | Tool                  | Description                                                         |
 | --------------------- | ------------------------------------------------------------------- |
 | `inspect_structure`   | Object tree and catalog dictionary analysis                         |
-| `inspect_catalog`     | Document-level inventory from the catalog (ISO 32000-2 §7.7.2): bookmarks (`/Outlines`), layers (`/OCProperties`), attachments (`/EmbeddedFiles`, with `/AFRelationship`), the **XMP packet** with its declared `pdfaid` / `pdfuaid` / W3C **TDMRep** (`tdm:reservation`) values, and what runs on open (`/OpenAction`, `/AA`, document-level JavaScript). Each entry says `absent` or `unreadable` — never one for the other. Bookmarks that use named destinations (§12.3.2.4) are resolved to their page, so the bookmarks can serve as a table of contents for `pages`. `outline_start` lists the bookmarks from a later item. Declarations are reported as written, not verified |
+| `inspect_catalog`     | Document-level inventory from the catalog (ISO 32000-2 §7.7.2): bookmarks (`/Outlines`), layers (`/OCProperties`), attachments (`/EmbeddedFiles`, with `/AFRelationship`), the **XMP packet** with its declared `pdfaid` / `pdfuaid` / W3C **TDMRep** (`tdm:reservation`) values, and what runs on open (`/OpenAction`, `/AA`, document-level JavaScript). Each entry says `absent` or `unreadable` — never one for the other. Bookmarks that use named destinations (§12.3.2.4) are resolved to their page, so the bookmarks can serve as a table of contents for `pages`. `outlineStart` lists the bookmarks from a later item. Declarations are reported as written, not verified |
 | `inspect_tags`        | Tagged PDF structure tree visualization                             |
 | `inspect_struct_parents` | The structural parent tree (`/ParentTree`, ISO 32000-2 §14.7.5.4): its shape, how many pages, annotations and XObjects carry a `StructParents` / `StructParent` key, and how many of those keys are not in the tree. Counts only, no verdict. Use it after editing a tagged PDF: `inspect_tags` walks the tree from the top, so its counts do not change when these entries are lost. Objects that no page refers to are not counted (reported in `scope`) |
 | `inspect_fonts`       | Font inventory (embedded/subset/type detection)                     |
 | `inspect_annotations` | Annotation listing (categorized by subtype), with each annotation's flags (`annotationFlags`, `annotationFlagNames`). Annotations hidden from the screen by their flags are listed too |
 | `inspect_signatures`  | Digital signature field structure analysis                          |
-| `extract_structured_text` | Tagged PDF text in **logical content order** (ISO 32000-2 §14.8.2.5), each piece labelled with its structure type (`H1` / `P` / `Table` …). Resolves `/ActualText`, separates `/Alt` and list labels, keeps page-spanning elements whole. `include_bbox: true` adds **where each element is drawn** — one rectangle per page, in the form `add_annotation` takes |
+| `extract_structured_text` | Tagged PDF text in **logical content order** (ISO 32000-2 §14.8.2.5), each piece labelled with its structure type (`H1` / `P` / `Table` …). Resolves `/ActualText`, separates `/Alt` and list labels, keeps page-spanning elements whole. `includeBbox: true` adds **where each element is drawn** — one rectangle per page, in the form `add_annotation` takes |
 | `extract_tables`      | Tagged PDF `<Table>` subtree → Markdown table (preserves columns). A table continuing across a page break is ONE table (`pages` array) |
 | `locate_objects`      | Object number → page and rectangle, in the coordinate form [pdf-writer-mcp](https://github.com/shuji-bonji/pdf-writer-mcp) `add_annotation` takes. Bridges [pdf-verify-mcp](https://github.com/shuji-bonji/pdf-verify-mcp) `verify_integrity`'s "which objects changed" to "where they are". Each location names its `basis`: an annotation's own `/Rect` is exact, a content stream can only say "the whole page" |
 
@@ -126,7 +126,7 @@ and returns them as MCP image content blocks, so a vision model can read a scan,
 filled form, or handwriting.
 
 ```
-render_page({ file_path: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
+render_page({ filePath: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
 ```
 
 `pages` is required: rendering is the most expensive operation here, and "all pages" of a
@@ -160,7 +160,7 @@ The response is bounded at 4 MB of encoded image data. A 200 dpi A4 scan is ~11.
 on its own, so images past the budget are **named with the reason** rather than dropped:
 
 ```
-read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, format: "jpeg" })
+read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format: "jpeg" })
 ```
 
 `read_images` returns the image XObjects a page draws. It is not a picture of the page — vector
@@ -194,7 +194,7 @@ This server reads **only local PDFs inside the folders you set**. Since 0.35.0 t
 - **Input folders** (`PDF_INPUT_DIRS` / `inputDirs`): where the PDFs you want to read are. The servers only read them. Several can be set.
 - **Output folder** (`PDF_OUTPUT_DIR` / `outputDir`): where pdf-writer-mcp writes its results. This server can read it too, so a PDF that pdf-writer-mcp just made can be read back by name.
 
-`file_path` (and `file_path_1` / `file_path_2` of `compare_structure`) may be absolute or relative:
+`filePath` (and `filePath1` / `filePath2` of `compare_structure`) may be absolute or relative:
 
 - **Absolute:** the real path (symbolic links resolved) must be inside one of the folders above. Otherwise the call is refused with `INVALID_ARGUMENT` (`detail.reason: "OUTSIDE_LOCATIONS"`) before the file is opened (its existence is not checked either). A sibling folder that only shares a name prefix (`/work-other` for `/work`) is outside.
 - **Relative** (for example `contracts/2026/report.pdf`): it is looked up in each input folder and in the output folder. One match is read. Several matches are refused with `detail.reason: "AMBIGUOUS_PATH"` and the absolute candidates in `detail.candidates`. No match returns `DOC_NOT_FOUND` (`detail.reason: "NOT_FOUND_IN_LOCATIONS"`). A relative path with `..` is refused.
@@ -215,6 +215,28 @@ Set the folders in either place:
 - Out of scope: swapping a symbolic link between the check and the read (an attacker who can run processes on the same machine).
 
 Why: tools are called by an LLM, and instructions inside a document it reads can steer the arguments. Up to 0.34.1, any `.pdf` the server process could read was returned to the LLM, and `DOC_NOT_FOUND` told whether a file existed.
+
+## Argument names (camelCase since 0.39.0)
+
+Since 0.39.0 every argument name is camelCase, the same as pdf-writer-mcp: `filePath`, `responseFormat`, `splitColumns`, `compactWhitespace`, `contextChars`, `maxResults`, `maxWidth`, `maxHeight`, `maxOutlineItems`, `outlineStart`, `includeXmp`, `includeBbox`, `objectNumbers`, and `filePath1` / `filePath2` of `compare_structure`. One-word arguments (`pages`, `query`, `format` …) are unchanged. `tools/list` shows only the new names.
+
+| Up to 0.38.0 | Since 0.39.0 |
+|---|---|
+| `file_path` / `file_path_1` / `file_path_2` | `filePath` / `filePath1` / `filePath2` |
+| `response_format` | `responseFormat` |
+| `split_columns` / `compact_whitespace` | `splitColumns` / `compactWhitespace` |
+| `context_chars` / `max_results` | `contextChars` / `maxResults` |
+| `max_width` / `max_height` | `maxWidth` / `maxHeight` |
+| `max_outline_items` / `outline_start` | `maxOutlineItems` / `outlineStart` |
+| `include_xmp` / `include_bbox` / `object_numbers` | `includeXmp` / `includeBbox` / `objectNumbers` |
+
+**0.39.0 still accepts the old names**, so existing prompts and skills keep working:
+
+- A call that uses an old name gets the same result, plus one extra text item at the end of `content` that names the old and new names and says that the old names will be rejected from 0.40.0. The server also writes one line to stderr with the tool name and the old names.
+- When both the new name and the old name are given with the same value, the call is accepted the same way. With different values the call is refused before the file is opened: `INVALID_ARGUMENT` with `detail.reason: "CONFLICTING_ARGUMENTS"`, `detail.argument` (the new name) and `detail.legacyArgument` (the old name).
+- Error details (`detail.argument`), the keys of `next_actions[].example`, `truncation.hint` and the note at the end of a cut Markdown response always use the new names, even when the call used an old one.
+
+**0.40.0 will reject the old names.** Rename them in prompts, skills and scripts before upgrading.
 
 ## Installation
 
@@ -298,7 +320,7 @@ Each cell is the time of the call and the peak memory of the server process (RSS
 
 ### Long responses
 
-A response is at most 25,000 characters. A longer Markdown response is cut at that length, with a note at the end naming what the tool can do about it (pass `pages`, a smaller `max_outline_items`, fewer `object_numbers`, or that the tool has no argument that narrows its output). Since 0.31.0 a JSON response (`response_format: "json"`) is never cut mid-value: the longest list is cut at an element boundary, and a `truncation` object at the top says which list (`path`), how many items were returned of how many (`returned`, `total`), and what to do next (`hint`). Tools that return content per page also list the pages read but not returned in `truncation.omittedPages` and `scope.notReturnedPages`, in the form `pages` takes. Since 0.32.0 an object keyed by page number (`inspect_annotations`' `byPage`) is cut at a key boundary like a list, a response that still does not fit keeps its short fields and names the fields it dropped in `truncation.droppedKeys`, and `inspect_catalog`'s `hint` names the `outline_start` that continues the bookmark list. A response without `truncation` was not cut.
+A response is at most 25,000 characters. A longer Markdown response is cut at that length, with a note at the end naming what the tool can do about it (pass `pages`, a smaller `maxOutlineItems`, fewer `objectNumbers`, or that the tool has no argument that narrows its output). Since 0.31.0 a JSON response (`responseFormat: "json"`) is never cut mid-value: the longest list is cut at an element boundary, and a `truncation` object at the top says which list (`path`), how many items were returned of how many (`returned`, `total`), and what to do next (`hint`). Tools that return content per page also list the pages read but not returned in `truncation.omittedPages` and `scope.notReturnedPages`, in the form `pages` takes. Since 0.32.0 an object keyed by page number (`inspect_annotations`' `byPage`) is cut at a key boundary like a list, a response that still does not fit keeps its short fields and names the fields it dropped in `truncation.droppedKeys`, and `inspect_catalog`'s `hint` names the `outlineStart` that continues the bookmark list. A response without `truncation` was not cut.
 
 ### From Source
 
@@ -314,10 +336,10 @@ npm run build
 ### Get Page Count
 
 ```
-get_page_count({ file_path: "/path/to/document.pdf" })
+get_page_count({ filePath: "/path/to/document.pdf" })
 → 42
 
-get_page_count({ file_path: "/path/to/document.pdf", response_format: "json" })
+get_page_count({ filePath: "/path/to/document.pdf", responseFormat: "json" })
 → { "pageCount": 42,
     "scope": { "declaredCount": 42, "pagesReached": 42, "pageTree": { "status": "read" } } }
 ```
@@ -343,10 +365,10 @@ date looks like `D:20260915100000+09'00'`, an XMP date like `2026-09-15T10:00:00
 
 ```
 search_text({
-  file_path: "/path/to/spec.pdf",
+  filePath: "/path/to/spec.pdf",
   query: "digital signature",
   pages: "1-20",
-  max_results: 10
+  maxResults: 10
 })
 → Found 5 matches (page 3, 7, 12, 15, 18)
 ```
@@ -354,7 +376,7 @@ search_text({
 ### Summarize
 
 ```
-summarize({ file_path: "/path/to/document.pdf" })
+summarize({ filePath: "/path/to/document.pdf" })
 → | Pages | 42 |
   | PDF Version | 2.0 |
   | Tagged | Yes |
@@ -366,8 +388,8 @@ summarize({ file_path: "/path/to/document.pdf" })
 
 ```
 compare_structure({
-  file_path_1: "/path/to/v1.pdf",
-  file_path_2: "/path/to/v2.pdf"
+  filePath1: "/path/to/v1.pdf",
+  filePath2: "/path/to/v2.pdf"
 })
 → | Page Count  | 10 | 12 | ❌ |
   | PDF Version | 1.7 | 2.0 | ❌ |
@@ -377,7 +399,7 @@ compare_structure({
 ### Extract Structured Text (Tagged PDF, logical order)
 
 ```
-extract_structured_text({ file_path: "/path/to/report.pdf", pages: "1-2" })
+extract_structured_text({ filePath: "/path/to/report.pdf", pages: "1-2" })
 → # Structured Text
   - **Tagged**: Yes / **Language**: en-US / **Elements**: 7
 
@@ -404,10 +426,10 @@ spanning a page break stays ONE element. Use
 `roles: ["H1", "H2"]` to pull an outline. Untagged PDFs return
 `isTagged: false` with a reason — nothing is guessed from coordinates.
 
-#### `include_bbox`: where the element is drawn
+#### `includeBbox`: where the element is drawn
 
 ```
-extract_structured_text({ file_path: "/doc.pdf", roles: ["P"], include_bbox: true })
+extract_structured_text({ filePath: "/doc.pdf", roles: ["P"], includeBbox: true })
 → - **P** (page 1) — Measured paragraph
     - *bbox* p1 `(50.0, 297.5, 161.4, 308.6)` — text-extent
   - **Figure** (page 1)
@@ -435,7 +457,7 @@ the content on those pages (since 0.32.0). An element that reaches past the rang
 a `Document` or `Sect` spanning the whole document, a paragraph continuing on the
 next page — lists the pages it was not measured on in `boxesOmittedPages`, in the
 form `pages` takes. On S1000D Issue 4.2 (3,547 tagged pages), `pages: "1500-1502"`
-with `include_bbox` went from 35.4 s and 1,372 MiB to 6.2 s and 562 MiB (Linux x64,
+with `includeBbox` went from 35.4 s and 1,372 MiB to 6.2 s and 562 MiB (Linux x64,
 8 GB, Node 22.23.5, one run each); the elements and the rectangles on those pages
 are the same.
 
@@ -456,7 +478,7 @@ none disjoint.
 ### Extract Tables (Tagged PDF)
 
 ```
-extract_tables({ file_path: "/path/to/kaisei-tsutatsu.pdf", pages: "1" })
+extract_tables({ filePath: "/path/to/kaisei-tsutatsu.pdf", pages: "1" })
 → # Extracted Tables
   - **Tagged**: Yes / **Pages Scanned**: 1 / **Tables Found**: 1
 
@@ -477,31 +499,31 @@ Untagged PDFs return an empty result with a
 ### Read Untagged Multi-Column PDF
 
 ```
-read_text({ file_path: "/path/to/older-shinkyu.pdf", split_columns: 2 })
+read_text({ filePath: "/path/to/older-shinkyu.pdf", splitColumns: 2 })
 → // Plain Y-sort would interleave columns:
 //   "改正後セル1   改正前セル1\n 改正後セル2   改正前セル2..."
 //
-// With split_columns: 2 the left column is emitted first, then the right:
+// With splitColumns: 2 the left column is emitted first, then the right:
 //   "改正後セル1\n改正後セル2\n…\n\n改正前セル1\n改正前セル2\n…"
 ```
 
-Use `split_columns: 2 | 3` for **untagged** multi-column PDFs. For Tagged
+Use `splitColumns: 2 | 3` for **untagged** multi-column PDFs. For Tagged
 PDFs with proper `<Table>` markup, `extract_tables` (above) is preferred.
 
 ### Compact Whitespace (Japanese Forms)
 
 ```
-read_text({ file_path: "/path/to/form.pdf", compact_whitespace: true })
+read_text({ filePath: "/path/to/form.pdf", compactWhitespace: true })
 → // Original PDF uses U+3000 fullwidth space as visual indentation:
 //   " (   )   自   年   月   日   法   有 （   年   月   日）   有   有"
 //
-// With compact_whitespace: true:
+// With compactWhitespace: true:
 //   "( ) 自 年 月 日 法 有 （ 年 月 日） 有 有"
 //
 // Empirically reduces character count by ~40% on form PDFs.
 ```
 
-`compact_whitespace` is orthogonal to `split_columns` — both can be combined.
+`compactWhitespace` is orthogonal to `splitColumns` — both can be combined.
 
 ## Tech Stack
 

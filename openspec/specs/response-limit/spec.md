@@ -13,7 +13,7 @@ introduced_by: json-response-limit
 
 ### Requirement: SPEC-READER-RESPONSE-LIMIT-001 上限を超える JSON の応答は要素の境目で切り、JSON として読める形で、何をどれだけ切ったかを書く
 
-`response_format: "json"` の応答が上限（25,000 文字）を超えるときは、値の中でいちばん大きな配列を要素の境目で切り、上限に収まる最大の数の要素を返す（SHALL）。返す応答は、どれだけ長い値でも `JSON.parse` できる（SHALL）。応答の先頭に `truncation` を置き、`truncated`（`true`）・`limitChars`（上限）・`path`（切った配列の位置）・`returned`（返した要素の数）・`total`（元の要素の数）・`hint`（そのツールで残りを取る手）を書く（SHALL）。返した要素は丸ごと返し、中身を削らない（SHALL）。
+`responseFormat: "json"` の応答が上限（25,000 文字）を超えるときは、値の中でいちばん大きな配列を要素の境目で切り、上限に収まる最大の数の要素を返す（SHALL）。返す応答は、どれだけ長い値でも `JSON.parse` できる（SHALL）。応答の先頭に `truncation` を置き、`truncated`（`true`）・`limitChars`（上限）・`path`（切った配列の位置）・`returned`（返した要素の数）・`total`（元の要素の数）・`hint`（そのツールで残りを取る手）を書く（SHALL）。返した要素は丸ごと返し、中身を削らない（SHALL）。
 
 要素 1 つでも上限に収まらないときは、その 1 つを残し、いちばん長い文字列を上限に収まる長さで切って、`truncation.cutStrings` に位置（`path`）・返した文字数（`returnedChars`）・元の文字数（`totalChars`）を書く（SHALL）。1 要素に減らしても収まらない入れ子の配列は、続けて切った配列を `truncation.nestedCuts` に切った順に書く（SHALL）。
 
@@ -33,7 +33,7 @@ introduced_by: json-response-limit
 
 #### Scenario: 上限を超える JSON は要素の境目で切り、JSON として読める
 
-- **WHEN** 30 ページ・本文が合わせて約 54,000 字の PDF を `pages` 無し・`response_format: "json"` で `read_text` に渡す
+- **WHEN** 30 ページ・本文が合わせて約 54,000 字の PDF を `pages` 無し・`responseFormat: "json"` で `read_text` に渡す
 - **THEN** 応答は 25,000 文字以下で `JSON.parse` でき、`truncation.path` は `pages`、`truncation.total` は 30、`truncation.returned` は返した `pages` の数（1 以上 30 未満）
 
 #### Scenario: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く
@@ -48,7 +48,7 @@ introduced_by: json-response-limit
 
 #### Scenario: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く
 
-- **WHEN** 1 ページに約 40,000 字の本文を持つ PDF を `response_format: "json"` で `read_text` に渡す
+- **WHEN** 1 ページに約 40,000 字の本文を持つ PDF を `responseFormat: "json"` で `read_text` に渡す
 - **THEN** 応答は 25,000 文字以下で `JSON.parse` でき、`pages` は 1 つ、`truncation.cutStrings[0]` は `path` が `pages[0].text`・`returnedChars` が返した本文の長さ・`totalChars` が 25,000 より大きい
 
 #### Scenario: 入れ子の木は、外側を 1 要素まで減らしたうえで内側の配列を切る
@@ -58,12 +58,12 @@ introduced_by: json-response-limit
 
 #### Scenario: ページを読んだことを言わない要素では omittedPages を書かない
 
-- **WHEN** しおり 400 項目の PDF を `max_outline_items: 500`・`response_format: "json"` で `inspect_catalog` に渡す
+- **WHEN** しおり 400 項目の PDF を `maxOutlineItems: 500`・`responseFormat: "json"` で `inspect_catalog` に渡す
 - **THEN** 応答は `JSON.parse` でき、`truncation.path` は `outlines.items`、`truncation.total` は 400、`outlines.count` は 400、`truncation.omittedPages` が無い
 
 ### Requirement: SPEC-READER-RESPONSE-LIMIT-002 切ったときの案内は、そのツールで取れる手にする
 
-切ったときの案内（JSON の `truncation.hint` と、Markdown の応答の末尾の注記）は、そのツールの引数で取れる手にする（SHALL）。`pages` を持つツールは `pages` を渡す手（JSON では返していないページの範囲を書く）、`inspect_catalog` は続きを取る `outline_start`（JSON では次に渡す値）と、`max_outline_items` を減らす手・もう一方の形式、`locate_objects` は `object_numbers` を減らす手を書く（SHALL）。出力を絞る引数を持たないツール（`inspect_structure`・`inspect_fonts`・`inspect_signatures`・`inspect_tags`・`compare_structure`）は、残りを取る手が無いことを書き、`pages` を案内しない（SHALL）。Markdown の応答は上限の位置で切り、注記に上限の文字数と案内を書く（SHALL）。
+切ったときの案内（JSON の `truncation.hint` と、Markdown の応答の末尾の注記）は、そのツールの引数で取れる手にする（SHALL）。`pages` を持つツールは `pages` を渡す手（JSON では返していないページの範囲を書く）、`inspect_catalog` は続きを取る `outlineStart`（JSON では次に渡す値）と、`maxOutlineItems` を減らす手・もう一方の形式、`locate_objects` は `objectNumbers` を減らす手を書く（SHALL）。出力を絞る引数を持たないツール（`inspect_structure`・`inspect_fonts`・`inspect_signatures`・`inspect_tags`・`compare_structure`）は、残りを取る手が無いことを書き、`pages` を案内しない（SHALL）。Markdown の応答は上限の位置で切り、注記に上限の文字数と案内を書く（SHALL）。
 
 #### Scenario: 出力を絞る引数を持たないツールは、取る手が無いことを案内に書く
 
@@ -72,12 +72,12 @@ introduced_by: json-response-limit
 
 #### Scenario: pages を持たないツールは pages を案内せず、そのツールで取れる手を書く
 
-- **WHEN** しおり 400 項目の PDF を `max_outline_items: 500` で `inspect_catalog` に渡す（JSON と Markdown のそれぞれ）
-- **THEN** JSON の `truncation.hint` は `outline_start` に「`outlines.start` + 返した数」を渡す手と `max_outline_items` に返した数を渡す手を書いて `pages:` を含まず、Markdown の注記は `outline_start` と `max_outline_items` を書いて `Use page range parameters` を含まない
+- **WHEN** しおり 400 項目の PDF を `maxOutlineItems: 500` で `inspect_catalog` に渡す（JSON と Markdown のそれぞれ）
+- **THEN** JSON の `truncation.hint` は `outlineStart` に「`outlines.start` + 返した数」を渡す手と `maxOutlineItems` に返した数を渡す手を書いて `pages:` を含まず、Markdown の注記は `outlineStart` と `maxOutlineItems` を書いて `Use page range parameters` を含まない
 
 #### Scenario: inspect_catalog の JSON の案内どおりに outline_start を渡すと、返していなかった次の項目から返る
 
-- **WHEN** しおり 400 項目の PDF を `max_outline_items: 500`・`response_format: "json"` で渡し、`truncation.hint` が書く `outline_start` の値を渡して呼び直す
+- **WHEN** しおり 400 項目の PDF を `maxOutlineItems: 500`・`responseFormat: "json"` で渡し、`truncation.hint` が書く `outlineStart` の値を渡して呼び直す
 - **THEN** 呼び直した応答の `outlines.items[0]` は、最初の応答が返した最後の項目の次の項目
 
 #### Scenario: Markdown は上限で切り、そのツールで取れる手を注記に書く
@@ -98,7 +98,7 @@ introduced_by: json-response-limit
 
 #### Scenario: ページ番号をキーに持つオブジェクトはキーの境目で切り、ほかの項目を返す
 
-- **WHEN** 注釈の無い 3,000 ページの PDF を `pages` 無し・`response_format: "json"` で `inspect_annotations` に渡す
+- **WHEN** 注釈の無い 3,000 ページの PDF を `pages` 無し・`responseFormat: "json"` で `inspect_annotations` に渡す
 - **THEN** 応答は 25,000 文字以下で `JSON.parse` でき、`totalAnnotations` は 0、`hasLinks` は false、`truncation.path` は `byPage`、`truncation.total` は 3000、`truncation.returned` は `byPage` のキーの数（1 以上 3000 未満）
 
 #### Scenario: 返していないキーを omittedPages に書き、案内に同じ範囲を書く

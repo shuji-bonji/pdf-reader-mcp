@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.39.0] - proposed
+
+Version proposed: 0.39.0 (minor). Every tool. Added the capability `argument-names` with
+`SPEC-READER-ARGUMENT-NAMES-001` to `-004`, and changed the argument names in the requirements of
+`common-errors`, `extract-structured-text`, `get-page-count`, `inspect-catalog`, `locations` and
+`response-limit`. OpenSpec change `camel-case-arguments` (#103, pdf-agent-stack#75).
+
+### Changed
+
+- **Argument names are camelCase** (pdf-agent-stack#75). The 15 snake_case names are renamed:
+  `file_path` → `filePath`, `file_path_1` / `file_path_2` → `filePath1` / `filePath2`,
+  `response_format` → `responseFormat`, `split_columns` → `splitColumns`,
+  `compact_whitespace` → `compactWhitespace`, `context_chars` → `contextChars`,
+  `max_results` → `maxResults`, `max_width` → `maxWidth`, `max_height` → `maxHeight`,
+  `max_outline_items` → `maxOutlineItems`, `outline_start` → `outlineStart`,
+  `include_xmp` → `includeXmp`, `include_bbox` → `includeBbox`,
+  `object_numbers` → `objectNumbers`. One-word arguments are unchanged. `tools/list` shows only
+  the new names.
+  - Why: the family servers used different styles for argument names (pdf-writer-mcp camelCase,
+    this server and pdf-verify-mcp snake_case), while error details and response fields were
+    already camelCase since 0.37.0. A caller had to remember which style each server used.
+  - Error details (`detail.argument`), the keys of `next_actions[].example`, `truncation.hint`
+    and the note at the end of a cut Markdown response now name the new arguments, also when the
+    call used an old name.
+
+### Deprecated
+
+- **The old names are still accepted in 0.39.0 and will be rejected from 0.40.0.**
+  - A call that uses only old names is treated as if the new names were given. The first content
+    item is unchanged; one text item is appended at the end of `content` naming the old and new
+    names and the version that rejects the old ones, and one line with the tool name and the old
+    names is written to stderr.
+  - When a new name and its old name are both given with the same value, the call is accepted the
+    same way. With different values the call is refused before the file is opened:
+    `INVALID_ARGUMENT` (`retryable: true`) with `detail.reason: "CONFLICTING_ARGUMENTS"`,
+    `detail.argument` (the new name) and `detail.legacyArgument` (the old name).
+  - The tool schemas reject unknown keys and the MCP SDK validates arguments before calling the
+    handler, so the old names are moved to the new ones inside the schema's validation step
+    (`src/tools/legacy-arguments.ts`); the JSON Schema shown by `tools/list` is the original one.
+
 ## [0.38.0] - proposed
 
 Version proposed: 0.38.0 (minor; 0.37.0 was released without this change). `inspect_annotations`

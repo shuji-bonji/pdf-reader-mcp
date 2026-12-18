@@ -81,7 +81,7 @@ export const MAX_IMAGE_RESPONSE_BYTES = 4 * 1024 * 1024;
  *
  * The encoders are plain JavaScript. Above this size the cost is measured in
  * seconds, and a caller who wants such an image should say what size they want
- * it at (`max_width` / `max_height`) rather than wait for the full one.
+ * it at (`maxWidth` / `maxHeight`) rather than wait for the full one.
  */
 export const MAX_IMAGE_PIXELS = 40_000_000;
 

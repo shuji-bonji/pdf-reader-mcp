@@ -18,22 +18,22 @@ Each image is returned as an MCP image content block, so a vision-capable model 
 
 These are the image XObjects the page draws, not a picture of the page. A page whose content is vector drawing, or whose text is what you want to see, is not covered by this tool.
 
-Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`max_width\` or \`max_height\` when working with scans.
+Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`maxWidth\` or \`maxHeight\` when working with scans.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
   - pages (string, optional): Page range. Format: "1-5", "3", or "1,3,5-7". **Omitting it means ALL pages** — on an image-heavy document that exhausts the byte budget immediately. Name the pages you need.
   - format ('png' | 'jpeg', optional): Output encoding. Default 'png' (lossless). 'jpeg' is smaller and composites alpha over white.
   - quality (1-100, optional): JPEG quality. Ignored for PNG.
-  - max_width (number, optional): Downscale images wider than this (area average). Never enlarges.
-  - max_height (number, optional): Downscale images taller than this.
+  - maxWidth (number, optional): Downscale images wider than this (area average). Never enlarges.
+  - maxHeight (number, optional): Downscale images taller than this.
 
 Returns:
   A text block with the metadata table and any omissions, then one image content block per returned image.
 
 Examples:
-  - Extract all images: { file_path: "/path/to/doc.pdf" }
-  - A scanned page, small enough to look at: { file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, format: "jpeg" }`,
+  - Extract all images: { filePath: "/path/to/doc.pdf" }
+  - A scanned page, small enough to look at: { filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format: "jpeg" }`,
       inputSchema: ReadImagesSchema,
       annotations: {
         readOnlyHint: true,
@@ -44,11 +44,11 @@ Examples:
     },
     async (params: ReadImagesInput) => {
       try {
-        const result = await extractImages(params.file_path, params.pages, {
+        const result = await extractImages(params.filePath, params.pages, {
           format: params.format,
           quality: params.quality,
-          maxWidth: params.max_width,
-          maxHeight: params.max_height,
+          maxWidth: params.maxWidth,
+          maxHeight: params.maxHeight,
         });
 
         if (result.extractedCount === 0) {

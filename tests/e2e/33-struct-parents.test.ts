@@ -36,7 +36,7 @@ async function call(
 ): Promise<{ isError: boolean; text: string; body: Body }> {
   const result = (await client.callTool({
     name,
-    arguments: { file_path: paths[file], response_format: format },
+    arguments: { filePath: paths[file], responseFormat: format },
   })) as { isError?: boolean; content: Array<{ type: string; text?: string }> };
   const text = result.content.find((c) => c.type === 'text')?.text ?? '';
   let body: unknown;

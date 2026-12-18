@@ -38,7 +38,7 @@ async function renderPageWithoutRenderer() {
     },
   } as never);
   if (!handler) throw new Error('render_page did not register');
-  const result = await (handler as Handler)({ file_path: '/tmp/any.pdf', pages: '1' });
+  const result = await (handler as Handler)({ filePath: '/tmp/any.pdf', pages: '1' });
   const text = result.content.find((c) => c.type === 'text')?.text ?? '';
   let body: Record<string, unknown> | undefined;
   try {

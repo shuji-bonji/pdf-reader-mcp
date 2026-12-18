@@ -54,16 +54,16 @@ trailer の `/Root` が指す catalog（ISO 32000-2 §7.7.2）を読めないと
 
 #### Scenario: Markdown でも入れ子の項目を親より深く字下げする
 
-- **WHEN** LBody の中の入れ子のリストを持つ文書を `response_format: "markdown"` で読む
+- **WHEN** LBody の中の入れ子のリストを持つ文書を `responseFormat: "markdown"` で読む
 - **THEN** `Nested one` の行は `Parent one` の行より深く字下げされ、`Parent one` の行に `Nested` が入らない
 
 ### Requirement: SPEC-READER-EXTRACT-STRUCTURED-TEXT-004 項目の pages と boxes は、入れ子のリストを含まない
 
-`LI` の `pages` と、`include_bbox: true` のときの `boxes`（`basis: "text-extent"`）は、その `LI` の下にある `L` の部分木を除いた内容（`Lbl` と、`LBody` のうち入れ子の `L` の外の部分）から求める（SHALL）。入れ子の項目の範囲は、入れ子の `L` 自身の `pages`・`boxes` で返す（SHALL）。`LI` 以外の要素の `pages`・`boxes` は、子孫すべての内容から求めるまま変えない（SHALL）。根拠は ISO 32000-2 §14.8.4.8.2 NOTE（`LBody` の中のリストは階層の一部と見なさない）。003 で `text` から除いた範囲と同じ範囲を除くので、`text`・`pages`・`boxes` は同じものを指し、入れ子の `L` を親の `L` の直接の子に置く形（§14.8.4.8.2、例 H.8.3）と同じ範囲になる。
+`LI` の `pages` と、`includeBbox: true` のときの `boxes`（`basis: "text-extent"`）は、その `LI` の下にある `L` の部分木を除いた内容（`Lbl` と、`LBody` のうち入れ子の `L` の外の部分）から求める（SHALL）。入れ子の項目の範囲は、入れ子の `L` 自身の `pages`・`boxes` で返す（SHALL）。`LI` 以外の要素の `pages`・`boxes` は、子孫すべての内容から求めるまま変えない（SHALL）。根拠は ISO 32000-2 §14.8.4.8.2 NOTE（`LBody` の中のリストは階層の一部と見なさない）。003 で `text` から除いた範囲と同じ範囲を除くので、`text`・`pages`・`boxes` は同じものを指し、入れ子の `L` を親の `L` の直接の子に置く形（§14.8.4.8.2、例 H.8.3）と同じ範囲になる。
 
 #### Scenario: LBody の中の入れ子のリストを持つ項目の boxes は、入れ子の項目を覆わない
 
-- **WHEN** `L > LI > (Lbl "•", LBody > ("Parent one", L > (LI "Nested one", LI "Nested two")))` の構造木を持つ文書を `include_bbox: true` で読む
+- **WHEN** `L > LI > (Lbl "•", LBody > ("Parent one", L > (LI "Nested one", LI "Nested two")))` の構造木を持つ文書を `includeBbox: true` で読む
 - **THEN** `Parent one` の `LI` の箱は、直後の入れ子の `L` の箱より上にあって重ならず、記号の位置（x = 60）を含む
 
 #### Scenario: 入れ子のリストの置き場所が違っても、項目の範囲の高さは同じ
@@ -73,22 +73,22 @@ trailer の `/Root` が指す catalog（ISO 32000-2 §7.7.2）を読めないと
 
 #### Scenario: 入れ子の項目が次のページにあっても、親の項目の pages に入らない
 
-- **WHEN** 1 ページ目に `Parent one` と `Nested one`、2 ページ目に `Nested two` があり、入れ子の `L` が `Parent one` の `LBody` の子にある文書を `include_bbox: true` で読む
+- **WHEN** 1 ページ目に `Parent one` と `Nested one`、2 ページ目に `Nested two` があり、入れ子の `L` が `Parent one` の `LBody` の子にある文書を `includeBbox: true` で読む
 - **THEN** `Parent one` の `LI` の `pages` は `[1]`、箱は 1 ページ目だけで、入れ子の `L` の `pages` は `[1, 2]`、箱は 1 ページ目と 2 ページ目
 
 #### Scenario: 入れ子の L の範囲は下位項目を含む
 
-- **WHEN** 最初の文書を `include_bbox: true` で読む
+- **WHEN** 最初の文書を `includeBbox: true` で読む
 - **THEN** 入れ子の `L` の箱は `Nested one`・`Nested two` の `LI` の箱をどちらも含む
 
 ### Requirement: SPEC-READER-EXTRACT-STRUCTURED-TEXT-005 pages を渡されたときは、返す要素の文字が載っているページだけを読む
 
-`pages` を渡されたときは、構造木（ISO 32000-2 §14.7）を歩いて返す要素（範囲に触れる要素。`roles` を渡されたときはその役割の要素）を先に決め、そのうち文字を持つ要素（`Document`・`Part`・`Art`・`Sect`・`Div`・`L`・`TR` 以外）の `pages` の和のページだけから文字を読む（SHALL）。`include_bbox` のときは、これに、返す要素の `pages` のうち範囲の中のページを足す（SHALL）。矩形は範囲のページの分だけを測るので（006）、入れ物の要素の範囲の外のページは読まない（SHALL）。範囲に触れる要素は丸ごと返すので、読むページが範囲より広いことがある。返す結果は、全ページを読んで `pages` で絞った結果と、要素の数・順・中身のすべてで同じにする（SHALL）。ただし `include_bbox` のときの `boxes`・`boxesOmittedPages`・宣言された `/BBox` についての `boxNote` は 006 に従う。ページ木を歩き切れない文書と、ページの数が文字の抽出の側と食い違う文書では、全ページを読む（SHALL）。
+`pages` を渡されたときは、構造木（ISO 32000-2 §14.7）を歩いて返す要素（範囲に触れる要素。`roles` を渡されたときはその役割の要素）を先に決め、そのうち文字を持つ要素（`Document`・`Part`・`Art`・`Sect`・`Div`・`L`・`TR` 以外）の `pages` の和のページだけから文字を読む（SHALL）。`includeBbox` のときは、これに、返す要素の `pages` のうち範囲の中のページを足す（SHALL）。矩形は範囲のページの分だけを測るので（006）、入れ物の要素の範囲の外のページは読まない（SHALL）。範囲に触れる要素は丸ごと返すので、読むページが範囲より広いことがある。返す結果は、全ページを読んで `pages` で絞った結果と、要素の数・順・中身のすべてで同じにする（SHALL）。ただし `includeBbox` のときの `boxes`・`boxesOmittedPages`・宣言された `/BBox` についての `boxNote` は 006 に従う。ページ木を歩き切れない文書と、ページの数が文字の抽出の側と食い違う文書では、全ページを読む（SHALL）。
 
 #### Scenario: pages を渡した結果は、全ページを読んで pages で絞った結果と同じ
 
-- **WHEN** タグ付きの検体（ページをまたぐ段落・表・入れ子のリスト・矩形の検体）の各ページを、`include_bbox` の有無・`roles` の有無の組み合わせで `pages` に渡す
-- **THEN** 結果の `elements` は、`pages` を渡さずに読んだ `elements` を、範囲に触れる要素（`pages` が空の要素を含む）に絞ったものと同じ。`include_bbox` のときは、矩形を範囲のページの分に絞り、範囲の外のページを `boxesOmittedPages` に書いたものと同じ
+- **WHEN** タグ付きの検体（ページをまたぐ段落・表・入れ子のリスト・矩形の検体）の各ページを、`includeBbox` の有無・`roles` の有無の組み合わせで `pages` に渡す
+- **THEN** 結果の `elements` は、`pages` を渡さずに読んだ `elements` を、範囲に触れる要素（`pages` が空の要素を含む）に絞ったものと同じ。`includeBbox` のときは、矩形を範囲のページの分に絞り、範囲の外のページを `boxesOmittedPages` に書いたものと同じ
 
 #### Scenario: ページをまたぐ要素は、範囲の外のページの文字も読む
 
@@ -102,19 +102,19 @@ trailer の `/Root` が指す catalog（ISO 32000-2 §7.7.2）を読めないと
 
 #### Scenario: include_bbox のときも、入れ物の範囲の外のページは読まない
 
-- **WHEN** タグ付きの検体の各ページを、`include_bbox: true` で `pages` に渡す
-- **THEN** 読むページは、`include_bbox` 無しで読むページに範囲のページを足したもので、入れ物の範囲の外のページを足さない
+- **WHEN** タグ付きの検体の各ページを、`includeBbox: true` で `pages` に渡す
+- **THEN** 読むページは、`includeBbox` 無しで読むページに範囲のページを足したもので、入れ物の範囲の外のページを足さない
 
 ### Requirement: SPEC-READER-EXTRACT-STRUCTURED-TEXT-006 pages と include_bbox を渡されたときは、範囲のページの矩形だけを返す
 
-`pages` と `include_bbox` を渡されたときは、要素の `boxes` に範囲のページの矩形だけを返す（SHALL）。範囲のページの矩形は、そのページにある内容だけから測る（SHALL）。全ページを読んだときの同じページの矩形と同じ値になる。要素の `pages` に範囲の外のページがあるときは、そのページを `boxesOmittedPages` に `pages` の引数の形（`"1-3,7"`）で書く（SHALL）。宣言された `/BBox`（`layout-attribute-bbox`）は要素の最初のページの矩形なので、そのページが範囲の外のときは返さず、宣言についての `boxNote` も書かない（SHALL）。範囲のページで文字を測れず範囲の外のページがある要素には、測れなかったという `boxNote` を書かない（SHALL）。`pages` を渡さないときは `boxesOmittedPages` を書かない（SHALL）。
+`pages` と `includeBbox` を渡されたときは、要素の `boxes` に範囲のページの矩形だけを返す（SHALL）。範囲のページの矩形は、そのページにある内容だけから測る（SHALL）。全ページを読んだときの同じページの矩形と同じ値になる。要素の `pages` に範囲の外のページがあるときは、そのページを `boxesOmittedPages` に `pages` の引数の形（`"1-3,7"`）で書く（SHALL）。宣言された `/BBox`（`layout-attribute-bbox`）は要素の最初のページの矩形なので、そのページが範囲の外のときは返さず、宣言についての `boxNote` も書かない（SHALL）。範囲のページで文字を測れず範囲の外のページがある要素には、測れなかったという `boxNote` を書かない（SHALL）。`pages` を渡さないときは `boxesOmittedPages` を書かない（SHALL）。
 
 #### Scenario: 範囲の外のページの矩形は返さず、そのページを boxesOmittedPages に書く
 
-- **WHEN** 2 ページにまたがる要素を持つタグ付きの検体を、1 ページ目と `include_bbox: true` で渡す
+- **WHEN** 2 ページにまたがる要素を持つタグ付きの検体を、1 ページ目と `includeBbox: true` で渡す
 - **THEN** その要素の `boxes` は 1 ページ目の矩形だけで、全ページを読んだときの 1 ページ目の矩形と同じ。`boxesOmittedPages` は `"2"`
 
 #### Scenario: pages を渡さないときは boxesOmittedPages を書かない
 
-- **WHEN** 同じ検体を `pages` 無しと `include_bbox: true` で渡す
+- **WHEN** 同じ検体を `pages` 無しと `includeBbox: true` で渡す
 - **THEN** どの要素にも `boxesOmittedPages` が無い

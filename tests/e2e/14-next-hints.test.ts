@@ -52,8 +52,8 @@ async function summarize(filePath: string): Promise<{
   registerSummarize(server);
   if (!handler) throw new Error('summarize did not register');
   const result = await (handler as NonNullable<typeof handler>)({
-    file_path: filePath,
-    response_format: ResponseFormat.JSON,
+    filePath: filePath,
+    responseFormat: ResponseFormat.JSON,
   });
   return JSON.parse(result.content[0].text ?? '{}');
 }

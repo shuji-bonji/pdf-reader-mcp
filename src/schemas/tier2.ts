@@ -8,49 +8,49 @@ import { FilePathSchema, PagesSchema, ResponseFormatSchema } from './common.js';
 /** inspect_structure */
 export const InspectStructureSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_tags */
 export const InspectTagsSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_struct_parents */
 export const InspectStructParentsSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_fonts */
 export const InspectFontsSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_annotations */
 export const InspectAnnotationsSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: PagesSchema,
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_catalog */
 export const InspectCatalogSchema = z
   .object({
-    file_path: FilePathSchema,
-    max_outline_items: z
+    filePath: FilePathSchema,
+    maxOutlineItems: z
       .number()
       .int()
       .min(1)
@@ -59,7 +59,7 @@ export const InspectCatalogSchema = z
       .describe(
         'How many outline (bookmark) items to list. The count and depth are always computed over the whole tree.',
       ),
-    outline_start: z
+    outlineStart: z
       .number()
       .int()
       .min(1)
@@ -68,21 +68,21 @@ export const InspectCatalogSchema = z
       .describe(
         'Which outline item to start the list at, counted from 1 in document order (depth-first over /First and /Next). Pass the value a cut response names to continue the list.',
       ),
-    include_xmp: z
+    includeXmp: z
       .boolean()
       .default(false)
       .describe(
         'Return the XMP packet text itself (capped at 64 KiB). Off by default: the declared values are extracted either way.',
       ),
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** locate_objects */
 export const LocateObjectsSchema = z
   .object({
-    file_path: FilePathSchema,
-    object_numbers: z
+    filePath: FilePathSchema,
+    objectNumbers: z
       .array(z.number().int().min(1))
       .min(1)
       .max(200)
@@ -90,14 +90,14 @@ export const LocateObjectsSchema = z
         'Object numbers to locate, e.g. [25, 27]. Typically the objects ' +
           "pdf-verify-mcp's verify_integrity reported as changed.",
       ),
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** extract_structured_text */
 export const ExtractStructuredTextSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: PagesSchema.describe(
       'Page range to process. Format: "1-5", "3", or "1,3,5-7". Omit for all pages. ' +
         'An element that touches the range is returned whole, even if it continues outside it.',
@@ -108,7 +108,7 @@ export const ExtractStructuredTextSchema = z
       .describe(
         'Structure types to include, e.g. ["H1","H2"] to extract an outline. Omit for all roles.',
       ),
-    include_bbox: z
+    includeBbox: z
       .boolean()
       .optional()
       .default(false)
@@ -120,24 +120,24 @@ export const ExtractStructuredTextSchema = z
           'vector art contribute nothing). Elements with no rectangle carry boxNote saying why. ' +
           'Off by default: it costs a second pass over every page.',
       ),
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** inspect_signatures */
 export const InspectSignaturesSchema = z
   .object({
-    file_path: FilePathSchema,
-    response_format: ResponseFormatSchema,
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 
 /** extract_tables — Tagged PDF Table → Markdown */
 export const ExtractTablesSchema = z
   .object({
-    file_path: FilePathSchema,
+    filePath: FilePathSchema,
     pages: PagesSchema,
-    response_format: ResponseFormatSchema,
+    responseFormat: ResponseFormatSchema,
   })
   .strict();
 

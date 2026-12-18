@@ -16,8 +16,8 @@ export function registerGetMetadata(server: McpServer): void {
       description: `Extract metadata from a PDF document including title, author, creation date, page count, PDF version, and structural information.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns:
   Metadata including: title, author, subject, keywords, creator, producer, creation/modification dates, page count, PDF version, linearized/encrypted/tagged/signature flags, file size.
@@ -39,10 +39,10 @@ Examples:
     },
     async (params: GetMetadataInput) => {
       try {
-        const metadata = await getMetadata(params.file_path);
+        const metadata = await getMetadata(params.filePath);
 
         const text =
-          params.response_format === ResponseFormat.JSON
+          params.responseFormat === ResponseFormat.JSON
             ? JSON.stringify(metadata, null, 2)
             : formatMetadataMarkdown(metadata);
 

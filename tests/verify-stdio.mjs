@@ -84,11 +84,11 @@ async function main() {
   // ─── 1. get_page_count ─────────────────────────
   console.log('\n━━━ 1. get_page_count ━━━');
   {
-    const text = getText(await callTool('get_page_count', { file_path: SIMPLE_PDF }));
+    const text = getText(await callTool('get_page_count', { filePath: SIMPLE_PDF }));
     record('get_page_count', 'simple.pdf → 3', text === '3', `got: ${text}`);
   }
   {
-    const text = getText(await callTool('get_page_count', { file_path: EMPTY_PDF }));
+    const text = getText(await callTool('get_page_count', { filePath: EMPTY_PDF }));
     record('get_page_count', 'empty.pdf → 1', text === '1', `got: ${text}`);
   }
 
@@ -96,7 +96,7 @@ async function main() {
   console.log('\n━━━ 2. get_metadata ━━━');
   {
     const text = getText(
-      await callTool('get_metadata', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('get_metadata', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     const m = JSON.parse(text);
     record('get_metadata', 'title', m.title === 'Test PDF Document', `"${m.title}"`);
@@ -107,7 +107,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('get_metadata', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('get_metadata', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record('get_metadata', 'markdown header', text.includes('# PDF Metadata'), 'OK');
     record('get_metadata', 'markdown title', text.includes('Test PDF Document'), 'OK');
@@ -116,13 +116,13 @@ async function main() {
   // ─── 3. read_text ──────────────────────────────
   console.log('\n━━━ 3. read_text ━━━');
   {
-    const text = getText(await callTool('read_text', { file_path: SIMPLE_PDF, pages: '1' }));
+    const text = getText(await callTool('read_text', { filePath: SIMPLE_PDF, pages: '1' }));
     record('read_text', 'page 1: title', text.includes('Hello PDF World'), 'found');
     record('read_text', 'page 1: body', text.includes('test PDF document'), 'found');
   }
   {
     const text = getText(
-      await callTool('read_text', { file_path: SIMPLE_PDF, pages: '2-3', response_format: 'json' }),
+      await callTool('read_text', { filePath: SIMPLE_PDF, pages: '2-3', responseFormat: 'json' }),
     );
     const pages = JSON.parse(text);
     record('read_text', 'pages 2-3: count', pages.length === 2, `${pages.length} pages`);
@@ -130,7 +130,7 @@ async function main() {
     record('read_text', 'page 3 content', pages[1].text.includes('Page Three'), 'found');
   }
   {
-    const text = getText(await callTool('read_text', { file_path: SIMPLE_PDF, pages: '1,3' }));
+    const text = getText(await callTool('read_text', { filePath: SIMPLE_PDF, pages: '1,3' }));
     record(
       'read_text',
       'comma pages: 1,3',
@@ -139,7 +139,7 @@ async function main() {
     );
   }
   {
-    const text = getText(await callTool('read_text', { file_path: EMPTY_PDF }));
+    const text = getText(await callTool('read_text', { filePath: EMPTY_PDF }));
     const contentLen = text.replace(/^##.*/gm, '').trim().length;
     record('read_text', 'empty.pdf: no text', contentLen < 20, `content len: ${contentLen}`);
   }
@@ -149,9 +149,9 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'digital signatures',
-        response_format: 'json',
+        responseFormat: 'json',
       }),
     );
     const r = JSON.parse(text);
@@ -171,9 +171,9 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'PDF',
-        response_format: 'json',
+        responseFormat: 'json',
       }),
     );
     const r = JSON.parse(text);
@@ -187,9 +187,9 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'nonexistent_xyz',
-        response_format: 'json',
+        responseFormat: 'json',
       }),
     );
     const r = JSON.parse(text);
@@ -198,10 +198,10 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'xref',
         pages: '2',
-        response_format: 'json',
+        responseFormat: 'json',
       }),
     );
     const r = JSON.parse(text);
@@ -211,16 +211,16 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'PDF',
-        max_results: 1,
-        response_format: 'json',
+        maxResults: 1,
+        responseFormat: 'json',
       }),
     );
     const r = JSON.parse(text);
     record(
       'search_text',
-      'max_results=1',
+      'maxResults=1',
       r.matches.length <= 1,
       `got ${r.matches.length} (truncated: ${r.truncated})`,
     );
@@ -228,9 +228,9 @@ async function main() {
   {
     const text = getText(
       await callTool('search_text', {
-        file_path: SIMPLE_PDF,
+        filePath: SIMPLE_PDF,
         query: 'digital signatures',
-        response_format: 'markdown',
+        responseFormat: 'markdown',
       }),
     );
     record('search_text', 'markdown format', text.includes('# Search Results'), 'has header');
@@ -239,7 +239,7 @@ async function main() {
   // ─── 5. read_images ────────────────────────────
   console.log('\n━━━ 5. read_images ━━━');
   {
-    const text = getText(await callTool('read_images', { file_path: SIMPLE_PDF }));
+    const text = getText(await callTool('read_images', { filePath: SIMPLE_PDF }));
     record(
       'read_images',
       'text-only PDF: no images',
@@ -271,7 +271,7 @@ async function main() {
   console.log('\n━━━ 7. summarize ━━━');
   {
     const text = getText(
-      await callTool('summarize', { file_path: SIMPLE_PDF, response_format: 'markdown' }),
+      await callTool('summarize', { filePath: SIMPLE_PDF, responseFormat: 'markdown' }),
     );
     record('summarize', 'md: header', text.includes('# PDF Summary'), 'OK');
     record('summarize', 'md: pages', text.includes('3'), 'OK');
@@ -280,7 +280,7 @@ async function main() {
   }
   {
     const text = getText(
-      await callTool('summarize', { file_path: SIMPLE_PDF, response_format: 'json' }),
+      await callTool('summarize', { filePath: SIMPLE_PDF, responseFormat: 'json' }),
     );
     const s = JSON.parse(text);
     record('summarize', 'JSON: pageCount', s.metadata.pageCount === 3, `${s.metadata.pageCount}`);
@@ -292,7 +292,7 @@ async function main() {
   // ─── 8. Error cases ────────────────────────────
   console.log('\n━━━ 8. Error cases ━━━');
   {
-    const text = getText(await callTool('get_page_count', { file_path: '/nonexistent/path.pdf' }));
+    const text = getText(await callTool('get_page_count', { filePath: '/nonexistent/path.pdf' }));
     record(
       'error',
       'file not found',
@@ -301,11 +301,11 @@ async function main() {
     );
   }
   {
-    const text = getText(await callTool('read_text', { file_path: SIMPLE_PDF, pages: '99' }));
+    const text = getText(await callTool('read_text', { filePath: SIMPLE_PDF, pages: '99' }));
     record('error', 'invalid page (99)', text.includes('Error'), text.substring(0, 60));
   }
   {
-    const text = getText(await callTool('get_metadata', { file_path: '/tmp/not-a.pdf' }));
+    const text = getText(await callTool('get_metadata', { filePath: '/tmp/not-a.pdf' }));
     record('error', 'nonexistent metadata', text.includes('Error'), text.substring(0, 60));
   }
 

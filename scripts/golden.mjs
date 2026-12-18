@@ -30,17 +30,17 @@
  * #78 の A/B（0.29.0 と 0.31.1）はこの経路を 1 度も通っていなかった。
  *
  * 🔴 **本文が JSON でない呼び出しが 2 つある。** `read_images` と `render_page` は
- * `response_format` を受け取らず、常に人が読む本文を返す。これを「JSON にならない =
+ * `responseFormat` を受け取らず、常に人が読む本文を返す。これを「JSON にならない =
  * 何も測っていない」と数えると誤報になるので、`body: 'text'` として別に扱う。
  *
  * **画像の凍結の仕方**: 画像は MCP の image ブロックで返る。base64 をそのまま
  * 持つとゴールデンが肥大するので、**枚数・mimeType・バイト数・sha** だけを持つ。
  * 中身が 1 バイトでも変われば sha で出る。
  *
- * **read_url**: この 1 本だけが `file_path` ではなく URL を受け取る。take が
+ * **read_url**: この 1 本だけが `filePath` ではなく URL を受け取る。take が
  * 127.0.0.1 に検体を配る http サーバを立て、そこへ向ける。外の網には触れない。
  *
- * **どちらの出力を凍結するか**: 多くのツールは `response_format` で 2 通りの本文を返す。
+ * **どちらの出力を凍結するか**: 多くのツールは `responseFormat` で 2 通りの本文を返す。
  *   `--format json`（既定）= 構造化された JSON。判定と対象の数はここで測る。
  *   `--format markdown`    = 利用者が既定で受け取る本文。
  * 🔴 **2 つは別のゴールデンである。** 形式の違うゴールデン同士は diff が拒む。
@@ -105,9 +105,9 @@ const MISS_QUERY = 'QZXJV-該当しない文字列-QZXJV';
 
 /**
  * 呼び出しの一覧。**鍵（key）が比較の単位**で、ツール名ではない。
- * `body`: 'json' = response_format を渡して JSON を凍結する
- *         'text' = response_format を受け取らないツール。本文をそのまま凍結する
- * `args(target)`: file_path 以外に渡すもの。file_path は `own: true` のとき渡さない。
+ * `body`: 'json' = responseFormat を渡して JSON を凍結する
+ *         'text' = responseFormat を受け取らないツール。本文をそのまま凍結する
+ * `args(target)`: filePath 以外に渡すもの。filePath は `own: true` のとき渡さない。
  */
 const CALLS = [
   { key: 'get_page_count', tool: 'get_page_count', body: 'json', noFormat: true },
@@ -117,26 +117,26 @@ const CALLS = [
     key: 'read_text#cols2-compact',
     tool: 'read_text',
     body: 'json',
-    args: () => ({ split_columns: 2, compact_whitespace: true }),
+    args: () => ({ splitColumns: 2, compactWhitespace: true }),
   },
   {
     key: 'search_text#hit',
     tool: 'search_text',
     body: 'json',
-    args: () => ({ query: 'e', context_chars: 20, max_results: 5 }),
+    args: () => ({ query: 'e', contextChars: 20, maxResults: 5 }),
   },
   {
     key: 'search_text#miss',
     tool: 'search_text',
     body: 'json',
-    args: () => ({ query: MISS_QUERY, context_chars: 20, max_results: 5 }),
+    args: () => ({ query: MISS_QUERY, contextChars: 20, maxResults: 5 }),
   },
   {
     key: 'read_images',
     tool: 'read_images',
     body: 'text',
     noFormat: true,
-    args: () => ({ pages: '1', max_width: 120 }),
+    args: () => ({ pages: '1', maxWidth: 120 }),
   },
   { key: 'read_url', tool: 'read_url', body: 'json', own: true, args: (t) => ({ url: t.url }) },
   {
@@ -163,7 +163,7 @@ const CALLS = [
     key: 'extract_structured_text#bbox',
     tool: 'extract_structured_text',
     body: 'json',
-    args: () => ({ include_bbox: true }),
+    args: () => ({ includeBbox: true }),
   },
   {
     key: 'extract_structured_text#pages',
@@ -175,7 +175,7 @@ const CALLS = [
     key: 'locate_objects#1-10',
     tool: 'locate_objects',
     body: 'json',
-    args: () => ({ object_numbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }),
+    args: () => ({ objectNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }),
   },
   // validate_tagged / validate_metadata は変更 remove-validate-tools で削除した（SPEC-READER-TOOLS-LIST-001）。
   // それより前に採ったゴールデンとは呼び出しの一覧が違う。diff は両方にある呼び出しだけを比べ、
@@ -185,14 +185,14 @@ const CALLS = [
     tool: 'compare_structure',
     body: 'json',
     own: true,
-    args: (t) => ({ file_path_1: t.path, file_path_2: t.path }),
+    args: (t) => ({ filePath1: t.path, filePath2: t.path }),
   },
   {
     key: 'compare_structure#ref',
     tool: 'compare_structure',
     body: 'json',
     own: true,
-    args: (t, ctx) => ({ file_path_1: t.path, file_path_2: ctx.ref }),
+    args: (t, ctx) => ({ filePath1: t.path, filePath2: ctx.ref }),
   },
 ];
 
@@ -794,8 +794,8 @@ async function take(outPath, opts) {
       };
       for (const call of CALLS) {
         const args = {
-          ...(call.own ? {} : { file_path: t.path }),
-          ...(call.noFormat ? {} : { response_format: responseFormat }),
+          ...(call.own ? {} : { filePath: t.path }),
+          ...(call.noFormat ? {} : { responseFormat: responseFormat }),
           ...(call.args ? call.args(t, { ref }) : {}),
         };
         let res;

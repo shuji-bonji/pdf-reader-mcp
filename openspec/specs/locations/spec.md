@@ -6,7 +6,7 @@ introduced_by: locations
 # locations Specification
 
 ## Purpose
-ファイルのパスを取るツール（`file_path`、`compare_structure` の `file_path_1`・`file_path_2`）に共通する、読んでよい場所の決め方を定めます。どこを読むかは利用者が起動時に目的ごとに決めるもので、LLM が引数に書いたパスで決まってはいけません。場所は「入力の置き場所」（`PDF_INPUT_DIRS`・`inputDirs`、読むだけ）と「出力先」（`PDF_OUTPUT_DIR`・`outputDir`、pdf-writer-mcp が書く）の 2 つで、設定ファイル `~/.config/pdf-agent-stack/config.json` を pdf-verify-mcp・pdf-writer-mcp と共有します。s1000d-stack（core 0.32.0）と同じ考え方です。`read_url` はパスを取らないので対象外です。
+ファイルのパスを取るツール（`filePath`、`compare_structure` の `filePath1`・`filePath2`）に共通する、読んでよい場所の決め方を定めます。どこを読むかは利用者が起動時に目的ごとに決めるもので、LLM が引数に書いたパスで決まってはいけません。場所は「入力の置き場所」（`PDF_INPUT_DIRS`・`inputDirs`、読むだけ）と「出力先」（`PDF_OUTPUT_DIR`・`outputDir`、pdf-writer-mcp が書く）の 2 つで、設定ファイル `~/.config/pdf-agent-stack/config.json` を pdf-verify-mcp・pdf-writer-mcp と共有します。s1000d-stack（core 0.32.0）と同じ考え方です。`read_url` はパスを取らないので対象外です。
 
 ## Requirements
 
@@ -17,7 +17,7 @@ introduced_by: locations
 #### Scenario: 外のファイルを読まずに断る
 
 - **WHEN** `PDF_INPUT_DIRS` を `<tmp>/work` にして、`<tmp>/work-other/simple.pdf` を `get_page_count` に渡す
-- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`、`detail.argument` は `file_path` である
+- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`、`detail.argument` は `filePath` である
 
 #### Scenario: 外の存在しないパスも有無を明かさない
 
@@ -31,8 +31,8 @@ introduced_by: locations
 
 #### Scenario: compare_structure は断った引数の名前を返す
 
-- **WHEN** `compare_structure` の `file_path_1` に中、`file_path_2` に外のパスを渡す
-- **THEN** `detail.argument` は `file_path_2` である
+- **WHEN** `compare_structure` の `filePath1` に中、`filePath2` に外のパスを渡す
+- **THEN** `detail.argument` は `filePath2` である
 
 #### Scenario: 中のファイルは今までどおり読む
 
@@ -55,7 +55,7 @@ introduced_by: locations
 
 #### Scenario: compare_structure の 2 つの引数も相対パスで渡せる
 
-- **WHEN** `compare_structure` の `file_path_1` と `file_path_2` に、入力の置き場所からの相対パスを渡す
+- **WHEN** `compare_structure` の `filePath1` と `filePath2` に、入力の置き場所からの相対パスを渡す
 - **THEN** isError ではない
 
 #### Scenario: 2 か所で見つかる相対パスは候補を示して断る
@@ -75,8 +75,8 @@ introduced_by: locations
 
 #### Scenario: 外を指すシンボリックリンクの相対パスは OUTSIDE_LOCATIONS で断る
 
-- **WHEN** 入力の置き場所に、外のファイルを指すシンボリックリンク `innocent-link.pdf` を置き、`get_page_count` の `file_path` に `innocent-link.pdf` を渡す
-- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`、`detail.argument` は `file_path` で、本文にリンクの先のフォルダーの名前が無い
+- **WHEN** 入力の置き場所に、外のファイルを指すシンボリックリンク `innocent-link.pdf` を置き、`get_page_count` の `filePath` に `innocent-link.pdf` を渡す
+- **THEN** `code` は `INVALID_ARGUMENT`、`detail.reason` は `OUTSIDE_LOCATIONS`、`detail.argument` は `filePath` で、本文にリンクの先のフォルダーの名前が無い
 
 #### Scenario: 外を指すフォルダーのリンクの下は、ファイルが無くても OUTSIDE_LOCATIONS で断る
 

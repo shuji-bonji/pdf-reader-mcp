@@ -52,7 +52,7 @@ pdf-spec-mcp のテスト品質レベルに合わせ、**サービス層の直�
 | ST-4 | 存在しないクエリ | matches=[] |
 | ST-5 | ページ指定検索 "2" | page=2 のみで検索 |
 | ST-6 | コンテキスト文字数指定 | contextBefore/After が適切な長さ |
-| ST-7 | max_results=1 | 最大1件 |
+| ST-7 | maxResults=1 | 最大1件 |
 
 ### 1.5 画像抽出 (`read_images`)
 

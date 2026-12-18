@@ -109,11 +109,11 @@ describe('30 - extract_structured_text reads only the pages it returns', () => {
       includeBbox: false,
     });
     expect(needed).toEqual([1]);
-    // 入れ物の矩形は子孫の文字から測るので、include_bbox では入れ物のページも読む
+    // 入れ物の矩形は子孫の文字から測るので、includeBbox では入れ物のページも読む
     const withBoxes = pagesNeededForText(roots, map, { pages: [1], includeBbox: true });
     expect(withBoxes.length).toBeGreaterThanOrEqual(needed.length);
   });
-  it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-005: include_bbox のときも、入れ物の範囲の外のページは読まない', async () => {
+  it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-005: includeBbox のときも、入れ物の範囲の外のページは読まない', async () => {
     for (const [name, path] of TAGGED) {
       const { doc, map, count } = await pageMap(path);
       const roots = (await walkStructTree(doc, false)) ?? [];

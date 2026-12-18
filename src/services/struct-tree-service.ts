@@ -278,7 +278,7 @@ function measureText(
   let sawContent = false;
 
   for (const ref of extentRefsOf(element)) {
-    // pages と include_bbox のときは、範囲のページの内容だけで測る（#76）。範囲の外の
+    // pages と includeBbox のときは、範囲のページの内容だけで測る（#76）。範囲の外の
     // ページは読んでいないことがあるので、読んだかどうかで答えが変わらないようにする。
     const pageNum = pageNumByObjNum.get(ref.pageObjNum);
     if (pageNum !== undefined && !inRange(pageNum)) continue;
@@ -338,7 +338,7 @@ function boxesOf(
     inRange,
   );
   const pages = pagesOf(element, pageNumByObjNum);
-  // pages と include_bbox のとき、範囲の外のページの矩形は測らない（#76）。
+  // pages と includeBbox のとき、範囲の外のページの矩形は測らない（#76）。
   // そのページを返して、読み手が次の呼び出しの pages に渡せるようにする。
   const omitted = pages.filter((p) => !inRange(p));
   const result = (r: { boxes: ElementBox[]; note?: string }) =>
@@ -600,7 +600,7 @@ export function buildStructuredText(
     pages?: number[];
     idToBox?: Map<string, MarkedContentExtent> | null;
     pageBoxByNumber?: Map<number, ObjectRect>;
-    /** Measure boxes on these pages only (`pages` with `include_bbox`, #76). */
+    /** Measure boxes on these pages only (`pages` with `includeBbox`, #76). */
     boxPages?: Set<number>;
   } = {},
 ): StructuredElement[] {
@@ -885,7 +885,7 @@ export async function extractStructuredText(
     // Page boxes, so a declared /BBox can be checked against the page it claims
     // to be on. `pageBox` は locate_objects と**同じ 1 本**で、CropBox → MediaBox の
     // 落ち方（§7.7.3.4）まで揃えてある。2 つの段が「そのページ」で食い違わないため。
-    // pages と include_bbox のときは、範囲のページの矩形だけを返す（#76）。照合に使う
+    // pages と includeBbox のときは、範囲のページの矩形だけを返す（#76）。照合に使う
     // ページの箱も範囲のページだけを読む。
     const boxPages = options.includeBbox && pageFilter ? new Set(pageFilter) : undefined;
     const pageBoxByNumber = new Map<number, ObjectRect>();

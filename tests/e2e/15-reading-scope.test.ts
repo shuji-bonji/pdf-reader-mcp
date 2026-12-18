@@ -80,7 +80,7 @@ async function callTool(name: string, params: Record<string, unknown>) {
   }[name];
   if (!mod) throw new Error(`unknown tool: ${name}`);
   const handler = await handlerOf((await mod()) as never);
-  const result = await handler({ ...params, response_format: ResponseFormat.JSON });
+  const result = await handler({ ...params, responseFormat: ResponseFormat.JSON });
   return {
     isError: result.isError === true,
     // biome-ignore lint/suspicious/noExplicitAny: 応答の形そのものを検査する
@@ -135,7 +135,7 @@ afterAll(async () => {
 describe('15 - reading scope', () => {
   // ---- ok/ok ----
   it('RS-1: 両方読めたときも scope を出す（欠けたときだけ出る行は読み飛ばされる）', async () => {
-    const { isError, body } = await callTool('read_text', { file_path: paths.okOk });
+    const { isError, body } = await callTool('read_text', { filePath: paths.okOk });
     expect(isError).toBe(false);
     expect(body.scope.textExtraction.status).toBe('read');
     expect(body.scope.extractabilityObservation.status).toBe('read');
@@ -143,7 +143,7 @@ describe('15 - reading scope', () => {
   });
 
   it('RS-2: ページごとに答えが違うことがそのまま出る', async () => {
-    const { body } = await callTool('read_text', { file_path: paths.okOk });
+    const { body } = await callTool('read_text', { filePath: paths.okOk });
     expect(body.pages[0].extractability.state).toBe('extracted');
     expect(body.pages[1].extractability.state).toBe('not_observed');
     // 2 ページ目は「観測できなかった」であって「文字が無い」ではない。
@@ -154,7 +154,7 @@ describe('15 - reading scope', () => {
 
   // ---- 版の数が無いヘッダ（pdf-lib のときは ok/fail だった） ----
   it('RS-3: 版の数が無いヘッダは、いま両方の半分が読む（§7.5.2）', async () => {
-    const { isError, body } = await callTool('read_text', { file_path: paths.okFail });
+    const { isError, body } = await callTool('read_text', { filePath: paths.okFail });
     expect(isError).toBe(false);
     expect(body.scope.textExtraction.status).toBe('read');
     // 🔴 pdf-lib はここで版の数を読もうとして止まっていた。recover は読む。
@@ -164,7 +164,7 @@ describe('15 - reading scope', () => {
   });
 
   it('RS-4: 観測が読めたときは、そのページに観測の欄が付く', async () => {
-    const { body } = await callTool('read_text', { file_path: paths.okFail });
+    const { body } = await callTool('read_text', { filePath: paths.okFail });
     // 0 を並べた観測を作らないことは変わらない —— 観測できたから数が入っている。
     expect(body.pages[0].extractability.textShowingOperators).toBe(1);
     expect(body.pages[0].extractability.fontsUsed).toBe(1);
@@ -172,7 +172,7 @@ describe('15 - reading scope', () => {
 
   // ---- 鍵が導けない文書（pdf-lib のときは fail/ok だった） ----
   it('RS-5: 鍵が導けない文書は、ページ数を 0 と書かずに両方の失敗を返す', async () => {
-    const { isError, body } = await callTool('read_text', { file_path: paths.failOk });
+    const { isError, body } = await callTool('read_text', { filePath: paths.failOk });
     // 🔴 recover は鍵が導けないと間接オブジェクトを 1 つも渡さない（ADR-0008）ので、
     // ページ数も分からない。`pages: []` を返すと「この文書にページは無い」と
     // 言ったことになる —— それはこの試験が分けようとしている混同そのものである。
@@ -184,7 +184,7 @@ describe('15 - reading scope', () => {
   });
 
   it('RS-6: 鍵が導けないことを、暗号化 PDF に対応していないと言い換えない', async () => {
-    const { body } = await callTool('read_text', { file_path: paths.failOk });
+    const { body } = await callTool('read_text', { filePath: paths.failOk });
     const hint: string = body.hint ?? '';
     expect(hint).toContain('7.6.4.3.2');
     expect(hint).not.toContain('サポートしていません');
@@ -194,7 +194,7 @@ describe('15 - reading scope', () => {
 
   // ---- fail/fail ----
   it('RS-7: どちらも読めないときだけエラーにし、2 つの理由を両方載せる', async () => {
-    const { isError, body } = await callTool('read_text', { file_path: paths.failFail });
+    const { isError, body } = await callTool('read_text', { filePath: paths.failFail });
     expect(isError).toBe(true);
     const cause: string = body.detail?.cause ?? '';
     expect(cause).toContain('text extraction:');
@@ -204,7 +204,7 @@ describe('15 - reading scope', () => {
   it('RS-8: 同じ入力に何度投げても同じコードが返る（先に失敗したほうで決まらない）', async () => {
     const codes = new Set<string>();
     for (let i = 0; i < 12; i++) {
-      const { body } = await callTool('read_text', { file_path: paths.failFail });
+      const { body } = await callTool('read_text', { filePath: paths.failFail });
       codes.add(body.code);
     }
     expect([...codes]).toHaveLength(1);
@@ -213,7 +213,7 @@ describe('15 - reading scope', () => {
   // ---- ほかのツールも同じ規約 ----
   it('RS-9: search_text は「探せなかった」を 0 件と書かない', async () => {
     const { isError, body } = await callTool('search_text', {
-      file_path: paths.failOk,
+      filePath: paths.failOk,
       query: 'text',
     });
     expect(isError).toBe(true);
@@ -223,13 +223,13 @@ describe('15 - reading scope', () => {
   });
 
   it('RS-10: search_text は探せたときは数を返す', async () => {
-    const { body } = await callTool('search_text', { file_path: paths.okFail, query: 'readable' });
+    const { body } = await callTool('search_text', { filePath: paths.okFail, query: 'readable' });
     expect(body.scope.textExtraction.status).toBe('read');
     expect(body.totalMatches).toBe(1);
   });
 
   it('RS-11: summarize は読まなかった項目を 0 や false で埋めない', async () => {
-    const { isError, body } = await callTool('summarize', { file_path: paths.failOk });
+    const { isError, body } = await callTool('summarize', { filePath: paths.failOk });
     expect(isError).toBe(true);
     const text = JSON.stringify(body);
     expect(text).not.toContain('"imageCount":0');
@@ -238,7 +238,7 @@ describe('15 - reading scope', () => {
   });
 
   it('RS-12: summarize は観測できなかった前提から next を出さない', async () => {
-    const { body } = await callTool('summarize', { file_path: paths.failOk });
+    const { body } = await callTool('summarize', { filePath: paths.failOk });
     expect(body.next).toBeUndefined();
   });
 
@@ -263,7 +263,7 @@ describe('15 - reading scope', () => {
 
   it('RS-13: extract_structured_text は「読めなかった」をタグ無しと書かない', async () => {
     const { isError, body } = await callTool('extract_structured_text', {
-      file_path: paths.okOk,
+      filePath: paths.okOk,
     });
     expect(isError).toBe(false);
     expect(body.scope.textExtraction.status).toBe('read');

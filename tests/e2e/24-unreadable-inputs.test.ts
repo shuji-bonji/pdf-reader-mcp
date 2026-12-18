@@ -104,7 +104,7 @@ afterAll(async () => {
 
 describe('SPEC-READER-COMMON-ERRORS-008 入力を読めないファイルシステムのエラーは INVALID_ARGUMENT にする', () => {
   it.skipIf(isRoot)('SPEC-READER-COMMON-ERRORS-008 読み取り権限の無いファイル', async () => {
-    const { isError, body } = await call('get_page_count', { file_path: files.unreadable });
+    const { isError, body } = await call('get_page_count', { filePath: files.unreadable });
     expect(isError).toBe(true);
     expect(body.code).toBe('INVALID_ARGUMENT');
     expect(body.retryable).toBe(true);
@@ -122,19 +122,19 @@ describe('SPEC-READER-COMMON-ERRORS-008 入力を読めないファイルシス�
 const catalogCases = (tool: 'inspect_tags' | 'extract_tables') => ({
   rootMissing: async () => {
     const { isError, body } = await call(tool, {
-      file_path: files.rootMissing,
-      response_format: 'json',
+      filePath: files.rootMissing,
+      responseFormat: 'json',
     });
     expect(isError).toBe(false);
     expect(body.isTagged).toBeNull();
     expect(body.note).toMatch(/catalog/);
   },
   rootNotDict: async () => {
-    const { body } = await call(tool, { file_path: files.rootNotDict, response_format: 'json' });
+    const { body } = await call(tool, { filePath: files.rootNotDict, responseFormat: 'json' });
     expect(body.isTagged).toBeNull();
   },
   rootOk: async () => {
-    const { body } = await call(tool, { file_path: files.rootOk, response_format: 'json' });
+    const { body } = await call(tool, { filePath: files.rootOk, responseFormat: 'json' });
     expect(body.isTagged).toBe(false);
   },
 });
@@ -156,8 +156,8 @@ describe('SPEC-READER-EXTRACT-TABLES-002 catalog を読めない文書ではタ�
 describe('SPEC-READER-EXTRACT-STRUCTURED-TEXT-002 catalog を読めない文書では構造木の読み取りを失敗として申告する', () => {
   it('SPEC-READER-EXTRACT-STRUCTURED-TEXT-002 Root が指すオブジェクトが無い', async () => {
     const { isError, body } = await call('extract_structured_text', {
-      file_path: files.rootMissing,
-      response_format: 'json',
+      filePath: files.rootMissing,
+      responseFormat: 'json',
     });
     if (isError) {
       expect(body.code).toBe('INVALID_PDF');
@@ -171,8 +171,8 @@ describe('SPEC-READER-EXTRACT-STRUCTURED-TEXT-002 catalog を読めない文書�
 describe('SPEC-READER-INSPECT-SIGNATURES-001 catalog を読めない文書では「AcroForm が無い」と答えない', () => {
   it('SPEC-READER-INSPECT-SIGNATURES-001 Root が指すオブジェクトが無い', async () => {
     const { body } = await call('inspect_signatures', {
-      file_path: files.rootMissing,
-      response_format: 'json',
+      filePath: files.rootMissing,
+      responseFormat: 'json',
     });
     expect(body.note).not.toMatch(/No AcroForm/);
     expect(body.note).toMatch(/catalog/);
@@ -181,8 +181,8 @@ describe('SPEC-READER-INSPECT-SIGNATURES-001 catalog を読めない文書では
 
   it('SPEC-READER-INSPECT-SIGNATURES-001 読めた catalog に AcroForm が無い', async () => {
     const { body } = await call('inspect_signatures', {
-      file_path: files.rootOk,
-      response_format: 'json',
+      filePath: files.rootOk,
+      responseFormat: 'json',
     });
     expect(body.note).toBe('No AcroForm found in the document.');
   });

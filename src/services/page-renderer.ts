@@ -344,7 +344,7 @@ async function renderOpenedFile(
               'function-based shading (ISO 32000-2 §8.7.4.5.2) whose PostScript ' +
               'calculator function (§7.10.5) runs a very long program for every pixel, ' +
               'so the time grows with the program and with the pixels. Lower dpi ' +
-              'or pass max_width if the page is merely large; otherwise this page ' +
+              'or pass maxWidth if the page is merely large; otherwise this page ' +
               'cannot be rasterised here.',
           });
         }

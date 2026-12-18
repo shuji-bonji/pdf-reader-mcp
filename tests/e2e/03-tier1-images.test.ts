@@ -186,8 +186,8 @@ describe('03 - read_images', () => {
     expect(gray.bitsPerComponent).toBe(1);
   });
 
-  // IM-12: max_width は面積平均で縮小し、縮小したことを申告する
-  it('IM-12: max_width downscales and says so', async () => {
+  // IM-12: maxWidth は面積平均で縮小し、縮小したことを申告する
+  it('IM-12: maxWidth downscales and says so', async () => {
     const result = await extractImages(FIXTURES.imageKinds, undefined, { maxWidth: 4 });
     expect(result.extractedCount).toBe(3);
 

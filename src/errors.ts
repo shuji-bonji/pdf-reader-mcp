@@ -95,9 +95,15 @@ export interface LawServiceError {
       | 'OUTSIDE_LOCATIONS'
       | 'LOCATIONS_NOT_SET'
       | 'AMBIGUOUS_PATH'
-      | 'NOT_FOUND_IN_LOCATIONS';
-    /** 読める場所の規則で断った引数の名前（0.35.0。`file_path`・`file_path_1`・`file_path_2`） */
+      | 'NOT_FOUND_IN_LOCATIONS'
+      | 'CONFLICTING_ARGUMENTS';
+    /** 読める場所の規則で断った引数の名前（0.35.0。`filePath`・`filePath1`・`filePath2`） */
     argument?: string;
+    /**
+     * 新しい名前と違う値で渡された、0.38.0 までの引数の名前（0.39.0。`reason: CONFLICTING_ARGUMENTS`。
+     * SPEC-READER-ARGUMENT-NAMES-003）
+     */
+    legacyArgument?: string;
     /** 入力の置き場所（`PDF_INPUT_DIRS`・`inputDirs`。実際のパス。0.35.0。名前は 0.36.1 から） */
     inputDirs?: string[];
     /** 出力先（`PDF_OUTPUT_DIR`・`outputDir`。実際のパス。0.35.0。名前は 0.36.1 から） */
@@ -210,18 +216,18 @@ export const NEXT_ACTIONS = {
   checkFilePath: (filePath?: string): NextAction => ({
     action: 'verify_file_path',
     reason: 'Check that the file path is correct and absolute, and that the file exists.',
-    example: filePath ? { file_path: filePath } : undefined,
+    example: filePath ? { filePath: filePath } : undefined,
   }),
   useGetPageCount: (filePath?: string): NextAction => ({
     action: 'get_page_count',
     reason: 'Check the total page count, then pass pages within it.',
-    example: filePath ? { file_path: filePath } : undefined,
+    example: filePath ? { filePath: filePath } : undefined,
   }),
   useInspectStructure: (filePath?: string): NextAction => ({
     action: 'inspect_structure',
     reason:
       'Look at the catalog and the page tree to see where the file stops following the specification.',
-    example: filePath ? { file_path: filePath } : undefined,
+    example: filePath ? { filePath: filePath } : undefined,
   }),
   /**
    * 🔴 0.23.x までは `split_pdf` を案内していたが、この server に分割のツールは無い（#56）。
@@ -242,7 +248,7 @@ export const NEXT_ACTIONS = {
     action: tool,
     reason:
       'Pass pages to read only those pages. Reading only the ranges they need is not limited by the size of the file.',
-    example: { file_path: filePath, pages: '1', ...extra },
+    example: { filePath: filePath, pages: '1', ...extra },
   }),
   retryLater: (): NextAction => ({
     action: 'retry_later',

@@ -221,7 +221,7 @@ try {
         reason:
           `${Math.round(originalWidth * scale)}×${Math.round(originalHeight * scale)} at ` +
           `${workerData.dpi} dpi exceeds the ${workerData.maxPixels.toLocaleString()} pixel ` +
-          'limit. Lower dpi or pass max_width.',
+          'limit. Lower dpi or pass maxWidth.',
       });
       continue;
     }

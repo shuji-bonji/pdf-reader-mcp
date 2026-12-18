@@ -38,7 +38,7 @@ describe('extract_structured_text when only the structure tree could not be read
     } as never);
     if (!handler) throw new Error('extract_structured_text did not register');
 
-    const result = await (handler as Handler)({ file_path: locked, response_format: 'json' });
+    const result = await (handler as Handler)({ filePath: locked, responseFormat: 'json' });
     expect(result.isError).not.toBe(true);
     const body = JSON.parse(result.content.find((c) => c.type === 'text')?.text ?? '');
     expect(body.scope.textExtraction.status).toBe('failed');

@@ -76,7 +76,7 @@ const PAGE_RANGE_TOOLS = new Set([
 function passPagesFor(filePath: string): NextAction | undefined {
   const tool = sharedReads.getStore()?.tool;
   if (!tool || !PAGE_RANGE_TOOLS.has(tool.name)) return undefined;
-  if (tool.args.pages !== undefined || tool.args.file_path !== filePath) return undefined;
+  if (tool.args.pages !== undefined || tool.args.filePath !== filePath) return undefined;
   const extra = tool.name === 'search_text' ? { query: tool.args.query } : {};
   return NEXT_ACTIONS.passPages(tool.name, filePath, extra);
 }

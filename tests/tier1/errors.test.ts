@@ -49,10 +49,10 @@ describe('isLawServiceError', () => {
 });
 
 describe('NEXT_ACTIONS presets', () => {
-  it('checkFilePath includes file_path example when provided', () => {
+  it('checkFilePath includes filePath example when provided', () => {
     const a = NEXT_ACTIONS.checkFilePath('/foo.pdf');
     expect(a.action).toBe('verify_file_path');
-    expect(a.example).toEqual({ file_path: '/foo.pdf' });
+    expect(a.example).toEqual({ filePath: '/foo.pdf' });
   });
 
   it('checkFilePath omits example when not provided', () => {

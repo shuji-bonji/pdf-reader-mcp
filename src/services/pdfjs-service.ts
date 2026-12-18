@@ -736,7 +736,7 @@ export async function extractImages(
             ...common,
             reason:
               `${image.width}×${image.height} exceeds the ${MAX_IMAGE_PIXELS.toLocaleString()} ` +
-              'pixel encoding limit. Pass max_width or max_height to get it at a size that fits.',
+              'pixel encoding limit. Pass maxWidth or maxHeight to get it at a size that fits.',
           });
           continue;
         }
@@ -760,7 +760,7 @@ export async function extractImages(
             reason:
               `${encoded.bytes.length.toLocaleString()} bytes would take the response past the ` +
               `${budget.toLocaleString()}-byte image budget. Narrow \`pages\`, or pass ` +
-              'max_width / max_height.',
+              'maxWidth / maxHeight.',
           });
           continue;
         }

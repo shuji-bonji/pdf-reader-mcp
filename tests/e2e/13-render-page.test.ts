@@ -50,8 +50,8 @@ describe.skipIf(!available)('13 - render_page', () => {
     expect(page.effectiveDpi).toBeLessThanOrEqual(DEFAULT_RENDER_DPI + 2);
   });
 
-  // RP-4: max_width は dpi に勝つ
-  it('RP-4: max_width caps the render below what dpi asks for', async () => {
+  // RP-4: maxWidth は dpi に勝つ
+  it('RP-4: maxWidth caps the render below what dpi asks for', async () => {
     const result = await renderPages(FIXTURES.simple, '1', { dpi: 300, maxWidth: 400 });
     expect(result.pages[0].width).toBeLessThanOrEqual(400);
   });

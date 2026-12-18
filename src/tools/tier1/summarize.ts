@@ -158,8 +158,8 @@ export function registerSummarize(server: McpServer): void {
 Combines metadata, text presence check, image count, and a text preview from the first page into a single summary. Useful as a first step before deciding which detailed tools to use.
 
 Args:
-  - file_path (string): Path to a local PDF file (absolute, or relative to the input / output folders)
-  - response_format ('markdown' | 'json'): Output format (default: 'markdown')
+  - filePath (string): Path to a local PDF file (absolute, or relative to the input / output folders)
+  - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 \`hasText\` is decided from page 1's preview and cannot say *why* text is absent. \`textExtractability\` answers that over every page (ISO 32000-2 §9.10.1): \`extracted\`, \`no_text_layer\` (image content, no text-showing operator — the page needs OCR or a rendered image), \`not_extractable\` (a font used offers no route to Unicode), or \`not_observed\` (encrypted or unreadable content stream). \`unreadablePages\` lists the pages that are not \`extracted\`, with the reason.
 
@@ -173,8 +173,8 @@ Returns:
   Five separate readings produce that summary — the document information, the text of page 1, the image count, the extractability observation, and the XMP declarations — and any of them can fail on its own. \`scope\` says which were done. A field whose reading did not happen is \`null\`, never \`0\`, \`false\` or \`""\`: "not read" and "read and found nothing" are different answers, and \`next\` stays silent about any premise that was not observed.
 
 Examples:
-  - Quick overview: { file_path: "/path/to/doc.pdf" }
-  - Machine-readable: { file_path: "/path/to/doc.pdf", response_format: "json" }`,
+  - Quick overview: { filePath: "/path/to/doc.pdf" }
+  - Machine-readable: { filePath: "/path/to/doc.pdf", responseFormat: "json" }`,
       inputSchema: SummarizeSchema,
       annotations: {
         readOnlyHint: true,
@@ -185,13 +185,13 @@ Examples:
     },
     async (params: SummarizeInput) => {
       // 全ページを回るのでファイル全体を読む（SPEC-READER-COMMON-ERRORS-009・011）
-      const refused = await refuseIfWholeReadTooLarge(params.file_path);
+      const refused = await refuseIfWholeReadTooLarge(params.filePath);
       if (refused) return refused;
       // 🔴 4 つの読みは別々に失敗しうる。Promise.all に入れると、先に失敗した
       // ものの理由だけが残り、ほかの 3 つの答えが捨てられる。
       // 3 つは同じ pdfjs の文書から取るので、文書が開けなければ 3 つとも同じ理由になる。
       // 画像の数を数えるために全ページを回る
-      const docHalf = await half(() => loadDocument(params.file_path, { readsEveryPage: true }));
+      const docHalf = await half(() => loadDocument(params.filePath, { readsEveryPage: true }));
       let metadataOutcome: PartOutcome = docHalf.outcome;
       let previewOutcome: PartOutcome = docHalf.outcome;
       let imagesOutcome: PartOutcome = docHalf.outcome;
@@ -203,7 +203,7 @@ Examples:
         const doc = docHalf.value;
         try {
           const [m, t, i] = await Promise.all([
-            half(() => getMetadataFromDoc(doc, params.file_path)),
+            half(() => getMetadataFromDoc(doc, params.filePath)),
             half(() => extractTextFromDoc(doc, '1')),
             half(() => countImagesFromDoc(doc)),
           ]);
@@ -223,8 +223,8 @@ Examples:
       // title would otherwise report "has text" for 400 scanned pages behind it.
       // #29: the XMP declarations are a 5th reading, through recover rather than pdfjs.
       const [obs, xmp] = await Promise.all([
-        half(() => observeExtractability(params.file_path)),
-        half(() => readXmpDeclarations(params.file_path)),
+        half(() => observeExtractability(params.filePath)),
+        half(() => readXmpDeclarations(params.filePath)),
       ]);
 
       const scope: SummaryScope = {
@@ -255,7 +255,7 @@ Examples:
         : null;
 
       const summary: PdfSummary = {
-        filePath: params.file_path,
+        filePath: params.filePath,
         scope,
         metadata,
         textPreview,
@@ -269,7 +269,7 @@ Examples:
       };
 
       const text =
-        params.response_format === ResponseFormat.JSON
+        params.responseFormat === ResponseFormat.JSON
           ? JSON.stringify(summary, null, 2)
           : [...formatSummaryScope(scope), '', formatSummaryMarkdown(summary)].join('\n');
 

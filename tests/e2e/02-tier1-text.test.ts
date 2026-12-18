@@ -95,11 +95,11 @@ describe('02 - read_text', () => {
     }
   });
 
-  // ─── Issue #3: split_columns (untagged multi-column reordering) ───
+  // ─── Issue #3: splitColumns (untagged multi-column reordering) ───
 
   // RT-SC-1: default (no splitColumns) interleaves both columns on the same line.
   // This is the *baseline* behaviour the new flag is meant to fix.
-  it('RT-SC-1: untagged 2-column PDF without split_columns interleaves columns', async () => {
+  it('RT-SC-1: untagged 2-column PDF without splitColumns interleaves columns', async () => {
     const pages = await extractText(FIXTURES.twoColumn);
     expect(pages).toHaveLength(1);
     const text = pages[0].text;
@@ -113,9 +113,9 @@ describe('02 - read_text', () => {
     expect(firstLine).toContain('RIGHT-1');
   });
 
-  // RT-SC-2: split_columns: 2 produces "left column then right column" with
+  // RT-SC-2: splitColumns: 2 produces "left column then right column" with
   //          a blank-line separator. LEFT-* must all appear before RIGHT-*.
-  it('RT-SC-2: split_columns=2 emits left column first, then right column', async () => {
+  it('RT-SC-2: splitColumns=2 emits left column first, then right column', async () => {
     const pages = await extractText(FIXTURES.twoColumn, undefined, { splitColumns: 2 });
     expect(pages).toHaveLength(1);
     const text = pages[0].text;
@@ -134,16 +134,16 @@ describe('02 - read_text', () => {
     expect(text).toMatch(/LEFT-4[\s]*\n\n[\s]*RIGHT-1/);
   });
 
-  // RT-SC-3: split_columns=1 keeps existing behaviour (regression guard).
-  it('RT-SC-3: split_columns=1 matches default behaviour', async () => {
+  // RT-SC-3: splitColumns=1 keeps existing behaviour (regression guard).
+  it('RT-SC-3: splitColumns=1 matches default behaviour', async () => {
     const a = await extractText(FIXTURES.twoColumn);
     const b = await extractText(FIXTURES.twoColumn, undefined, { splitColumns: 1 });
     expect(b[0].text).toBe(a[0].text);
   });
 
-  // RT-SC-4: split_columns must not destroy single-column extraction
+  // RT-SC-4: splitColumns must not destroy single-column extraction
   //          (apply 2 to a 1-column doc — text is still recoverable).
-  it('RT-SC-4: split_columns=2 on a single-column PDF preserves all content', async () => {
+  it('RT-SC-4: splitColumns=2 on a single-column PDF preserves all content', async () => {
     const pages = await extractText(FIXTURES.simple, '1', { splitColumns: 2 });
     expect(pages).toHaveLength(1);
     // simple.pdf page 1 contains "Hello PDF World" — should still appear
@@ -153,18 +153,18 @@ describe('02 - read_text', () => {
     expect(pages[0].text).toContain('PDF');
   });
 
-  // ─── Issue #4: compact_whitespace ───────────────────────────────
+  // ─── Issue #4: compactWhitespace ───────────────────────────────
 
-  // RT-CW-1: regression — compact_whitespace omitted yields existing output.
-  it('RT-CW-1: compact_whitespace omitted matches default behaviour', async () => {
+  // RT-CW-1: regression — compactWhitespace omitted yields existing output.
+  it('RT-CW-1: compactWhitespace omitted matches default behaviour', async () => {
     const a = await extractText(FIXTURES.simple, '1');
     const b = await extractText(FIXTURES.simple, '1', { compactWhitespace: false });
     expect(b[0].text).toBe(a[0].text);
   });
 
-  // RT-CW-2: compact_whitespace=true collapses runs of fullwidth + ASCII
+  // RT-CW-2: compactWhitespace=true collapses runs of fullwidth + ASCII
   //          whitespace down to one ASCII space and trims each line.
-  it('RT-CW-2: compact_whitespace=true collapses whitespace and trims lines', async () => {
+  it('RT-CW-2: compactWhitespace=true collapses whitespace and trims lines', async () => {
     // Construct a synthetic input by pulling the default text and verifying
     // the compacted variant is shorter (whitespace was removed) and
     // contains all the same content words.
@@ -189,8 +189,8 @@ describe('02 - read_text', () => {
     expect(compact[0].text.length).toBeLessThanOrEqual(def[0].text.length);
   });
 
-  // RT-CW-3: combines with split_columns — both options apply orthogonally.
-  it('RT-CW-3: compact_whitespace combines with split_columns', async () => {
+  // RT-CW-3: combines with splitColumns — both options apply orthogonally.
+  it('RT-CW-3: compactWhitespace combines with splitColumns', async () => {
     const compact = await extractText(FIXTURES.twoColumn, undefined, {
       splitColumns: 2,
       compactWhitespace: true,
@@ -248,7 +248,7 @@ describe('02 - search_text', () => {
   });
 
   // ST-6: コンテキスト文字数指定
-  it('ST-6: context_chars=10 limits context length', async () => {
+  it('ST-6: contextChars=10 limits context length', async () => {
     const contextChars = 10;
     const { matches } = await searchText(FIXTURES.simple, SEARCH_QUERIES.hello, contextChars);
     expect(matches.length).toBeGreaterThanOrEqual(1);

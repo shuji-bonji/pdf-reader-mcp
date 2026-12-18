@@ -30,9 +30,9 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | ---------------- | ----------------------------------------------------- |
 | `get_page_count` | ページ数の軽量取得                                    |
 | `get_metadata`   | メタデータ抽出（タイトル、著者、PDF版、タグ有無等）   |
-| `read_text`      | テキスト抽出（Y座標ベースの読み順保持。`split_columns: 2 \| 3` で **タグなし** 多カラム PDF、`compact_whitespace` で 帳票 の U+3000 連続空白を畳み込み）。`/ActualText` 置換（§14.9.4。構造要素・`Span` マーク付きコンテンツの両経路）を解決。ページごとに**テキスト抽出可能性**（§9.10.1）を併記するので、空の結果が「空のページ」と取り違えられない。**論理順**が要るタグ付き PDF の本文は `extract_structured_text` を推奨 |
+| `read_text`      | テキスト抽出（Y座標ベースの読み順保持。`splitColumns: 2 \| 3` で **タグなし** 多カラム PDF、`compactWhitespace` で 帳票 の U+3000 連続空白を畳み込み）。`/ActualText` 置換（§14.9.4。構造要素・`Span` マーク付きコンテンツの両経路）を解決。ページごとに**テキスト抽出可能性**（§9.10.1）を併記するので、空の結果が「空のページ」と取り違えられない。**論理順**が要るタグ付き PDF の本文は `extract_structured_text` を推奨 |
 | `search_text`    | 全文検索（前後コンテキスト付き）。`read_text` と同じテキスト（`/ActualText` 解決済み）を検索するため、ヒット＝読み手に見えている語（位置合わせできなかったページがあれば `note` で名指し） |
-| `read_images`    | 埋め込み画像 XObject を **PNG / JPEG ファイル**として抽出し、MCP の image コンテンツブロックで返す（視覚モデルがそのまま読める）。`max_width` / `max_height` で面積平均による縮小。応答にはバイト予算があり、返さなかった画像は理由付きで名指しする |
+| `read_images`    | 埋め込み画像 XObject を **PNG / JPEG ファイル**として抽出し、MCP の image コンテンツブロックで返す（視覚モデルがそのまま読める）。`maxWidth` / `maxHeight` で面積平均による縮小。応答にはバイト予算があり、返さなかった画像は理由付きで名指しする |
 | `read_url`       | リモート PDF を取得して**テキストだけ**を返す。取得したバイト列は保存しない。URL 上の PDF に他の 17 ツールを使うには、先にローカルへダウンロードしてそのパスを渡す（「read_url と read-only の境界」参照） |
 | `render_page`    | ページを **PNG/JPEG** にラスタライズ（PDFium の WASM 版・optionalDependencies の `@hyzyla/pdfium`）。テキスト抽出可能性が `no_text_layer` / `not_extractable` のときの次の一手。ベクタ図形・フォーム込みでページ全体を描く |
 | `summarize`      | 全体概要レポート（メタデータ + テキスト + 画像数 + 文書全体のテキスト抽出可能性） |
@@ -42,13 +42,13 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | ツール                | 説明                                                     |
 | --------------------- | -------------------------------------------------------- |
 | `inspect_structure`   | オブジェクトツリー・カタログ辞書の解析                   |
-| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。`outline_start` で、しおりを途中の項目から返せる。宣言は書いてあるとおりに返し、検証はしない |
+| `inspect_catalog`     | カタログ直下の文書レベルの目録（ISO 32000-2 §7.7.2）。ブックマーク（`/Outlines`）・レイヤー（`/OCProperties`）・添付ファイル（`/EmbeddedFiles`、`/AFRelationship` 付き）・**XMP パケット**とそこに書かれた `pdfaid` / `pdfuaid` / W3C **TDMRep**（`tdm:reservation`）の宣言値・開いたときに走るもの（`/OpenAction`・`/AA`・文書レベル JavaScript）。各項目は「無い（absent）」と「読めなかった（unreadable）」を分けて返す。名前付きの行き先（§12.3.2.4）を使うしおりもページ番号に解決するので、しおりを `pages` の目次として使える。`outlineStart` で、しおりを途中の項目から返せる。宣言は書いてあるとおりに返し、検証はしない |
 | `inspect_tags`        | Tagged PDF のタグツリー可視化                            |
 | `inspect_struct_parents` | 構造の親ツリー（`/ParentTree`。ISO 32000-2 §14.7.5.4）の形と、`StructParents`・`StructParent` の鍵を持つページ・注釈・XObject の数、そのうち鍵が親ツリーに無い数を返します。数だけを返し、判定はしません。タグ付きの PDF を編集した後に使います。`inspect_tags` は構造木を上から歩くので、親ツリーの項目が消えても数が変わりません。どのページからも届かないオブジェクトは数えません（`scope` に書きます） |
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）。注釈ごとに注釈フラグ（`annotationFlags`・`annotationFlagNames`）を返す。フラグで画面に描かない注釈も返す |
 | `inspect_signatures`  | 電子署名フィールドの構造解析                             |
-| `extract_structured_text` | Tagged PDF のテキストを**論理コンテンツ順**（ISO 32000-2 §14.8.2.5）で、構造タイプ（`H1` / `P` / `Table` …）のラベル付きで抽出。`/ActualText` を解決し、`/Alt`・箇条書き記号は本文と分離、ページ跨ぎ要素は 1 要素のまま。`include_bbox: true` で**各要素の描画位置**（ページごとに 1 矩形・`add_annotation` がそのまま取る形）を追加 |
+| `extract_structured_text` | Tagged PDF のテキストを**論理コンテンツ順**（ISO 32000-2 §14.8.2.5）で、構造タイプ（`H1` / `P` / `Table` …）のラベル付きで抽出。`/ActualText` を解決し、`/Alt`・箇条書き記号は本文と分離、ページ跨ぎ要素は 1 要素のまま。`includeBbox: true` で**各要素の描画位置**（ページごとに 1 矩形・`add_annotation` がそのまま取る形）を追加 |
 | `extract_tables`      | Tagged PDF の `<Table>` を Markdown テーブルとして抽出。ページを跨ぐ表は 1 つの表（`pages` 配列）として返す |
 | `locate_objects`      | オブジェクト番号 → ページ + 矩形。座標は [pdf-writer-mcp](https://github.com/shuji-bonji/pdf-writer-mcp) の `add_annotation` がそのまま受け取る形（PDF 座標系・左下原点・pt・正規化済み）。[pdf-verify-mcp](https://github.com/shuji-bonji/pdf-verify-mcp) の `verify_integrity` が返す「どのオブジェクトが変わったか」を「どこにあるか」に繋ぐ。各位置は根拠（`basis`）を明示する — 注釈自身の `/Rect` は正確、コンテンツストリームは「ページ全体」までしか言えない |
 
@@ -107,7 +107,7 @@ URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `ren
 返す。スキャン・図面・記入済みフォーム・手書きを、視覚モデルがそのまま読める。
 
 ```
-render_page({ file_path: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
+render_page({ filePath: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
 ```
 
 `pages` は**必須**。描画はこのサーバで最も高価な処理であり、500 ページのスキャンの
@@ -142,7 +142,7 @@ MCP の `image` コンテンツブロックで返す。メタデータは従来�
 黙って落とさない。
 
 ```
-read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, format: "jpeg" })
+read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format: "jpeg" })
 ```
 
 `read_images` が返すのはページが描く画像 XObject であって、ページの絵ではない。
@@ -176,7 +176,7 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 - **入力の置き場所**（`PDF_INPUT_DIRS`・`inputDirs`）: 読みたい PDF を置くフォルダーです。サーバーは読むだけで、書き込みません。複数指定できます。
 - **出力先**（`PDF_OUTPUT_DIR`・`outputDir`）: pdf-writer-mcp が結果を書くフォルダーです。このサーバーも読めるので、pdf-writer-mcp が作った PDF をファイル名だけで読み戻せます。
 
-`file_path`（`compare_structure` は `file_path_1`・`file_path_2`）には、絶対パスと相対パスのどちらも渡せます。
+`filePath`（`compare_structure` は `filePath1`・`filePath2`）には、絶対パスと相対パスのどちらも渡せます。
 
 - **絶対パス:** シンボリックリンクを解いた実際のパスが、上のどちらかのフォルダーの中に無ければ、ファイルを開く前に（ファイルがあるかどうかも確かめずに）`INVALID_ARGUMENT`（`detail.reason: "OUTSIDE_LOCATIONS"`）で断ります。名前の前半だけが同じ隣のフォルダー（`/work` に対する `/work-other`）は外です。
 - **相対パス**（例: `contracts/2026/report.pdf`）: 入力の置き場所と出力先のそれぞれを基準に探します。1 か所で見つかればそのファイルを読みます。2 か所以上で見つかったときは `detail.reason: "AMBIGUOUS_PATH"` で断り、絶対パスの候補を `detail.candidates` に返します。どこにも無ければ `DOC_NOT_FOUND`（`detail.reason: "NOT_FOUND_IN_LOCATIONS"`）を返します。`..` を含む相対パスは断ります。
@@ -197,6 +197,28 @@ read_images({ file_path: "/path/to/scan.pdf", pages: "1", max_width: 1200, forma
 - 対象外: 確かめてから読むまでの間にシンボリックリンクを差し替えること（同じマシンでプロセスを動かせる相手）
 
 理由: ツールを呼ぶのは LLM で、LLM が読んだ文書の中の指示が引数を左右しえます。0.34.1 までは、サーバーのプロセスが読める `.pdf` は何でも LLM に返り、`DOC_NOT_FOUND` かどうかでファイルの有無も分かりました。
+
+## 引数の名前（0.39.0 から camelCase）
+
+0.39.0 から、引数の名前はすべて pdf-writer-mcp と同じ camelCase です: `filePath`・`responseFormat`・`splitColumns`・`compactWhitespace`・`contextChars`・`maxResults`・`maxWidth`・`maxHeight`・`maxOutlineItems`・`outlineStart`・`includeXmp`・`includeBbox`・`objectNumbers`、`compare_structure` の `filePath1`・`filePath2`。1 語の引数（`pages`・`query`・`format` など）は変わりません。`tools/list` には新しい名前だけが出ます。
+
+| 0.38.0 まで | 0.39.0 から |
+|---|---|
+| `file_path` / `file_path_1` / `file_path_2` | `filePath` / `filePath1` / `filePath2` |
+| `response_format` | `responseFormat` |
+| `split_columns` / `compact_whitespace` | `splitColumns` / `compactWhitespace` |
+| `context_chars` / `max_results` | `contextChars` / `maxResults` |
+| `max_width` / `max_height` | `maxWidth` / `maxHeight` |
+| `max_outline_items` / `outline_start` | `maxOutlineItems` / `outlineStart` |
+| `include_xmp` / `include_bbox` / `object_numbers` | `includeXmp` / `includeBbox` / `objectNumbers` |
+
+**0.39.0 は旧名も受け付けます。** これまでのプロンプトや Skill はそのまま動きます。
+
+- 旧名で呼ぶと、結果は新しい名前で呼んだときと同じで、`content` の最後に text の項目が 1 つ増えます。その項目には旧名と新しい名前と、0.40.0 から旧名を受け付けないことを英語で書きます。stderr にも、ツール名と旧名を 1 行で書きます。
+- 新しい名前と旧名を同じ値で両方渡したときも、同じように受け付けます。違う値を渡したときは、ファイルを開かずに `INVALID_ARGUMENT` で断り、`detail.reason` に `"CONFLICTING_ARGUMENTS"`、`detail.argument` に新しい名前、`detail.legacyArgument` に旧名を書きます。
+- エラーの `detail.argument`、`next_actions[].example` のキー、`truncation.hint`、切った Markdown の応答の末尾の注記には、旧名で呼ばれたときも新しい名前を書きます。
+
+**0.40.0 では旧名を断ります。** 版を上げる前に、プロンプト・Skill・スクリプトの引数の名前を書き換えてください。
 
 ## インストール
 
@@ -279,7 +301,7 @@ claude mcp add pdf-reader-mcp -e PDF_INPUT_DIRS=/absolute/folder -e PDF_OUTPUT_D
 
 ### 長い応答
 
-応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`max_outline_items` を減らす・`object_numbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`response_format: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。0.32.0 から、ページ番号をキーに持つオブジェクト（`inspect_annotations` の `byPage`）も列と同じくキーの境目で切ります。それでも収まらない応答は短い項目を残し、外した項目の名前を `truncation.droppedKeys` に書きます。`inspect_catalog` の `hint` は、しおりの続きを取る `outline_start` の値を書きます。`truncation` が無い応答は切っていません。
+応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`maxOutlineItems` を減らす・`objectNumbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`responseFormat: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。0.32.0 から、ページ番号をキーに持つオブジェクト（`inspect_annotations` の `byPage`）も列と同じくキーの境目で切ります。それでも収まらない応答は短い項目を残し、外した項目の名前を `truncation.droppedKeys` に書きます。`inspect_catalog` の `hint` は、しおりの続きを取る `outlineStart` の値を書きます。`truncation` が無い応答は切っていません。
 
 ### ソースから
 
@@ -295,10 +317,10 @@ npm run build
 ### ページ数の取得
 
 ```
-get_page_count({ file_path: "/path/to/document.pdf" })
+get_page_count({ filePath: "/path/to/document.pdf" })
 → 42
 
-get_page_count({ file_path: "/path/to/document.pdf", response_format: "json" })
+get_page_count({ filePath: "/path/to/document.pdf", responseFormat: "json" })
 → { "pageCount": 42,
     "scope": { "declaredCount": 42, "pagesReached": 42, "pageTree": { "status": "read" } } }
 ```
@@ -313,10 +335,10 @@ get_page_count({ file_path: "/path/to/document.pdf", response_format: "json" })
 
 ```
 search_text({
-  file_path: "/path/to/spec.pdf",
+  filePath: "/path/to/spec.pdf",
   query: "digital signature",
   pages: "1-20",
-  max_results: 10
+  maxResults: 10
 })
 → Found 5 matches (page 3, 7, 12, 15, 18)
 ```
@@ -324,7 +346,7 @@ search_text({
 ### PDF概要
 
 ```
-summarize({ file_path: "/path/to/document.pdf" })
+summarize({ filePath: "/path/to/document.pdf" })
 → | Pages | 42 |
   | PDF Version | 2.0 |
   | Tagged | Yes |
@@ -336,8 +358,8 @@ summarize({ file_path: "/path/to/document.pdf" })
 
 ```
 compare_structure({
-  file_path_1: "/path/to/v1.pdf",
-  file_path_2: "/path/to/v2.pdf"
+  filePath1: "/path/to/v1.pdf",
+  filePath2: "/path/to/v2.pdf"
 })
 → | Page Count  | 10 | 12 | ❌ |
   | PDF Version | 1.7 | 2.0 | ❌ |
@@ -347,7 +369,7 @@ compare_structure({
 ### 論理コンテンツ順のテキスト抽出（Tagged PDF）
 
 ```
-extract_structured_text({ file_path: "/path/to/report.pdf", pages: "1-2" })
+extract_structured_text({ filePath: "/path/to/report.pdf", pages: "1-2" })
 → # Structured Text
   - **Tagged**: Yes / **Language**: en-US / **Elements**: 7
 
@@ -372,10 +394,10 @@ extract_structured_text({ file_path: "/path/to/report.pdf", pages: "1-2" })
 `roles: ["H1", "H2"]` でアウトラインだけの取得も可能。タグ無し文書は座標から
 推測せず `isTagged: false` と理由を返します。
 
-#### `include_bbox`: 要素がどこに描かれているか
+#### `includeBbox`: 要素がどこに描かれているか
 
 ```
-extract_structured_text({ file_path: "/doc.pdf", roles: ["P"], include_bbox: true })
+extract_structured_text({ filePath: "/doc.pdf", roles: ["P"], includeBbox: true })
 → - **P** (page 1) — Measured paragraph
     - *bbox* p1 `(50.0, 297.5, 161.4, 308.6)` — text-extent
   - **Figure** (page 1)
@@ -401,7 +423,7 @@ extract_structured_text({ file_path: "/doc.pdf", roles: ["P"], include_bbox: tru
 `pages` も渡したときは、範囲のページの矩形だけを、そのページの内容から測って返します（0.32.0 から）。
 範囲の外にも続く要素（文書全体にわたる `Document` や `Sect`、次のページに続く段落）は、
 矩形を測らなかったページを `boxesOmittedPages` に `pages` の形で書きます。S1000D Issue 4.2
-（タグ付き 3,547 ページ）で `pages: "1500-1502"` と `include_bbox` を渡すと、35.4 秒・1,372 MiB が
+（タグ付き 3,547 ページ）で `pages: "1500-1502"` と `includeBbox` を渡すと、35.4 秒・1,372 MiB が
 6.2 秒・562 MiB になりました（Linux x64・8 GB・Node 22.23.5、各 1 回）。返す要素と、範囲の
 ページの矩形は同じです。
 
@@ -420,7 +442,7 @@ extract_structured_text({ file_path: "/doc.pdf", roles: ["P"], include_bbox: tru
 ### Tagged PDF からテーブル抽出
 
 ```
-extract_tables({ file_path: "/path/to/kaisei-tsutatsu.pdf", pages: "1" })
+extract_tables({ filePath: "/path/to/kaisei-tsutatsu.pdf", pages: "1" })
 → # Extracted Tables
   - **Tagged**: Yes / **Pages Scanned**: 1 / **Tables Found**: 1
 
@@ -440,31 +462,31 @@ extract_tables({ file_path: "/path/to/kaisei-tsutatsu.pdf", pages: "1" })
 ### タグなし多カラム PDF をカラム単位で読む
 
 ```
-read_text({ file_path: "/path/to/older-shinkyu.pdf", split_columns: 2 })
+read_text({ filePath: "/path/to/older-shinkyu.pdf", splitColumns: 2 })
 → // 通常の Y ソートだとカラムが交互連結:
 //   "改正後セル1   改正前セル1\n 改正後セル2   改正前セル2..."
 //
-// split_columns: 2 では左カラム → 空行 → 右カラムの順:
+// splitColumns: 2 では左カラム → 空行 → 右カラムの順:
 //   "改正後セル1\n改正後セル2\n…\n\n改正前セル1\n改正前セル2\n…"
 ```
 
-**タグなし** 多カラム PDF (古い 新旧対照表など) で `split_columns: 2 \| 3` を指定。
+**タグなし** 多カラム PDF (古い 新旧対照表など) で `splitColumns: 2 \| 3` を指定。
 タグ付き PDF (`<Table>` 構造あり) では `extract_tables` の方が表構造を保持できます。
 
 ### 連続する全角空白を畳み込む（日本語帳票・様式向け）
 
 ```
-read_text({ file_path: "/path/to/form.pdf", compact_whitespace: true })
+read_text({ filePath: "/path/to/form.pdf", compactWhitespace: true })
 → // 元 PDF が U+3000 で視覚的インデントを表現している場合:
 //   " (   )   自   年   月   日   法   有 （   年   月   日）   有   有"
 //
-// compact_whitespace: true で:
+// compactWhitespace: true で:
 //   "( ) 自 年 月 日 法 有 （ 年 月 日） 有 有"
 //
 // 国税庁の帳票 PDF で文字数が約 40% 削減できる実例あり。
 ```
 
-`compact_whitespace` は `split_columns` と直交して併用可能です。
+`compactWhitespace` は `splitColumns` と直交して併用可能です。
 
 ## 技術スタック
 

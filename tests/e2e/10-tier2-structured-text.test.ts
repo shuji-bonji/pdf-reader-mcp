@@ -224,7 +224,7 @@ describe('10 - extract_structured_text', () => {
   });
 
   // ========================================
-  // include_bbox — 構造要素 → 描画座標（Issue #20 第 2 段階 / family G-A）
+  // includeBbox — 構造要素 → 描画座標（Issue #20 第 2 段階 / family G-A）
   //
   // 目的は UC-7 の「この段落に注釈を付ける」を family 内で閉じること。
   // 返す矩形は pdf-writer-mcp `add_annotation` がそのまま取る形
@@ -234,7 +234,7 @@ describe('10 - extract_structured_text', () => {
   // ここのテストは全て「間違えても *それらしい* 矩形が出る」ケースを踏む。
   // エラーにならない誤りは緑のテストを生き延びるので、値そのものを固定する。
   // ========================================
-  describe('include_bbox: where an element is drawn (#20 stage 2)', () => {
+  describe('includeBbox: where an element is drawn (#20 stage 2)', () => {
     // BB-1: 既定では bbox を出さない（後方互換）
     it('BB-1: no boxes unless asked — the default output is unchanged', async () => {
       const result = await extractStructuredText(FIXTURES.elementBbox);
