@@ -129,3 +129,11 @@ export const STRUCT_PARENTS_EXAMPLE_LIMIT = 10;
 
 /** `inspect_struct_parents` が返す、親ツリーの条文に合わない箇所の記録の件数の上限。 */
 export const STRUCT_PARENTS_ANOMALY_LIMIT = 20;
+
+/**
+ * `pages` を渡した `read_text`・`search_text` が、`/ActualText` の対応表を親ツリーから作る
+ * ページ数の上限（SPEC-READER-ACTUAL-TEXT-003 の 5）。これを超える範囲は構造木を全体にわたって歩く。
+ * 2026-12-13 の測定（S1000D Issue 4.2、3,407 ページ）で、100 ページでは親ツリーから引くほうが
+ * 速く（114 ミリ秒、全体の走査は 1,264 ミリ秒）、全ページでは遅かった（2,909 ミリ秒）。
+ */
+export const ACTUAL_TEXT_PARENT_TREE_PAGE_LIMIT = 100;

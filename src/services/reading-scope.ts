@@ -31,6 +31,7 @@
 
 import { type LawErrorCode, type LawServiceError, makeError } from '../errors.js';
 import { handleStructuredError } from '../utils/error-handler.js';
+import type { ActualTextScope } from './actual-text-service.js';
 
 /** 片方の問いの結末。読めたか、読めなかったか。読めなかったなら理由を名指しする。 */
 export type PartOutcome =
@@ -48,6 +49,11 @@ export interface ReadingScope {
   textExtraction: PartOutcome;
   /** その文字が Unicode に変換できるかを観測できたか（§9.10.1・pdf-lib）。 */
   extractabilityObservation: PartOutcome;
+  /**
+   * 構造要素の `/ActualText`（§14.9.4）の表をどう作ったか（SPEC-READER-ACTUAL-TEXT-004）。
+   * 文字を取り出せたときだけ置く。
+   */
+  actualText?: ActualTextScope;
 }
 
 /** 片方の結果。成功なら値、失敗なら申告できる形の理由。 */
@@ -174,10 +180,27 @@ export function formatScopeLines(entries: Array<[string, PartOutcome]>): string[
 }
 
 export function formatReadingScope(scope: ReadingScope): string[] {
-  return formatScopeLines([
+  const lines = formatScopeLines([
     ['Text extraction', scope.textExtraction],
     ['Extractability observation (ISO 32000-2 §9.10.1)', scope.extractabilityObservation],
   ]);
+  if (scope.actualText) lines.push(formatActualTextScope(scope.actualText));
+  return lines;
+}
+
+/** `scope.actualText` の 1 行（SPEC-READER-ACTUAL-TEXT-004） */
+export function formatActualTextScope(scope: ActualTextScope): string {
+  const label = '- /ActualText of structure elements (ISO 32000-2 §14.9.4)';
+  switch (scope.method) {
+    case 'parentTree':
+      return `${label}: looked up through the parent tree (§14.7.5.4) for the requested pages only (method: parentTree)`;
+    case 'fullWalk':
+      return scope.reason
+        ? `${label}: the whole structure tree was walked, because the parent tree could give a different answer (method: fullWalk, reason: ${scope.reason})`
+        : `${label}: the whole structure tree was walked (method: fullWalk)`;
+    default:
+      return `${label}: not applied — no structure tree root, or the document could not be read for it (method: none)`;
+  }
 }
 
 export function formatSummaryScope(scope: SummaryScope): string[] {

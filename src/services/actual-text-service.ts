@@ -33,7 +33,25 @@
  * behaviour; attaching replacement text to the wrong glyphs would be new damage.
  */
 
-import type { PdfDocument } from 'normativepdf';
+import {
+  asArray,
+  asDict,
+  asRef,
+  get,
+  nameOf,
+  numberOf,
+  refKey,
+  resolved,
+  textOf,
+} from '@normativepdf/recover';
+import {
+  type CosDict,
+  type CosObject,
+  lookupNumberTree,
+  type PdfDocument,
+  readPageTree,
+} from 'normativepdf';
+import { ACTUAL_TEXT_PARENT_TREE_PAGE_LIMIT } from '../constants.js';
 import { scanPageMarkedContent } from './content-stream-service.js';
 import type { StructElement } from './struct-tree-walker.js';
 import { collectContentRefs, walkStructTree } from './struct-tree-walker.js';
@@ -97,6 +115,209 @@ export async function buildStructActualTextMap(
   };
   for (const root of roots) visit(root);
   return map;
+}
+
+/**
+ * How the structure-element `/ActualText` table was built (SPEC-READER-ACTUAL-TEXT-004).
+ *
+ * - `parentTree`: from the parent tree (§14.7.5.4), only for the pages asked for
+ * - `fullWalk`: by walking the whole structure tree
+ * - `none`: not built (no structure tree root, or a document whose key could not be derived)
+ */
+export type ActualTextMethod = 'parentTree' | 'fullWalk' | 'none';
+
+/** Which condition of SPEC-READER-ACTUAL-TEXT-003 sent a `pages` call back to the full walk. */
+export type ActualTextFallbackReason =
+  | 'NO_PARENT_TREE'
+  | 'PAGE_WITHOUT_STRUCT_PARENTS'
+  | 'MCID_NOT_IN_PARENT_TREE'
+  | 'PARENT_CHAIN_BROKEN'
+  | 'RANGE_TOO_WIDE'
+  | 'XOBJECT_WITHOUT_STRUCT_PARENTS';
+
+export interface ActualTextScope {
+  method: ActualTextMethod;
+  /** Present only when `pages` was given and the table was still built by the full walk. */
+  reason?: ActualTextFallbackReason;
+}
+
+/** The table, how it was built, and — for `parentTree` — every pdfjs id the parent tree answered for. */
+export interface StructActualTextTable {
+  map: Map<string, string>;
+  scope: ActualTextScope;
+  /**
+   * pdfjs marked-content ids (`p7R_mc3`) whose parent the parent tree gave, whether or not
+   * an `/ActualText` was found above it. `null` for `fullWalk` and `none`. A pdfjs id outside
+   * this set is condition 3 of SPEC-READER-ACTUAL-TEXT-003, checked after extraction.
+   */
+  covered: Set<string> | null;
+}
+
+/** `P` を辿る段数の上限（構造木を降りる深さの上限と同じ。struct-tree-walker の MAX_STRUCT_DEPTH） */
+const MAX_PARENT_CHAIN = 200;
+
+class Fallback extends Error {
+  constructor(readonly reason: ActualTextFallbackReason) {
+    super(reason);
+  }
+}
+
+function integerOf(value: CosObject | null | undefined): number | null {
+  const n = numberOf(value ?? null);
+  return n !== null && Number.isInteger(n) ? n : null;
+}
+
+/** 全体の走査で作る（今までの経路）。 */
+async function fullWalk(
+  doc: PdfDocument,
+  reason?: ActualTextFallbackReason,
+): Promise<StructActualTextTable> {
+  return {
+    map: await buildStructActualTextMap(doc, false),
+    scope: reason ? { method: 'fullWalk', reason } : { method: 'fullWalk' },
+    covered: null,
+  };
+}
+
+/**
+ * Build the structure-element `/ActualText` table (SPEC-READER-ACTUAL-TEXT-001〜004).
+ *
+ * With `pageNumbers` (the `pages` argument, 1-based), the table is built from the parent tree
+ * for those pages only: each page's `/StructParents` gives an array indexed by MCID (§14.7.5.4),
+ * whose entry is the content item's direct parent; `/P` (Table 355) is followed up to the
+ * structure tree root, and the outermost `/ActualText` on the way is the replacement — the same
+ * one the full walk finds, because the full walk stops descending at the first `/ActualText`.
+ * Whenever the parent tree could give a different answer from the full walk, the full walk is
+ * used instead and `scope.reason` says why.
+ */
+export async function buildStructActualTextTable(
+  doc: PdfDocument,
+  lockedOut: boolean,
+  pageNumbers: number[] | undefined,
+): Promise<StructActualTextTable> {
+  const none: StructActualTextTable = { map: new Map(), scope: { method: 'none' }, covered: null };
+  // 鍵が導けない文書では /ActualText の文字列を 1 つも読めない（§7.6.2）
+  if (lockedOut) return none;
+  const catalog = asDict(await doc.getCatalog().catch(() => null));
+  const rootRaw = get(catalog, 'StructTreeRoot');
+  const root = asDict(await resolved(doc, rootRaw).catch(() => null));
+  if (!root) return none;
+
+  if (pageNumbers === undefined) return fullWalk(doc);
+  if (pageNumbers.length > ACTUAL_TEXT_PARENT_TREE_PAGE_LIMIT)
+    return fullWalk(doc, 'RANGE_TOO_WIDE');
+
+  try {
+    return await fromParentTree(doc, rootRaw, root, pageNumbers);
+  } catch (error) {
+    if (error instanceof Fallback) return fullWalk(doc, error.reason);
+    return fullWalk(doc, 'NO_PARENT_TREE');
+  }
+}
+
+async function fromParentTree(
+  doc: PdfDocument,
+  rootRaw: CosObject | undefined,
+  root: CosDict,
+  pageNumbers: number[],
+): Promise<StructActualTextTable> {
+  const parentTree = get(root, 'ParentTree');
+  if (parentTree === undefined) throw new Fallback('NO_PARENT_TREE');
+  const rootRef = asRef(rootRaw ?? null);
+
+  const tree = await readPageTree(doc);
+  const map = new Map<string, string>();
+  const covered = new Set<string>();
+  /** 親ツリーの鍵 → MCID を添え字とする配列 */
+  const arrays = new Map<number, readonly CosObject[]>();
+  /** 構造要素の参照 → その要素から根までで最も外側の /ActualText（無ければ null） */
+  const outermost = new Map<string, string | null>();
+
+  const arrayOf = async (key: number): Promise<readonly CosObject[]> => {
+    const known = arrays.get(key);
+    if (known) return known;
+    const lookup = await lookupNumberTree(doc, parentTree, key);
+    if (!lookup.found) throw new Fallback('MCID_NOT_IN_PARENT_TREE');
+    const array = asArray(await resolved(doc, lookup.value));
+    if (!array) throw new Fallback('MCID_NOT_IN_PARENT_TREE');
+    arrays.set(key, array.items);
+    return array.items;
+  };
+
+  /** 直接の親から P を辿り、最も外側の /ActualText を返す。根に着かなければ PARENT_CHAIN_BROKEN */
+  const replacementAbove = async (parent: CosObject): Promise<string | null> => {
+    const startRef = asRef(parent);
+    if (!startRef) throw new Fallback('PARENT_CHAIN_BROKEN');
+    const startKey = refKey(startRef);
+    if (outermost.has(startKey)) return outermost.get(startKey) ?? null;
+
+    const visited = new Set<string>();
+    let found: string | null = null;
+    let current: CosObject | undefined = parent;
+    for (let step = 0; ; step++) {
+      if (step > MAX_PARENT_CHAIN) throw new Fallback('PARENT_CHAIN_BROKEN');
+      const ref = asRef(current ?? null);
+      if (!ref) throw new Fallback('PARENT_CHAIN_BROKEN');
+      const key = refKey(ref);
+      if (rootRef && key === refKey(rootRef)) break;
+      if (outermost.has(key)) {
+        // ここから上は辿ってある。上に /ActualText があればそれが最も外側
+        const above = outermost.get(key) ?? null;
+        if (above !== null) found = above;
+        break;
+      }
+      if (visited.has(key)) throw new Fallback('PARENT_CHAIN_BROKEN');
+      visited.add(key);
+      const dict = asDict(await resolved(doc, current));
+      if (!dict) throw new Fallback('PARENT_CHAIN_BROKEN');
+      if (nameOf(get(dict, 'Type')) === 'StructTreeRoot') break;
+      const actual = textOf(await resolved(doc, get(dict, 'ActualText')));
+      if (actual !== null) found = actual;
+      current = get(dict, 'P');
+      if (current === undefined) throw new Fallback('PARENT_CHAIN_BROKEN');
+    }
+    // 辿った途中の要素の「そこから上で最も外側」は、出発点のものと同じとは限らない
+    // （出発点に近い要素の /ActualText は上の要素には及ばない）ので、出発点だけを憶える
+    outermost.set(startKey, found);
+    return found;
+  };
+
+  const wanted = new Set(pageNumbers);
+  for (const page of tree.pages) {
+    const pageNumber = page.index + 1;
+    if (!wanted.has(pageNumber)) continue;
+    const events = (await scanPageMarkedContent(doc, page.index, false)) ?? [];
+    const own = events.filter((e) => e.mcid !== undefined && e.form === undefined);
+    const inForms = events.filter((e) => e.mcid !== undefined && e.form !== undefined);
+    if (inForms.some((e) => e.form?.structParents === null)) {
+      throw new Fallback('XOBJECT_WITHOUT_STRUCT_PARENTS');
+    }
+    const structParents = integerOf(get(page.dict, 'StructParents'));
+    if (own.length > 0 && structParents === null) throw new Fallback('PAGE_WITHOUT_STRUCT_PARENTS');
+    // pdfjs の id はページのオブジェクト番号から作る（フォーム XObject の中の MCID も同じ）
+    if (!page.ref) continue;
+    const pageObjNum = page.ref.objectNumber;
+
+    const items: Array<{ key: number; mcid: number }> = [
+      ...own.map((e) => ({ key: structParents as number, mcid: e.mcid as number })),
+      ...inForms.map((e) => ({
+        key: e.form?.structParents as number,
+        mcid: e.mcid as number,
+      })),
+    ];
+    for (const { key, mcid } of items) {
+      const array = await arrayOf(key);
+      const parent = array[mcid];
+      if (parent === undefined || parent.kind === 'null') {
+        throw new Fallback('MCID_NOT_IN_PARENT_TREE');
+      }
+      const id = `p${pageObjNum}R_mc${mcid}`;
+      covered.add(id);
+      const replacement = await replacementAbove(parent);
+      if (replacement !== null) map.set(id, replacement);
+    }
+  }
+  return { map, scope: { method: 'parentTree' }, covered };
 }
 
 /**

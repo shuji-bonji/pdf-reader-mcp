@@ -58,6 +58,7 @@ import {
   decodedBytes,
   get,
   nameOf,
+  numberOf,
   refKey,
   resolved,
   textOf,
@@ -97,6 +98,16 @@ export interface MarkedContentEvent {
   tag?: string;
   /** `/ActualText` from the property list, already decoded to a JS string. */
   actualText?: string;
+  /**
+   * `/MCID` of an inline property list (§14.7.5.4 Table 359). Read only from an inline
+   * dictionary: a named property list is not where a content item's MCID is written.
+   */
+  mcid?: number;
+  /**
+   * Set when the operator sits in a Form XObject reached by `Do`: the form's own
+   * `/StructParents` (§14.7.5.4), or `null` when it has none. Absent on the page's own content.
+   */
+  form?: { structParents: number | null };
 }
 
 /**
@@ -182,6 +193,7 @@ type Operand =
   | { type: 'name'; value: string }
   | { type: 'dict'; value: Map<string, Operand> }
   | { type: 'string'; bytes: Uint8Array }
+  | { type: 'number'; value: number }
   | { type: 'other' };
 
 /**
@@ -203,6 +215,7 @@ async function scanStream(
   visiting: Set<string>,
   depth: number,
   text?: TextSink,
+  form?: { structParents: number | null },
 ): Promise<void> {
   const n = bytes.length;
   let i = 0;
@@ -360,7 +373,10 @@ async function scanStream(
       return null;
     }
     const word = readKeyword();
-    return word === null ? null : { type: 'other' };
+    if (word === null) return null;
+    // 整数だけを数として持つ（`/MCID` は整数。§14.7.5.4 Table 359）
+    if (/^[+-]?\d+$/.test(word)) return { type: 'number', value: Number(word) };
+    return { type: 'other' };
   };
 
   /** Read a run of regular characters (a number, keyword or operator). */
@@ -387,7 +403,11 @@ async function scanStream(
     switch (op) {
       case 'BMC': {
         const tag = ops.at(-1);
-        out.push({ kind: 'begin', tag: tag?.type === 'name' ? tag.value : undefined });
+        out.push({
+          kind: 'begin',
+          tag: tag?.type === 'name' ? tag.value : undefined,
+          ...(form ? { form } : {}),
+        });
         return undefined;
       }
       case 'BDC': {
@@ -395,17 +415,21 @@ async function scanStream(
         const tagName = tag?.type === 'name' ? tag.value : undefined;
         const props = ops.at(-1);
         // インラインの property list（§14.6.2）。参照は無いので解決は要らない。
+        const where = form ? { form } : {};
         if (props?.type === 'dict') {
           const actual = props.value.get('ActualText');
+          const mcid = props.value.get('MCID');
           out.push({
             kind: 'begin',
             tag: tagName,
             actualText: actual?.type === 'string' ? decodeTextString(actual.bytes) : undefined,
+            ...(mcid?.type === 'number' ? { mcid: mcid.value } : {}),
+            ...where,
           });
           return undefined;
         }
         if (props?.type !== 'name') {
-          out.push({ kind: 'begin', tag: tagName, actualText: undefined });
+          out.push({ kind: 'begin', tag: tagName, actualText: undefined, ...where });
           return undefined;
         }
         const name = props.value;
@@ -414,11 +438,12 @@ async function scanStream(
             kind: 'begin',
             tag: tagName,
             actualText: resources.actualTextByName.get(name),
+            ...where,
           });
           return undefined;
         }
         return namedActualText(doc, resources, name).then((actualText) => {
-          out.push({ kind: 'begin', tag: tagName, actualText });
+          out.push({ kind: 'begin', tag: tagName, actualText, ...where });
         });
       }
       case 'EMC':
@@ -560,10 +585,14 @@ async function scanFormXObject(
 
   const own = asDict(await resolved(doc, get(stream.dict, 'Resources')));
   const inner = own ? await prepareResources(doc, own) : resources;
+  const structParents = numberOf(await resolved(doc, get(stream.dict, 'StructParents')));
+  const form = {
+    structParents: structParents !== null && Number.isInteger(structParents) ? structParents : null,
+  };
 
   visiting.add(key);
   try {
-    await scanStream(doc, bytes, inner, out, visiting, depth + 1, text);
+    await scanStream(doc, bytes, inner, out, visiting, depth + 1, text, form);
   } finally {
     visiting.delete(key);
   }

@@ -4,7 +4,7 @@
  * Centralizes all pdfjs-dist interactions for reuse across tools.
  */
 
-import type { PdfDocument } from 'normativepdf';
+import { type PdfDocument, readPageTree } from 'normativepdf';
 import {
   getDocument,
   ImageKind,
@@ -35,8 +35,10 @@ import { mapPagesInOrder } from '../utils/page-walk.js';
 import { getFileSize, readPdfFile, resolvePageNumbers } from '../utils/pdf-helpers.js';
 import { toPageRange } from '../utils/response-limit.js';
 import {
+  type ActualTextScope,
   buildSpanActualTextMap,
   buildStructActualTextMap,
+  buildStructActualTextTable,
   foldActualText,
   type PositionedText,
 } from './actual-text-service.js';
@@ -312,6 +314,14 @@ export interface ExtractTextOptions {
 interface ActualTextResolution {
   doc: PdfDocument;
   structActualText: ReadonlyMap<string, string>;
+  /** How `structActualText` was built (SPEC-READER-ACTUAL-TEXT-004). */
+  actualTextScope: ActualTextScope;
+  /**
+   * For a table built from the parent tree: the pdfjs ids it answered for. Extraction sets
+   * `uncovered` when pdfjs reports an MCID outside it (SPEC-READER-ACTUAL-TEXT-003 の 3).
+   */
+  covered: ReadonlySet<string> | null;
+  uncovered: boolean;
   /**
    * 暗号化されていて**鍵が導けなかった**。このとき §14.9.4 の 2 つの経路は
    * どちらも走らない —— §7.6.2 が暗号化するのは文字列とストリームで、そのどちらも
@@ -356,18 +366,44 @@ interface RawTextContentItem {
  */
 async function loadActualTextResolution(
   filePath: string,
+  pages?: string,
 ): Promise<ActualTextResolution | undefined> {
   try {
     const { doc, scope } = await openPdf(filePath);
+    const pageNumbers =
+      pages === undefined
+        ? undefined
+        : resolvePageNumbers(pages, (await readPageTree(doc)).pages.length);
+    const table = await buildStructActualTextTable(doc, lockedOut(scope), pageNumbers);
     return {
       doc,
-      structActualText: await buildStructActualTextMap(doc, lockedOut(scope)),
+      structActualText: table.map,
+      actualTextScope: table.scope,
+      covered: table.covered,
+      uncovered: false,
       lockedOut: lockedOut(scope),
     };
   } catch {
     return undefined;
   }
 }
+
+/**
+ * 親ツリーから作った表に無い MCID を pdfjs が返したとき（SPEC-READER-ACTUAL-TEXT-003 の 3）、
+ * 構造木を全体にわたって歩いて作り直す。
+ */
+async function withFullWalk(resolution: ActualTextResolution): Promise<ActualTextResolution> {
+  return {
+    ...resolution,
+    structActualText: await buildStructActualTextMap(resolution.doc, resolution.lockedOut),
+    actualTextScope: { method: 'fullWalk', reason: 'MCID_NOT_IN_PARENT_TREE' },
+    covered: null,
+    uncovered: false,
+  };
+}
+
+/** `/ActualText` の表を作れなかった（文書を recover で開けなかった）ときの scope */
+const NO_ACTUAL_TEXT: ActualTextScope = { method: 'none' };
 
 /** 1 から最後のページまでの番号 */
 function allPageNumbers(doc: PDFDocumentProxy): number[] {
@@ -405,13 +441,28 @@ export async function extractText(
   pages?: string,
   options: ExtractTextOptions = {},
 ): Promise<PageText[]> {
-  const [doc, resolution] = await Promise.all([
+  return (await extractTextWithScope(filePath, pages, options)).pages;
+}
+
+/** `read_text` の本体。ページの文字と、`/ActualText` の表をどう作ったか（SPEC-READER-ACTUAL-TEXT-004） */
+export async function extractTextWithScope(
+  filePath: string,
+  pages?: string,
+  options: ExtractTextOptions = {},
+): Promise<{ pages: PageText[]; actualText: ActualTextScope }> {
+  const [doc, loaded] = await Promise.all([
     loadDocument(filePath, { readsEveryPage: pages === undefined }),
-    loadActualTextResolution(filePath),
+    loadActualTextResolution(filePath, pages),
   ]);
+  let resolution = loaded;
 
   try {
-    return await extractTextFromDoc(doc, pages, options, resolution);
+    let result = await extractTextFromDoc(doc, pages, options, resolution);
+    if (resolution?.uncovered) {
+      resolution = await withFullWalk(resolution);
+      result = await extractTextFromDoc(doc, pages, options, resolution);
+    }
+    return { pages: result, actualText: resolution?.actualTextScope ?? NO_ACTUAL_TEXT };
   } finally {
     await doc.destroy();
   }
@@ -434,6 +485,8 @@ export interface SearchTextResult {
    * extracted text.
    */
   unresolvedReason?: 'encrypted' | 'unaligned';
+  /** How the structure-element `/ActualText` table was built (SPEC-READER-ACTUAL-TEXT-004). */
+  actualText: ActualTextScope;
 }
 
 /**
@@ -448,20 +501,31 @@ export async function searchText(
   contextChars: number = DEFAULT_SEARCH_CONTEXT,
   pages?: string,
 ): Promise<SearchTextResult> {
-  const [doc, resolution] = await Promise.all([
+  const [doc, loaded] = await Promise.all([
     loadDocument(filePath, { readsEveryPage: pages === undefined }),
-    loadActualTextResolution(filePath),
+    loadActualTextResolution(filePath, pages),
   ]);
+  let resolution = loaded;
   const lowerQuery = query.toLowerCase();
 
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
 
     // 1 ページずつ抽出して解放する（#58）
-    const pageTexts = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
-      const { text: fullText, markedContentResolved } = await extractPageText(page, {}, resolution);
-      return { pageNum, fullText, markedContentResolved };
-    });
+    const extractAll = () =>
+      mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
+        const { text: fullText, markedContentResolved } = await extractPageText(
+          page,
+          {},
+          resolution,
+        );
+        return { pageNum, fullText, markedContentResolved };
+      });
+    let pageTexts = await extractAll();
+    if (resolution?.uncovered) {
+      resolution = await withFullWalk(resolution);
+      pageTexts = await extractAll();
+    }
 
     const unresolvedPages = pageTexts.filter((p) => !p.markedContentResolved).map((p) => p.pageNum);
     // 鍵が導けないことは文書全体で 2 つの経路を止めるので、ページごとの
@@ -507,7 +571,12 @@ export async function searchText(
       }
     }
 
-    return { matches, unresolvedPages, unresolvedReason };
+    return {
+      matches,
+      unresolvedPages,
+      unresolvedReason,
+      actualText: resolution?.actualTextScope ?? NO_ACTUAL_TEXT,
+    };
   } finally {
     await doc.destroy();
   }
@@ -863,6 +932,17 @@ async function extractPageText(
     markedContentResolved = spanActualText !== undefined;
   } else {
     markedContentResolved = beginCount === 0;
+  }
+
+  if (resolution?.covered && !resolution.uncovered) {
+    const covered = resolution.covered;
+    resolution.uncovered = rawItems.some(
+      (item) =>
+        item.type === 'beginMarkedContentProps' &&
+        typeof item.id === 'string' &&
+        /_mc\d+$/.test(item.id) &&
+        !covered.has(item.id),
+    );
   }
 
   const items = foldActualText(

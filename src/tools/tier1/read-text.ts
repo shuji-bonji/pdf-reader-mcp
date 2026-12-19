@@ -4,7 +4,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type ReadTextInput, ReadTextSchema } from '../../schemas/tier1.js';
-import { extractText } from '../../services/pdfjs-service.js';
+import { extractTextWithScope } from '../../services/pdfjs-service.js';
 import { bothFailedError, bothHalves, formatReadingScope } from '../../services/reading-scope.js';
 import {
   byPage,
@@ -50,7 +50,7 @@ For **untagged** multi-column PDFs (e.g. older 新旧対照表 PDFs that lack a 
 For Japanese form-style PDFs (帳票・様式) where U+3000 fullwidth spaces are used as visual indentation, pass \`compactWhitespace: true\` to collapse runs of whitespace to a single ASCII space. Cuts 20–40% of token consumption without losing content.
 
 Returns:
-  \`{ scope, pages }\`. \`pages\` is the extracted text organized by page number, preceded by the extractability tally. With \`splitColumns >= 2\`, columns are separated by a blank line so a downstream LLM can tell them apart.
+  \`{ scope, pages }\`. \`scope.actualText.method\` says how structure-element /ActualText was looked up: \`parentTree\` (only the pages asked for), \`fullWalk\` (whole structure tree; \`reason\` says why when \`pages\` was given) or \`none\`. \`pages\` is the extracted text organized by page number, preceded by the extractability tally. With \`splitColumns >= 2\`, columns are separated by a blank line so a downstream LLM can tell them apart.
 
 Examples:
   - Extract all text: { filePath: "/path/to/doc.pdf" }
@@ -78,7 +78,7 @@ Examples:
         scope,
       } = await bothHalves(
         () =>
-          extractText(params.filePath, params.pages, {
+          extractTextWithScope(params.filePath, params.pages, {
             splitColumns: params.splitColumns,
             compactWhitespace: params.compactWhitespace,
           }),
@@ -102,8 +102,10 @@ Examples:
 
       const observations = observation.ok ? observation.value : [];
       const observed = byPage(observations);
+      // SPEC-READER-ACTUAL-TEXT-004: /ActualText の表をどう作ったか
+      if (extraction.ok) scope.actualText = extraction.value.actualText;
       const pages: PageText[] = extraction.ok
-        ? extraction.value.map((page) => ({
+        ? extraction.value.pages.map((page) => ({
             ...page,
             ...(observed.has(page.page) ? { extractability: observed.get(page.page) } : {}),
           }))

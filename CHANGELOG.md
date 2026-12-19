@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added the capability `actual-text` with `SPEC-READER-ACTUAL-TEXT-001` to `-004`. OpenSpec change
+`actual-text-parent-tree` (#77 stage 1, spec PR #115).
+
+### Changed
+
+- **`read_text` and `search_text` with `pages` look up structure-element `/ActualText` through the
+  parent tree, for the requested pages only** (#77 stage 1).
+  - Before: even with `pages: "1500"`, the whole structure tree was walked to find `/ActualText`
+    (ISO 32000-2 §14.9.4). On S1000D Issue 4.2 (3,407 pages, about 200,000 structure elements)
+    that took 4.09 s, most of it the walk (measured 2026-12-13).
+  - Now each requested page's `/StructParents` gives the array of parents indexed by MCID
+    (§14.7.5.4), and `/P` (Table 355) is followed to the structure tree root; the outermost
+    `/ActualText` on the way replaces the content, as the whole walk does.
+  - The whole walk is still used when the parent tree could give a different answer: no or
+    unreadable `/ParentTree`, a page or form XObject with MCIDs but no `/StructParents`, an MCID
+    with no entry in its array, a `/P` chain that does not reach the root, or more than 100 pages.
+  - Calls without `pages` walk the whole tree as before. The returned text does not change: on
+    the 22 fixtures and 3 specimens of this repository, `read_text` with and without each single
+    page gave the same output as 0.41.0 (67 calls).
+
+### Added
+
+- `scope.actualText` in `read_text` and `search_text` (`method`: `parentTree`, `fullWalk` or
+  `none`; `reason` when `pages` was given and the whole walk was used: `NO_PARENT_TREE`,
+  `PAGE_WITHOUT_STRUCT_PARENTS`, `MCID_NOT_IN_PARENT_TREE`, `PARENT_CHAIN_BROKEN`,
+  `RANGE_TOO_WIDE` or `XOBJECT_WITHOUT_STRUCT_PARENTS`). The Markdown response has the same in one
+  line under "Scope of this reading".
+
 ## [0.41.0] - 2026-12-19
 
 Every tool. Added `SPEC-READER-ARGUMENT-NAMES-005`, removed `-002` and `-003`, and changed `-004`.

@@ -31,7 +31,7 @@ Case-insensitive search across all or specified pages. Each match includes the p
 The search runs over the same text \`read_text\` returns, so \`/ActualText\` replacements (ISO 32000-2 §14.9.4) match: a word carried as ActualText (ligature substitutes, hyphenation fixes) is found under the spelling a viewer shows, not under its glyph form. Rarely, a page's marked content cannot be aligned with the extracted text and the replacement is left unresolved; when that happens on a search with no hits, the result carries a \`note\` naming those pages.
 
 Returns:
-  Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers.
+  Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers. \`scope.actualText\` says how structure-element /ActualText was looked up, as in read_text.
 
 Examples:
   - Search entire PDF: { filePath: "/path/to/doc.pdf", query: "digital signature" }
@@ -78,6 +78,8 @@ Examples:
       const observations = observation.ok ? observation.value : [];
       const unsearchable = observations.filter((page) => page.state !== 'extracted');
 
+      // SPEC-READER-ACTUAL-TEXT-004: /ActualText の表をどう作ったか
+      if (search.ok) scope.actualText = search.value.actualText;
       const allMatches = search.ok ? search.value.matches : null;
       const unresolvedPages = search.ok ? search.value.unresolvedPages : [];
       const unresolvedReason = search.ok ? search.value.unresolvedReason : undefined;
