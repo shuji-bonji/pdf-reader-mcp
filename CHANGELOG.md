@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.42.0] - 2026-12-19
 
 Added the capability `actual-text` with `SPEC-READER-ACTUAL-TEXT-001` to `-004`. OpenSpec change
 `actual-text-parent-tree` (#77 stage 1, spec PR #115).
