@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Every tool. Added `SPEC-READER-ARGUMENT-NAMES-005`, removed `-002` and `-003`, and changed `-004`.
 OpenSpec change `reject-legacy-arguments` (spec PR #113, pdf-agent-stack#75).
 
+Added `SPEC-READER-INSPECT-ANNOTATIONS-004`. OpenSpec change `annotation-rect-from-file` (#107,
+spec PR #114).
+
 ### Removed
 
 - **The argument names used up to 0.38.0 are rejected** (pdf-agent-stack#75). 0.39.0 and 0.40.0
@@ -24,6 +27,24 @@ OpenSpec change `reject-legacy-arguments` (spec PR #113, pdf-agent-stack#75).
     its value.
   - The check runs before the schema check of the SDK. Without it, an old name would be refused by
     the strict schema as an unknown key, and the caller would not learn the new name.
+
+### Fixed
+
+- **`inspect_annotations` returned the box pdf.js draws as `rect`, not the annotation's `/Rect`**
+  (#107).
+  - Symptom: a Text annotation with `/Rect [50 300 70 320]` and no appearance stream was reported
+    as `[50, 298, 72, 320]`; a Line annotation without an appearance stream got the box pdf.js
+    computes from the line; an annotation without `/Rect` got `[0, 0, 0, 0]`.
+  - Cause: the value came from pdf.js's annotation data, which replaces the rectangle with what it
+    will draw (a 22×22 icon for a Text annotation, ISO 32000-2 §12.5.6.4). §12.5.3 says a viewer
+    shall not change `/Rect` for NoZoom and NoRotate annotations: the place of the annotation is
+    `/Rect`.
+  - Now `rect` is the annotation dictionary's `/Rect` read from the file, ordered as
+    `[lower-left x, lower-left y, upper-right x, upper-right y]` (§7.9.5), and `null` when `/Rect`
+    is absent or is not 4 finite numbers. An annotation written directly in `/Annots` (not as an
+    indirect object) is matched by its position in `/Annots`.
+  - Why it was not caught: the only test of `rect` checked that it was an array or `null`, not
+    its value. Found while trying the published version (#107).
 
 ## [0.40.0] - 2026-12-19
 

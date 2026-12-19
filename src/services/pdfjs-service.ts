@@ -48,7 +48,13 @@ import {
   type Samples,
 } from './image-resampler.js';
 import { openFileRange, RANGE_CHUNK_SIZE } from './pdf-file-source.js';
-import { detectEncryption, lockedOut, openPdf } from './recover-service.js';
+import {
+  detectEncryption,
+  lockedOut,
+  openPdf,
+  type PageAnnotationRects,
+  readAnnotationRects,
+} from './recover-service.js';
 import { DOCUMENT_METADATA_FIELDS, readDocumentXmp } from './xmp-service.js';
 
 /**
@@ -1556,6 +1562,20 @@ export function annotationFlagsOf(value: unknown): {
   return { annotationFlags: flags, annotationFlagNames: names };
 }
 
+/**
+ * pdfjs の注釈の `id`（間接オブジェクトなら `"12R"`、世代番号が 0 でなければ `"12R1"`。直接書かれた
+ * 注釈は `"annot_…"`）から、ファイルの /Rect を引く関数を作る。直接書かれた注釈は /Annots の順に引く。
+ */
+function fileRectLookup(rects: PageAnnotationRects | undefined): (id: unknown) => number[] | null {
+  let directIndex = 0;
+  return (id) => {
+    if (!rects) return null;
+    const match = typeof id === 'string' ? /^(\d+)R(\d*)$/.exec(id) : null;
+    if (match) return rects.byRef.get(`${match[1]} ${match[2] || '0'} R`) ?? null;
+    return rects.direct[directIndex++] ?? null;
+  };
+}
+
 export async function analyzeAnnotations(
   filePath: string,
   pages?: string,
@@ -1564,6 +1584,8 @@ export async function analyzeAnnotations(
 
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
+    // rect はファイルの /Rect から取る（pdfjs の rect は表示のための矩形。#107、SPEC-READER-INSPECT-ANNOTATIONS-004）
+    const fileRects = await readAnnotationRects(filePath, pageNumbers);
 
     // 1 ページずつ注釈を取って解放する（#58）
     const pageResults = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
@@ -1577,6 +1599,7 @@ export async function analyzeAnnotations(
       let pageHasLinks = false;
       let pageHasForms = false;
       let pageHasMarkup = false;
+      const rectOf = fileRectLookup(fileRects?.get(pageNum));
 
       for (const annot of annots) {
         const subtype: string = annot.subtype ?? 'Unknown';
@@ -1590,7 +1613,7 @@ export async function analyzeAnnotations(
         pageAnnotations.push({
           subtype,
           page: pageNum,
-          rect: annot.rect ?? null,
+          rect: rectOf(annot.id),
           contents: asStringOrNull(annot.contentsObj?.str) ?? asStringOrNull(annot.contents),
           author: asStringOrNull(annot.titleObj?.str) ?? null,
           modificationDate: asStringOrNull(annot.modificationDate) ?? null,

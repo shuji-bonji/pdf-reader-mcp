@@ -128,8 +128,10 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
     ['get_page_count', { filePath: p }, 0, 1],
     ['read_images', { filePath: p }, 1, 0],
     ['read_images', { filePath: p, pages: '1' }, 0, 1],
-    ['inspect_annotations', { filePath: p }, 1, 0],
-    ['inspect_annotations', { filePath: p, pages: '1' }, 0, 1],
+    // 注釈の一覧は pdfjs で、rect はファイルの /Rect を recover の読み口で読む（#107）。
+    // pdfjs に渡したバイト列は使えなくなるので、/Rect のために範囲ごとの読み口を 1 回開く
+    ['inspect_annotations', { filePath: p }, 1, 1],
+    ['inspect_annotations', { filePath: p, pages: '1' }, 0, 2],
     // 描画の部品は、開いたファイルから要る範囲だけを読む（#59 の段階 3）。
     // 読むのは worker なので、ここで数える `read` には現れない（読んだ量は下の節で確かめる）
     ['render_page', { filePath: p, pages: '1' }, 0, 1],

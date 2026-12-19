@@ -18,10 +18,13 @@
 import {
   asArray,
   asDict,
+  asRef,
   type DocumentScope,
+  get,
   numberOf,
   type OpenedDocument,
   openDocument,
+  refKey,
   resolved,
 } from '@normativepdf/recover';
 import {
@@ -30,6 +33,7 @@ import {
   inheritedAttribute,
   type PageEntry,
   type PdfDocument,
+  readPageTree,
 } from 'normativepdf';
 import type { ObjectRect } from '../types.js';
 import { readPdfFileShared } from '../utils/pdf-helpers.js';
@@ -160,4 +164,74 @@ export async function pageBox(doc: PdfDocument, page: PageEntry): Promise<Object
   const media = await numberArray(doc, inheritedAttribute(page, 'MediaBox'));
   if (media === null || media.length !== 4) return null;
   return { x1: media[0], y1: media[1], x2: media[2], y2: media[3] };
+}
+
+/* ---------------- 注釈辞書の /Rect（inspect_annotations。#107） ---------------- */
+
+/** 1 ページの注釈の /Rect。間接オブジェクトの注釈は参照で、直接書かれた注釈は /Annots の順で引く */
+export interface PageAnnotationRects {
+  /** `refKey`（`"12 0 R"`）→ 並べ直した /Rect。無い・4 つの有限の数でないときは null */
+  byRef: Map<string, number[] | null>;
+  /** /Annots に直接書かれた注釈の /Rect（/Annots の中の順） */
+  direct: Array<number[] | null>;
+}
+
+/**
+ * /Rect を `[左下の x, 左下の y, 右上の x, 右上の y]` に並べ直す（ISO 32000-2 §7.9.5）。
+ * 4 つの有限の数でなければ null（SPEC-READER-INSPECT-ANNOTATIONS-004）。
+ */
+export function normaliseRectArray(values: number[] | null): number[] | null {
+  if (values?.length !== 4 || values.some((v) => !Number.isFinite(v))) return null;
+  const [a, b, c, d] = values;
+  return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
+}
+
+/**
+ * 指定したページの注釈辞書の /Rect を、ファイルに書かれた値のまま読む（SPEC-READER-INSPECT-ANNOTATIONS-004）。
+ *
+ * 🔴 pdfjs の注釈の `rect` は表示のための矩形で、ファイルの /Rect と違うことがある。
+ * /AP の無い Text 注釈は 22×22 のアイコンの大きさ、/AP の無い Line 注釈は線から作った外接矩形、
+ * /Rect の無い注釈は `[0, 0, 0, 0]` になる（pdfjs-dist 4.10.38）。§12.5.3 の NoZoom・NoRotate は
+ * 表示ソフトが /Rect を変えてはならない（shall not）と書いており、注釈がどこにあるかの値は /Rect である。
+ *
+ * ページの木を辿れないときは null を返す（呼び出し側はすべての rect を null にする）。
+ */
+export async function readAnnotationRects(
+  filePath: string,
+  pageNumbers: number[],
+): Promise<Map<number, PageAnnotationRects> | null> {
+  let doc: PdfDocument;
+  try {
+    const opened = await openPdf(filePath);
+    if (lockedOut(opened.scope)) return null;
+    doc = opened.doc;
+  } catch {
+    return null;
+  }
+  const tree = await readPageTree(doc).catch(() => null);
+  if (!tree) return null;
+
+  const wanted = new Set(pageNumbers);
+  const result = new Map<number, PageAnnotationRects>();
+  for (const page of tree.pages) {
+    const pageNumber = page.index + 1;
+    if (!wanted.has(pageNumber)) continue;
+    const rects: PageAnnotationRects = { byRef: new Map(), direct: [] };
+    result.set(pageNumber, rects);
+    const annots = asArray(await resolved(doc, get(page.dict, 'Annots')).catch(() => null));
+    if (!annots) continue;
+    for (const entry of annots.items) {
+      const ref = asRef(entry);
+      let rect: number[] | null = null;
+      try {
+        const dict = asDict(await resolved(doc, entry));
+        rect = normaliseRectArray(await numberArray(doc, get(dict, 'Rect')));
+      } catch {
+        rect = null;
+      }
+      if (ref) rects.byRef.set(refKey(ref), rect);
+      else rects.direct.push(rect);
+    }
+  }
+  return result;
 }
