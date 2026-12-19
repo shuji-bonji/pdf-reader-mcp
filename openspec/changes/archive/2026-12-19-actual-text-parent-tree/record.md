@@ -1,6 +1,6 @@
 # 記録: actual-text-parent-tree
 
-- 版: 実装の時点で pdf-reader-mcp 0.40.0（main `7fb1f79`）。OpenSpec 1.14.1。pdfjs-dist 4.10.38。版は proposal の案どおり 0.41.0（リリース時に決める）
+- 版: 実装の時点で pdf-reader-mcp 0.40.0（main `7fb1f79`）。OpenSpec 1.14.1。pdfjs-dist 4.10.38。proposal の版の案は 0.41.0 だったが、0.41.0 は #116・#117 で先に公開されたので 0.42.0 になる（リリース時に決める）
 - きっかけ: #77 の段 1。仕様 PR は #115（2026-12-19 承認・マージ）
 - 人が判断した箇所（2026-12-19、#115 の承認）: proposal の「決めたこと」の 4 点（親ツリーを根拠にする・段 1 を先に・段 3 は段 2 の後・しきい値 100 ページ）
 - 受入テスト: `tests/e2e/39-actual-text.test.ts`（13 件。Scenario 7 件と、003 の残りの理由 4 つ・フォーム XObject・search_text の pages・Markdown の行）。検体は `tests/e2e/actual-text-specimens.ts` でオブジェクトの本文から組み立てる（tasks は pdf-lib と書いていたが、親ツリーの配列から項目を抜く・/P を書かないなどの壊れた形を直接書けるので、34・38 と同じ作りにした）
