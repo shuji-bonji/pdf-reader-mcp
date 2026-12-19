@@ -20,7 +20,7 @@ export function registerRenderPage(server: McpServer): void {
       title: 'Render PDF Page',
       description: `Rasterise pages of a PDF to PNG or JPEG images, returned as MCP image content blocks.
 
-This is the tool for documents whose text cannot be read as text: pages \`read_text\` reports as \`no_text_layer\` or \`not_extractable\`, vector drawings, forms, handwriting, stamps. It draws the PAGE — everything on it — where \`read_images\` only extracts the image XObjects a page happens to embed.
+This is the tool for documents whose text cannot be read as text: pages \`read_text\` reports as \`no_text_layer\` or \`not_extractable\`, vector drawings, forms, handwriting, stamps. It draws the PAGE — everything on it — where \`read_images\` only extracts the image XObjects a page happens to embed. Form fields and other annotations are drawn from their appearance streams (/AP); an annotation without one is not drawn. Document JavaScript is never run.
 
 Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdfium\`). Note this is a different engine from the pdf.js this server reads text with; where their behaviour on a damaged file differs, neither output is evidence about the other. If the dependency is not installed, this tool says so and every other tool works normally.
 

@@ -106,6 +106,8 @@ URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `ren
 `render_page` はページを PNG / JPEG にラスタライズし、MCP の image コンテンツブロックで
 返す。スキャン・図面・記入済みフォーム・手書きを、視覚モデルがそのまま読める。
 
+フォームのフィールドとほかの注釈は、外観ストリーム（`/AP`）で描きます。外観ストリームの無い注釈は描かれません。文書の JavaScript は動かしません。
+
 ```
 render_page({ filePath: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
 ```

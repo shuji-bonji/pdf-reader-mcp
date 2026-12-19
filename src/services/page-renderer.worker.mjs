@@ -226,7 +226,11 @@ try {
       continue;
     }
 
-    const bitmap = await page.render({ scale, render: 'bitmap' });
+    // SPEC-READER-RENDER-PAGE-005（#82）: フォームの Widget は、フォームの環境（FPDFDOC_InitFormFillEnvironment）を
+    // 作って FPDF_FFLDraw で描く。部品の既定（renderFormFields: false）では描かれず、白紙のまま返っていた。
+    // 部品が渡すフォームの情報（FPDF_FORMFILLINFO の版 2・コールバックはすべて空・JavaScript の
+    // 環境 m_pJsPlatform も空）では、文書の JavaScript は動かない
+    const bitmap = await page.render({ scale, render: 'bitmap', renderFormFields: true });
     // 🔴 読み取りに失敗すると、PDFium はそのオブジェクトを欠いたまま描き終えることがある。
     // 欠けた画像を描けたページとして返さない。
     throwIfReadFailed();

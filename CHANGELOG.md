@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Added `SPEC-READER-RENDER-PAGE-005`. OpenSpec change `render-form-widgets` (#82, spec PR #109).
+
+### Fixed
+
+- **`render_page` did not draw form fields** (#82).
+  - Symptom: a 400×300 pt page with a filled text field and a checked check box (both with
+    appearance streams) rendered as a blank PNG, while the response said "Pages rendered 1" and
+    the README said "vector art and forms included".
+  - Cause: `@hyzyla/pdfium` 3.0.1 `page.render()` defaults to `renderFormFields: false`, which
+    calls only `FPDF_RenderPageBitmap`. Widget annotations are drawn by `FPDF_FFLDraw` after a
+    form fill environment is created.
+  - Now the worker passes `renderFormFields: true`. The images of pages without a form are the
+    same pixels as before (tested), and document JavaScript is not run: the form fill
+    information the library passes has no JavaScript platform (a document whose JavaScript
+    rewrites the field value renders the same pixels as one without it).
+  - Still the same: an annotation without an appearance stream (`/AP`) is not drawn; the
+    description now says so.
+
 ## [0.39.0] - 2026-12-19
 
 Minor release. Every tool. Added the capability `argument-names` with

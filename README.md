@@ -125,6 +125,9 @@ read the document any further. `render_page` closes that — it rasterises pages
 and returns them as MCP image content blocks, so a vision model can read a scan, a diagram, a
 filled form, or handwriting.
 
+Form fields and other annotations are drawn from their appearance streams (`/AP`); an
+annotation without an appearance stream is not drawn. Document JavaScript is never run.
+
 ```
 render_page({ filePath: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
 ```
