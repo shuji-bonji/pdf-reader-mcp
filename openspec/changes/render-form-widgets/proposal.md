@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-19
+pr: 109
 implementation: required
 targets: [render-page]
 ---
