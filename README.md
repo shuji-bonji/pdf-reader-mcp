@@ -233,13 +233,12 @@ Since 0.39.0 every argument name is camelCase, the same as pdf-writer-mcp: `file
 | `max_outline_items` / `outline_start` | `maxOutlineItems` / `outlineStart` |
 | `include_xmp` / `include_bbox` / `object_numbers` | `includeXmp` / `includeBbox` / `objectNumbers` |
 
-**0.39.0 still accepts the old names**, so existing prompts and skills keep working:
+**Since 0.41.0 the old names are rejected.** 0.39.0 and 0.40.0 still accepted them.
 
-- A call that uses an old name gets the same result, plus one extra text item at the end of `content` that names the old and new names and says that the old names will be rejected from 0.40.0. The server also writes one line to stderr with the tool name and the old names.
-- When both the new name and the old name are given with the same value, the call is accepted the same way. With different values the call is refused before the file is opened: `INVALID_ARGUMENT` with `detail.reason: "CONFLICTING_ARGUMENTS"`, `detail.argument` (the new name) and `detail.legacyArgument` (the old name).
-- Error details (`detail.argument`), the keys of `next_actions[].example`, `truncation.hint` and the note at the end of a cut Markdown response always use the new names, even when the call used an old one.
-
-**0.40.0 will reject the old names.** Rename them in prompts, skills and scripts before upgrading.
+- A call that uses any old name is refused before the file is opened, also when the new name is given with the same value: `INVALID_ARGUMENT` (`retryable: true`) with `detail.reason: "RENAMED_ARGUMENT"`, `detail.argument` (the new name) and `detail.legacyArgument` (the old name; the first one when there are several). The `error` text lists every old name with its new name.
+- `next_actions[0].example` holds the same arguments with the new names, so the call can be repeated as it is.
+- The server writes one line to stderr with the tool name and the old names.
+- Error details (`detail.argument`), the keys of `next_actions[].example`, `truncation.hint` and the note at the end of a cut Markdown response always use the new names.
 
 ## Installation
 

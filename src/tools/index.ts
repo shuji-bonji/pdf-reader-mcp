@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { resolveReadPath } from '../services/locations.js';
 import { handleStructuredError } from '../utils/error-handler.js';
 import { withSharedReads } from '../utils/pdf-helpers.js';
-import { acceptingLegacyNames } from './legacy-arguments.js';
+import { rejectingLegacyNames } from './legacy-arguments.js';
 import { registerGetMetadata } from './tier1/get-metadata.js';
 // Tier 1: Basic tools
 import { registerGetPageCount } from './tier1/get-page-count.js';
@@ -97,8 +97,8 @@ function resolvingPaths(server: McpServer): McpServer {
  * Register all tools with the MCP server.
  */
 export function registerAllTools(target: McpServer): void {
-  // 旧名の受け付け（0.39.0）がいちばん先に動き、次にパスの解決、最後に読み取りの共有が動く
-  const server = sharingReads(resolvingPaths(acceptingLegacyNames(target)));
+  // 旧名を断る層（0.41.0）がいちばん先に動き、次にパスの解決、最後に読み取りの共有が動く
+  const server = sharingReads(resolvingPaths(rejectingLegacyNames(target)));
   // Tier 1: Basic PDF operations
   registerGetPageCount(server);
   registerGetMetadata(server);

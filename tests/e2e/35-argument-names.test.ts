@@ -1,8 +1,8 @@
 /**
  * 35 - 引数の名前を camelCase にする（pdf-agent-stack#75）
  *
- * 0.39.0 は新しい名前を公開し、0.38.0 までの名前も受け付けて、受け付けたことを応答の
- * `content` の最後の項目と stderr に出す。0.40.0 で旧名を断る。
+ * 0.39.0 で新しい名前を公開し、0.39.0・0.40.0 は 0.38.0 までの名前も受け付けた。
+ * 0.41.0 から旧名を断り、新しい名前を案内する（change `reject-legacy-arguments`）。
  */
 import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,6 @@ let client: Client;
 let root: string;
 let inside: string;
 let pdf: string;
-let other: string;
 const envBefore = {
   inputs: process.env.PDF_INPUT_DIRS,
   config: process.env.PDF_AGENT_STACK_CONFIG,
@@ -45,9 +44,7 @@ beforeAll(async () => {
   inside = join(root, 'work');
   mkdirSync(inside);
   pdf = join(inside, 'simple.pdf');
-  other = join(inside, 'other.pdf');
   copyFileSync(FIXTURES.simple, pdf);
-  copyFileSync(FIXTURES.simple, other);
   process.env.PDF_INPUT_DIRS = inside;
   process.env.PDF_AGENT_STACK_CONFIG = join(root, 'no-such-config.json');
   const server = new McpServer({ name: 'argument-names-test', version: '0' });
@@ -87,19 +84,21 @@ describe('SPEC-READER-ARGUMENT-NAMES-001 引数の名前は camelCase で書く'
   });
 });
 
-describe('SPEC-READER-ARGUMENT-NAMES-002 0.38.0 までの名前だけを渡されたときは、新しい名前として受け付けて印を出す', () => {
-  it('SPEC-READER-ARGUMENT-NAMES-002 旧名で呼ぶと結果は同じで、最後の項目に新しい名前がある', async () => {
+describe('SPEC-READER-ARGUMENT-NAMES-005 0.38.0 までの名前を渡されたときは、ファイルを開かずに断り、新しい名前を案内する', () => {
+  it('SPEC-READER-ARGUMENT-NAMES-005 旧名だけで呼ぶと RENAMED_ARGUMENT で断られる', async () => {
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const fresh = await call('get_page_count', { filePath: pdf, responseFormat: 'json' });
-      const legacy = await call('get_page_count', { file_path: pdf, response_format: 'json' });
-      expect(legacy.isError).toBe(false);
-      expect(legacy.first).toBe(fresh.first);
-      const note = legacy.content[legacy.content.length - 1]?.text ?? '';
-      expect(legacy.content.length).toBeGreaterThan(1);
+      const r = await call('get_page_count', { file_path: pdf, response_format: 'json' });
+      expect(r.isError).toBe(true);
+      expect(r.body.code).toBe('INVALID_ARGUMENT');
+      expect(r.body.retryable).toBe(true);
+      expect(r.body.detail?.reason).toBe('RENAMED_ARGUMENT');
+      expect(r.body.detail?.argument).toBe('filePath');
+      expect(r.body.detail?.legacyArgument).toBe('file_path');
       for (const word of ['file_path', 'filePath', 'response_format', 'responseFormat']) {
-        expect(note).toContain(word);
+        expect(String(r.body.error)).toContain(word);
       }
+      expect(r.content).toHaveLength(1);
       const logged = stderr.mock.calls.map((c) => c.join(' ')).join('\n');
       expect(logged).toContain('get_page_count');
       expect(logged).toContain('file_path');
@@ -108,31 +107,30 @@ describe('SPEC-READER-ARGUMENT-NAMES-002 0.38.0 までの名前だけを渡さ�
     }
   });
 
-  it('SPEC-READER-ARGUMENT-NAMES-002 新しい名前で呼んだときは項目を足さない', async () => {
-    const r = await call('get_page_count', { filePath: pdf });
-    expect(r.isError).toBe(false);
-    expect(r.content).toHaveLength(1);
-  });
-});
-
-describe('SPEC-READER-ARGUMENT-NAMES-003 新しい名前と旧名を両方渡されたときは、値が同じなら受け付け、違えば断る', () => {
-  it('SPEC-READER-ARGUMENT-NAMES-003 値が違えば CONFLICTING_ARGUMENTS で断る', async () => {
-    const r = await call('get_page_count', { filePath: pdf, file_path: other });
+  it('SPEC-READER-ARGUMENT-NAMES-005 新しい名前と旧名を同じ値で渡しても断られる', async () => {
+    const r = await call('get_page_count', { filePath: pdf, file_path: pdf });
     expect(r.isError).toBe(true);
     expect(r.body.code).toBe('INVALID_ARGUMENT');
-    expect(r.body.retryable).toBe(true);
-    expect(r.body.detail?.reason).toBe('CONFLICTING_ARGUMENTS');
-    expect(r.body.detail?.argument).toBe('filePath');
+    expect(r.body.detail?.reason).toBe('RENAMED_ARGUMENT');
     expect(r.body.detail?.legacyArgument).toBe('file_path');
   });
 
-  it('SPEC-READER-ARGUMENT-NAMES-003 値が同じなら受け付ける', async () => {
-    const r = await call('get_page_count', { filePath: pdf, file_path: pdf });
-    expect(r.isError).toBe(false);
-    const note = r.content[r.content.length - 1]?.text ?? '';
-    expect(r.content.length).toBeGreaterThan(1);
-    expect(note).toContain('file_path');
-    expect(note).toContain('filePath');
+  it('SPEC-READER-ARGUMENT-NAMES-005 next_actions の例は新しい名前でそのまま呼び直せる', async () => {
+    const r = await call('get_page_count', { file_path: pdf, response_format: 'json' });
+    const actions = r.body.next_actions as Array<{ example?: Record<string, unknown> }>;
+    const example = actions?.[0]?.example ?? {};
+    expect(Object.keys(example).sort()).toEqual(['filePath', 'responseFormat']);
+    const again = await call('get_page_count', example);
+    expect(again.isError).toBe(false);
+    expect(again.body.pageCount).toBeTypeOf('number');
+    expect(again.body.scope).toBeDefined();
+  });
+
+  it('SPEC-READER-ARGUMENT-NAMES-005 存在しないファイルを旧名で渡しても、ファイルの検査より先に断る', async () => {
+    const r = await call('get_page_count', { file_path: join(inside, 'no-such.pdf') });
+    expect(r.isError).toBe(true);
+    expect(r.body.detail?.reason).toBe('RENAMED_ARGUMENT');
+    expect(r.body.code).not.toBe('DOC_NOT_FOUND');
   });
 });
 
@@ -143,7 +141,7 @@ describe('SPEC-READER-ARGUMENT-NAMES-004 エラーと案内の文は、旧名で
       response_format: 'json',
     });
     expect(r.isError).toBe(true);
-    expect(r.body.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(r.body.detail?.reason).toBe('RENAMED_ARGUMENT');
     expect(r.body.detail?.argument).toBe('filePath');
   });
 });

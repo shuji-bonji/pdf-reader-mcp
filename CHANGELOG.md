@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Every tool. Added `SPEC-READER-ARGUMENT-NAMES-005`, removed `-002` and `-003`, and changed `-004`.
+OpenSpec change `reject-legacy-arguments` (spec PR #113, pdf-agent-stack#75).
+
+### Removed
+
+- **The argument names used up to 0.38.0 are rejected** (pdf-agent-stack#75). 0.39.0 and 0.40.0
+  accepted them with a note at the end of `content`.
+  - A call that uses any old name (for example `file_path` or `response_format`) is refused before
+    the handler runs and before the file is opened, also when the new name is given with the same
+    value: `INVALID_ARGUMENT` (`retryable: true`) with `detail.reason: "RENAMED_ARGUMENT"`,
+    `detail.argument` (the new name) and `detail.legacyArgument` (the first old name). The `error`
+    text lists every old name with its new name, and `next_actions[0].example` holds the same
+    arguments with the new names. One line with the tool name and the old names goes to stderr.
+  - `detail.reason: "CONFLICTING_ARGUMENTS"` is no longer returned: an old name is refused whatever
+    its value.
+  - The check runs before the schema check of the SDK. Without it, an old name would be refused by
+    the strict schema as an unknown key, and the caller would not learn the new name.
+
 ## [0.40.0] - 2026-12-19
 
 Added `SPEC-READER-RENDER-PAGE-005`. OpenSpec change `render-form-widgets` (#82, spec PR #109).

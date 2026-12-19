@@ -96,12 +96,12 @@ export interface LawServiceError {
       | 'LOCATIONS_NOT_SET'
       | 'AMBIGUOUS_PATH'
       | 'NOT_FOUND_IN_LOCATIONS'
-      | 'CONFLICTING_ARGUMENTS';
+      | 'RENAMED_ARGUMENT';
     /** 読める場所の規則で断った引数の名前（0.35.0。`filePath`・`filePath1`・`filePath2`） */
     argument?: string;
     /**
-     * 新しい名前と違う値で渡された、0.38.0 までの引数の名前（0.39.0。`reason: CONFLICTING_ARGUMENTS`。
-     * SPEC-READER-ARGUMENT-NAMES-003）
+     * 渡された、0.38.0 までの引数の名前（0.41.0。`reason: RENAMED_ARGUMENT`。旧名が 2 つ以上あれば最初の 1 つ。
+     * SPEC-READER-ARGUMENT-NAMES-005）
      */
     legacyArgument?: string;
     /** 入力の置き場所（`PDF_INPUT_DIRS`・`inputDirs`。実際のパス。0.35.0。名前は 0.36.1 から） */

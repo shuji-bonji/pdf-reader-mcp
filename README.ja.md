@@ -214,13 +214,12 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 | `max_outline_items` / `outline_start` | `maxOutlineItems` / `outlineStart` |
 | `include_xmp` / `include_bbox` / `object_numbers` | `includeXmp` / `includeBbox` / `objectNumbers` |
 
-**0.39.0 は旧名も受け付けます。** これまでのプロンプトや Skill はそのまま動きます。
+**0.41.0 から旧名を断ります。** 0.39.0・0.40.0 は旧名も受け付けていました。
 
-- 旧名で呼ぶと、結果は新しい名前で呼んだときと同じで、`content` の最後に text の項目が 1 つ増えます。その項目には旧名と新しい名前と、0.40.0 から旧名を受け付けないことを英語で書きます。stderr にも、ツール名と旧名を 1 行で書きます。
-- 新しい名前と旧名を同じ値で両方渡したときも、同じように受け付けます。違う値を渡したときは、ファイルを開かずに `INVALID_ARGUMENT` で断り、`detail.reason` に `"CONFLICTING_ARGUMENTS"`、`detail.argument` に新しい名前、`detail.legacyArgument` に旧名を書きます。
-- エラーの `detail.argument`、`next_actions[].example` のキー、`truncation.hint`、切った Markdown の応答の末尾の注記には、旧名で呼ばれたときも新しい名前を書きます。
-
-**0.40.0 では旧名を断ります。** 版を上げる前に、プロンプト・Skill・スクリプトの引数の名前を書き換えてください。
+- 旧名を 1 つでも渡すと、新しい名前を同じ値で一緒に渡していても、ファイルを開かずに `INVALID_ARGUMENT`（`retryable: true`）で断ります。`detail.reason` は `"RENAMED_ARGUMENT"`、`detail.argument` は新しい名前、`detail.legacyArgument` は旧名（2 つ以上あれば最初の 1 つ）です。`error` の文には、旧名と新しい名前の組をすべて書きます。
+- `next_actions[0].example` には、渡した引数のキーを新しい名前に置き換えたものが入ります。そのまま呼び直せます。
+- stderr に、ツール名と旧名を 1 行で書きます。
+- エラーの `detail.argument`、`next_actions[].example` のキー、`truncation.hint`、切った Markdown の応答の末尾の注記には、常に新しい名前を書きます。
 
 ## インストール
 
