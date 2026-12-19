@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Added `SPEC-READER-RENDER-PAGE-005`. OpenSpec change `render-form-widgets` (#82, spec PR #109).
 
+Every tool that cuts a response at the length limit now says what it did not return in the same
+way (#85). Added `SPEC-READER-RESPONSE-LIMIT-005`, `SPEC-READER-INSPECT-CATALOG-004`,
+`SPEC-READER-INSPECT-ANNOTATIONS-003` and `SPEC-READER-INSPECT-TAGS-004`. OpenSpec change
+`consistent-truncation-scope` (#110).
+
 ### Fixed
 
 - **`render_page` did not draw form fields** (#82).
@@ -24,6 +29,36 @@ Added `SPEC-READER-RENDER-PAGE-005`. OpenSpec change `render-form-widgets` (#82,
     rewrites the field value renders the same pixels as one without it).
   - Still the same: an annotation without an appearance stream (`/AP`) is not drawn; the
     description now says so.
+- **`extract_structured_text` without `roles` now lists the pages it did not return.** Without
+  `roles` the elements are the structure tree flattened by `depth`, and a container element's
+  `pages` gathers the pages of all its descendants. The root `Document` element is always
+  returned and has every page, so the pages of the elements that were cut were all counted as
+  returned: a cut response had neither `truncation.omittedPages` nor `scope.notReturnedPages`,
+  while the same call with `roles` had both. A container element no longer counts as returning
+  its descendants' pages. Not caught because the truncation tests used a flat list.
+- **`inspect_catalog` no longer reports `outlines.truncated: false` on a response cut at the
+  length limit.** `outlines.truncated` only looked at `maxOutlineItems`, so a response whose
+  bookmark list was cut by the length limit said `truncation.truncated: true` and
+  `outlines.truncated: false`. It is now `true` whenever items were left out, and
+  `outlines.nextOutlineStart` gives the `outlineStart` that continues the list.
+
+### Added
+
+- `inspect_annotations` returns `scope`: `scope.annotations` (`{ status: "read" }`) and
+  `scope.pagesRead` (the pages read, in the form `pages` takes). A cut response also has
+  `scope.notReturnedPages`, equal to `truncation.omittedPages`. The Markdown has a
+  "Scope of this reading" section.
+- `inspect_tags` returns `scope.structureTree`: `{ status: "read" }`, or
+  `{ status: "failed", code, reason }` for an encrypted document whose key cannot be derived and
+  for a catalog that cannot be read (where `isTagged` is `null`). The Markdown has the same
+  "Scope of this reading" section.
+
+### Not changed
+
+- `search_text` and `read_images` are not cut at the length limit: `search_text` stops at
+  `maxResults` and says so with `truncated` and `totalMatches`, and `read_images` stops at its
+  byte budget and names each image it did not return. Neither has `truncation.omittedPages`.
+- `extract_tables` has no `scope`; it lists `truncation.omittedPages` as before.
 
 ## [0.39.0] - 2026-12-19
 

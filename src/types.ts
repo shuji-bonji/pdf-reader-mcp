@@ -2,7 +2,7 @@
  * pdf-reader-mcp shared type definitions
  */
 
-import type { ReadingScope, SummaryScope } from './services/reading-scope.js';
+import type { PartOutcome, ReadingScope, SummaryScope } from './services/reading-scope.js';
 
 // ─── Tier 1 ──────────────────────────────────────────────
 
@@ -441,6 +441,11 @@ export interface StructuredTextResult {
 /** inspect_tags output */
 export interface TagsAnalysis {
   /**
+   * 構造木を読めたか（SPEC-READER-INSPECT-TAGS-004）。鍵を導けない・catalog を読めない文書では
+   * `failed` と理由。
+   */
+  scope?: { structureTree: PartOutcome };
+  /**
    * 🔴 `null` は false ではない。false は「タグが無いと観測した」、`null` は
    * 「構造木を読めなかった」（鍵を導けない暗号化文書。#39）で、理由は `note` にある。
    * 数える項目も同じく、読めなかったときは 0 ではなく `null`。
@@ -617,6 +622,12 @@ export interface AnnotationInfo {
 
 /** inspect_annotations output */
 export interface AnnotationsAnalysis {
+  /**
+   * どこまで読んだか（SPEC-READER-INSPECT-ANNOTATIONS-003）。`annotations` は注釈の読み取りの結末、
+   * `pagesRead` は読んだページの範囲（`pages` に渡せる形）。応答の上限で切ったときは
+   * `notReturnedPages` が付く。
+   */
+  scope?: AnnotationsScope;
   totalAnnotations: number;
   bySubtype: Record<string, number>;
   byPage: Record<number, number>;
@@ -624,6 +635,12 @@ export interface AnnotationsAnalysis {
   hasLinks: boolean;
   hasForms: boolean;
   hasMarkup: boolean;
+}
+
+export interface AnnotationsScope {
+  annotations: PartOutcome;
+  pagesRead: string;
+  notReturnedPages?: string;
 }
 
 /** Signature field information */
@@ -812,8 +829,13 @@ export interface OutlinesInfo {
   items: OutlineItemInfo[];
   /** The position of `items[0]` in document order, counted from 1 (`outlineStart`). */
   start: number;
-  /** Items remain after the last one returned. */
+  /**
+   * Items remain after the last one returned — because of `maxOutlineItems`, or because the
+   * response limit cut the list (SPEC-READER-INSPECT-CATALOG-004).
+   */
   truncated: boolean;
+  /** The `outlineStart` that continues the list. Present only when `truncated`. */
+  nextOutlineStart?: number;
 }
 
 /** Optional content (layers), §8.11.4. */

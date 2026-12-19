@@ -281,7 +281,16 @@ async function readOutlines(
   await walk(get(root.value, 'First'), 1);
 
   // truncated = 返した最後の項目より後ろに項目が残っている。start が count より大きいときは false
-  return { count, maxDepth, start, items, truncated: count > start - 1 + items.length };
+  const truncated = count > start - 1 + items.length;
+  return {
+    count,
+    maxDepth,
+    start,
+    items,
+    truncated,
+    // 続きを読むために次に渡す outlineStart（SPEC-READER-INSPECT-CATALOG-004）
+    ...(truncated ? { nextOutlineStart: start + items.length } : {}),
+  };
 }
 
 async function describeOutlineItem(

@@ -11,6 +11,8 @@ import {
   CATALOG_MARKDOWN_HINT,
   catalogHint,
   formatJsonWithinLimit,
+  type Json,
+  type ResponseTruncation,
   truncateMarkdown,
 } from '../../utils/response-limit.js';
 
@@ -29,7 +31,7 @@ Args:
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Returns, per entry:
-  - outlines (/Outlines, §12.3.3): item count, depth, start (the position of the first item returned), and the items from there with title and target page. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
+  - outlines (/Outlines, §12.3.3): item count, depth, start (the position of the first item returned), and the items from there with title and target page. truncated is true whenever items were left out, by maxOutlineItems or by the length limit, and nextOutlineStart is then the outlineStart that continues the list. A named destination (§12.3.2.4) is looked up in the catalog /Dests and in the /Names → /Dests name tree and resolved to its page; named keeps the name, and namedResolution says where it was found or why page is null (not_found = the name is not defined, not_a_page = it does not point at a page of this document, unreadable = the lookup could not be done)
   - optionalContent (/OCProperties, §8.11.4): every layer's /Name, and the default configuration's BaseState / ON / OFF counts
   - embeddedFiles (/Names → /EmbeddedFiles, §7.7.4 / §7.11.4): file name, MIME type, size, /AFRelationship, description
   - associatedFiles (/AF, §14.13): count at document level
@@ -65,7 +67,10 @@ Examples:
 
         const text =
           params.responseFormat === ResponseFormat.JSON
-            ? formatJsonWithinLimit(output, { hint: catalogHint(params.outlineStart) })
+            ? formatJsonWithinLimit(output, {
+                hint: catalogHint(params.outlineStart),
+                adjust: outlinesCutToo,
+              })
             : truncateMarkdown(formatCatalogMarkdown(output), CATALOG_MARKDOWN_HINT).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
@@ -77,4 +82,22 @@ Examples:
       }
     },
   );
+}
+
+/**
+ * SPEC-READER-INSPECT-CATALOG-004（#85）: 応答の上限でしおりの項目を切ったときも、
+ * `outlines.truncated` を true にし、続きを読むために渡す `nextOutlineStart` を書く。
+ * これまでは `maxOutlineItems` で切ったかだけを見ていて、トップの `truncation.truncated` が
+ * true なのに `outlines.truncated` が false の応答を返していた。
+ */
+function outlinesCutToo(value: Json, truncation: Omit<ResponseTruncation, 'hint'>): Json {
+  if (truncation.path !== 'outlines.items' || truncation.returned === undefined) return value;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const outlines = value.outlines;
+  if (outlines === null || typeof outlines !== 'object' || Array.isArray(outlines)) return value;
+  const start = typeof outlines.start === 'number' ? outlines.start : 1;
+  return {
+    ...value,
+    outlines: { ...outlines, truncated: true, nextOutlineStart: start + truncation.returned },
+  };
 }

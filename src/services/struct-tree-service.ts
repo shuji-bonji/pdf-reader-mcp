@@ -64,6 +64,7 @@ import {
   type RunBox,
   resolveLineBreaks,
 } from './pdfjs-service.js';
+import { toOutcome } from './reading-scope.js';
 import {
   CATALOG_UNREADABLE_NOTE,
   lockedOut,
@@ -777,6 +778,8 @@ export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
   // 「タグが無い」と「見に行けなかった」を同じ false で言わない（#39）。
   if (lockedOut(scope)) {
     return {
+      // SPEC-READER-INSPECT-TAGS-004（#85）: 構造木を読めなかったことを scope でも言う
+      scope: { structureTree: toOutcome(structTreeLockedError()) },
       isTagged: null,
       rootTag: null,
       maxDepth: null,
@@ -789,6 +792,7 @@ export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
   const { catalog, unreadable } = await readCatalog(doc);
   if (unreadable) {
     return {
+      scope: { structureTree: toOutcome(catalogUnreadableError()) },
       isTagged: null,
       rootTag: null,
       maxDepth: null,
@@ -798,7 +802,10 @@ export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
     };
   }
   const isTagged = await isMarked(doc, catalog);
-  const analysis = analyzeTagsFromStructTree(await walkStructTree(doc, lockedOut(scope)), isTagged);
+  const analysis: TagsAnalysis = {
+    scope: { structureTree: { status: 'read' } },
+    ...analyzeTagsFromStructTree(await walkStructTree(doc, lockedOut(scope)), isTagged),
+  };
   // 構造木の根があるときだけ、親ツリーを読むツールへの行き先を足す（SPEC-READER-INSPECT-TAGS-003）。
   // このツールは構造木を上から歩くので、親ツリーの項目が消えても数が変わらない（#87）。
   if (asDict(await resolved(doc, get(catalog, 'StructTreeRoot'))) !== null) {

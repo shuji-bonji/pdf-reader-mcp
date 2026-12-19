@@ -2,6 +2,7 @@
  * Response formatting utilities for Markdown and JSON output.
  */
 
+import { formatScopeLines } from '../services/reading-scope.js';
 import { describeExtractability } from '../services/text-extractability-service.js';
 import type {
   ActionInfo,
@@ -301,6 +302,10 @@ export function formatStructureMarkdown(analysis: StructureAnalysis): string {
  */
 export function formatTagsMarkdown(analysis: TagsAnalysis): string {
   const lines: string[] = ['# Tagged PDF Analysis', ''];
+  // SPEC-READER-INSPECT-TAGS-004（#85）: 読めたときにも出す（formatScopeLines の 🔴）
+  if (analysis.scope) {
+    lines.push(...formatScopeLines([['Structure tree', analysis.scope.structureTree]]), '');
+  }
 
   if (analysis.isTagged === null) {
     // 🔴 「Tagged: No」と書かない。読めなかっただけである（#39）。
@@ -555,6 +560,14 @@ export function formatFontsMarkdown(analysis: FontsAnalysis): string {
  */
 export function formatAnnotationsMarkdown(analysis: AnnotationsAnalysis): string {
   const lines: string[] = ['# Annotation Analysis', ''];
+  // SPEC-READER-INSPECT-ANNOTATIONS-003（#85）
+  if (analysis.scope) {
+    lines.push(
+      ...formatScopeLines([['Annotations', analysis.scope.annotations]]),
+      `- Pages read: ${analysis.scope.pagesRead}`,
+      '',
+    );
+  }
 
   lines.push(`- **Total Annotations**: ${analysis.totalAnnotations}`);
   lines.push(`- **Has Links**: ${analysis.hasLinks ? 'Yes' : 'No'}`);

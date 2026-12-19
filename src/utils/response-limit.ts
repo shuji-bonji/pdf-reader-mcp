@@ -79,7 +79,7 @@ export interface ResponseTruncation {
 /** 切ったときの案内を組む。ツールごとに、そのツールで取れる手を書く。 */
 export type TruncationHint = (t: Omit<ResponseTruncation, 'hint'>) => string;
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** 「1,2,3,5」を `pages` の引数の形（`"1-3,5"`）にする。 */
 export function toPageRange(pages: number[]): string {
@@ -203,6 +203,20 @@ function pagesOf(element: Json): number[] {
   return out;
 }
 
+/**
+ * 深さ（`depth`）で木を平らに並べた一覧で、i 番目の要素が子を持つか（次の要素が深い）。
+ * `depth` を持たない一覧では常に false。
+ */
+function isContainerAt(list: Json[], i: number): boolean {
+  const depthOf = (v: Json): number | undefined =>
+    v !== null && typeof v === 'object' && !Array.isArray(v) && typeof v.depth === 'number'
+      ? v.depth
+      : undefined;
+  const here = depthOf(list[i]);
+  const next = i + 1 < list.length ? depthOf(list[i + 1]) : undefined;
+  return here !== undefined && next !== undefined && next > here;
+}
+
 /** すべての文字列の位置を、長い順に集める。 */
 function findStrings(value: Json, path: string[], out: Array<{ path: string[]; length: number }>) {
   if (typeof value === 'string') {
@@ -275,9 +289,15 @@ export function formatJsonWithinLimit(
      */
     pageKeyed?: boolean;
     limit?: number;
+    /**
+     * 切った応答を書く前に、値を直す（切った記録に合わせて項目を書き換える）。
+     * 収まるかの判定もこの関数を通した値で行うので、足した項目で上限を超えることはない。
+     * `inspect_catalog` が `outlines.truncated` を切った記録に揃えるのに使う（SPEC-READER-INSPECT-CATALOG-004）。
+     */
+    adjust?: (value: Json, truncation: Omit<ResponseTruncation, 'hint'>) => Json;
   },
 ): string {
-  const { hint, pageKeyed = false, limit = CHARACTER_LIMIT } = options;
+  const { hint, pageKeyed = false, limit = CHARACTER_LIMIT, adjust } = options;
   // 上限に収まる応答は、これまでどおりの形（JSON.stringify の字下げ 2）のまま返す
   const whole = JSON.stringify(value, null, 2);
   if (whole.length <= limit) return whole;
@@ -287,7 +307,7 @@ export function formatJsonWithinLimit(
   if (compact.length <= limit) return compact;
 
   const render = (v: Json, t: Omit<ResponseTruncation, 'hint'>): string =>
-    serialize(withTruncation(v, { ...t, hint: hint(t) }));
+    serialize(withTruncation(adjust ? adjust(v, t) : v, { ...t, hint: hint(t) }));
 
   let current: Json = root;
 
@@ -327,7 +347,14 @@ export function formatJsonWithinLimit(
     const pagesFor = (n: number): string | undefined => {
       // ページを言うのは、いちばん外側で切った配列だけ。
       if (!pageKeyed || lists.length > 0) return omittedPages;
-      const keptPages = new Set(list.slice(0, n).flatMap((_, i) => pagesAt(i)));
+      // SPEC-READER-RESPONSE-LIMIT-005（#85）: 要素が深さ（`depth`）で木を平らに並べた一覧
+      // （extract_structured_text の roles なし）では、入れ物の要素の `pages` は子孫のページを
+      // 束ねたもので、入れ物そのものの文字ではない。返した入れ物のページを「返した」に数えると、
+      // 子孫を返していないページまで返したことになる（根の Document は全ページを持つので、
+      // 何を切っても omittedPages が出なかった）。返した側には、子孫を持たない要素のページだけを数える
+      const keptPages = new Set(
+        list.slice(0, n).flatMap((_, i) => (entries || !isContainerAt(list, i) ? pagesAt(i) : [])),
+      );
       const omitted = list
         .slice(n)
         .flatMap((_, i) => pagesAt(n + i))

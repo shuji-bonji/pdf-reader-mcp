@@ -92,6 +92,28 @@ describe('formatJsonWithinLimit', () => {
     expect(body.truncation.omittedPages).toBe('4');
   });
 
+  it('SPEC-READER-RESPONSE-LIMIT-005: 深さで平らに並べた木では、入れ物の pages を返した側に数えない', () => {
+    // 根の Document は全ページ（1〜4）を束ねる。0.39.0 はこれを返した側に数え、omittedPages を書かなかった
+    const elements = [
+      { role: 'Document', depth: 0, pages: [1, 2, 3, 4] },
+      { role: 'P', depth: 1, text: 'a'.repeat(600), pages: [1] },
+      { role: 'Sect', depth: 1, pages: [2, 3] },
+      { role: 'P', depth: 2, text: 'b'.repeat(600), pages: [2] },
+      { role: 'P', depth: 2, text: 'c'.repeat(600), pages: [3] },
+      { role: 'P', depth: 1, text: 'd'.repeat(600), pages: [4] },
+    ];
+    const body = JSON.parse(
+      formatJsonWithinLimit(
+        { scope: {}, elements },
+        { hint: pagesHint('extract_structured_text'), pageKeyed: true, limit: LIMIT },
+      ),
+    );
+    // 返るのは Document・P(1)・Sect・P(2) まで。Sect は入れ物なので、3 は返していない
+    expect(body.elements).toHaveLength(4);
+    expect(body.truncation.omittedPages).toBe('3-4');
+    expect(body.scope.notReturnedPages).toBe('3-4');
+  });
+
   it('SPEC-READER-RESPONSE-LIMIT-001: ページを読んだことを言わない要素では omittedPages を書かない', () => {
     const items = Array.from({ length: 60 }, (_, i) => ({ title: `Item ${i}`, page: i + 1 }));
     const body = JSON.parse(

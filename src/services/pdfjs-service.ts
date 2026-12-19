@@ -33,6 +33,7 @@ import type {
 import { validatePdfPath } from '../utils/error-handler.js';
 import { mapPagesInOrder } from '../utils/page-walk.js';
 import { getFileSize, readPdfFile, resolvePageNumbers } from '../utils/pdf-helpers.js';
+import { toPageRange } from '../utils/response-limit.js';
 import {
   buildSpanActualTextMap,
   buildStructActualTextMap,
@@ -1628,6 +1629,9 @@ export async function analyzeAnnotations(
     }
 
     return {
+      // SPEC-READER-INSPECT-ANNOTATIONS-003（#85）: どこまで読んだか。読めなかったときは例外で
+      // ツールが isError を返すので、ここに来たときは読めている
+      scope: { annotations: { status: 'read' }, pagesRead: toPageRange(pageNumbers) },
       totalAnnotations: annotations.length,
       bySubtype,
       byPage,
