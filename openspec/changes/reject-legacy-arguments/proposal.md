@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-19
+pr: 113
 implementation: required
 targets: [argument-names]
 ---
