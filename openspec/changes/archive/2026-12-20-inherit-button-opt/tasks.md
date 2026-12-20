@@ -3,7 +3,7 @@
 ## 1. 仕様
 
 - [x] 1.1 MODIFIED 003（ラジオの `/Opt` は祖先から継ぐ・選択フィールドは継がない）と Scenario 2 つ
-- [ ] 1.2 承認のコミット（`approved`・`pr`）
+- [x] 1.2 承認のコミット（`approved`・`pr`）
 
 ## 2. 実装
 
@@ -13,4 +13,4 @@
 
 ## 3. 取り込み
 
-- [ ] 3.1 承認の後に `openspec archive inherit-button-opt`
+- [x] 3.1 承認の後に `openspec archive inherit-button-opt`
