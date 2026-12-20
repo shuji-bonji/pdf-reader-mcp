@@ -21,11 +21,13 @@ import {
   asRef,
   type DocumentScope,
   get,
+  nameOf,
   numberOf,
   type OpenedDocument,
   openDocument,
   refKey,
   resolved,
+  tryResolve,
 } from '@normativepdf/recover';
 import {
   type CosDict,
@@ -35,7 +37,7 @@ import {
   type PdfDocument,
   readPageTree,
 } from 'normativepdf';
-import type { ObjectRect } from '../types.js';
+import type { AnnotationAppearance, AppearanceKind, ObjectRect } from '../types.js';
 import { readPdfFileShared } from '../utils/pdf-helpers.js';
 import { sharedFileByteSource } from './file-byte-source.js';
 
@@ -166,14 +168,35 @@ export async function pageBox(doc: PdfDocument, page: PageEntry): Promise<Object
   return { x1: media[0], y1: media[1], x2: media[2], y2: media[3] };
 }
 
-/* ---------------- 注釈辞書の /Rect（inspect_annotations。#107） ---------------- */
+/* ---------------- 注釈辞書の /Rect・/AP・/AS（inspect_annotations。#107・#93） ---------------- */
 
-/** 1 ページの注釈の /Rect。間接オブジェクトの注釈は参照で、直接書かれた注釈は /Annots の順で引く */
-export interface PageAnnotationRects {
-  /** `refKey`（`"12 0 R"`）→ 並べ直した /Rect。無い・4 つの有限の数でないときは null */
-  byRef: Map<string, number[] | null>;
-  /** /Annots に直接書かれた注釈の /Rect（/Annots の中の順） */
-  direct: Array<number[] | null>;
+/** ファイルの注釈辞書から読んだ値（SPEC-READER-INSPECT-ANNOTATIONS-004〜008） */
+export interface FileAnnotationEntry {
+  /** 並べ直した /Rect。無い・4 つの有限の数でないときは null */
+  rect: number[] | null;
+  /** 外観辞書の形。/AP が無ければ null */
+  appearance: AnnotationAppearance | null;
+  /** /AS の名前。無ければ null */
+  appearanceState: string | null;
+}
+
+/** 1 ページの注釈。間接オブジェクトの注釈は参照で、直接書かれた注釈は /Annots の順で引く */
+export interface PageAnnotationEntries {
+  /** `refKey`（`"12 0 R"`）→ ファイルの値 */
+  byRef: Map<string, FileAnnotationEntry>;
+  /** /Annots に直接書かれた注釈の値（/Annots の中の順） */
+  direct: FileAnnotationEntry[];
+}
+
+/** 注釈辞書そのものを読めなかったときの値。/AP があるかも分からないので、3 つとも unreadable */
+export function unreadableAppearance(): AnnotationAppearance {
+  return {
+    normal: 'unreadable',
+    rollover: 'unreadable',
+    down: 'unreadable',
+    states: null,
+    sameAsNormal: { rollover: null, down: null },
+  };
 }
 
 /**
@@ -187,24 +210,101 @@ export function normaliseRectArray(values: number[] | null): number[] | null {
 }
 
 /**
- * 指定したページの注釈辞書の /Rect を、ファイルに書かれた値のまま読む（SPEC-READER-INSPECT-ANNOTATIONS-004）。
+ * 値を解決し、読めなかったかを返す。作り直した相互参照表で参照先が無いときも読めなかったとする
+ * （§7.3.10 では無いオブジェクトへの参照は null だが、表を作り直したときは無いのか読めないのかを
+ * 分けられない。#79・SPEC-READER-INSPECT-ANNOTATIONS-008）。
+ */
+async function lookUp(
+  doc: PdfDocument,
+  raw: CosObject | undefined,
+  reconstructed: boolean,
+): Promise<{ value: CosObject | null; unreadable: boolean }> {
+  if (raw === undefined) return { value: null, unreadable: false };
+  const lookup = await tryResolve(doc, raw).catch(() => ({ value: null, unreadable: true }));
+  if (lookup.unreadable) return { value: null, unreadable: true };
+  const value = lookup.value?.kind === 'null' ? null : lookup.value;
+  if (value === null && reconstructed && asRef(raw)) return { value: null, unreadable: true };
+  return { value, unreadable: false };
+}
+
+/** `N`・`R`・`D` の 1 つの形（§12.5.5 Table 170） */
+function kindOf(entry: { value: CosObject | null; unreadable: boolean }): AppearanceKind {
+  if (entry.unreadable) return 'unreadable';
+  if (entry.value === null) return 'absent';
+  if (entry.value.kind === 'stream') return 'stream';
+  if (entry.value.kind === 'dict') return 'subdict';
+  // ストリームでも辞書でもない値（Table 170 に反する）は、外観として読めないので unreadable
+  return 'unreadable';
+}
+
+/** `R`（または `D`）と `N` が同じ間接参照か（SPEC-READER-INSPECT-ANNOTATIONS-007） */
+function sameRef(
+  normal: CosObject | undefined,
+  other: CosObject | undefined,
+  otherKind: AppearanceKind,
+): boolean | null {
+  if (otherKind === 'absent' || otherKind === 'unreadable') return null;
+  const a = normal ? asRef(normal) : null;
+  const b = other ? asRef(other) : null;
+  if (!a || !b) return null;
+  return refKey(a) === refKey(b);
+}
+
+/** 注釈辞書の /AP を読む（SPEC-READER-INSPECT-ANNOTATIONS-005〜008） */
+async function readAppearance(
+  doc: PdfDocument,
+  annot: CosDict,
+  reconstructed: boolean,
+): Promise<AnnotationAppearance | null> {
+  const ap = await lookUp(doc, get(annot, 'AP'), reconstructed);
+  if (ap.unreadable) return unreadableAppearance();
+  const apDict = asDict(ap.value);
+  if (!apDict) return null;
+  const rawN = get(apDict, 'N');
+  const rawR = get(apDict, 'R');
+  const rawD = get(apDict, 'D');
+  const n = await lookUp(doc, rawN, reconstructed);
+  const r = await lookUp(doc, rawR, reconstructed);
+  const d = await lookUp(doc, rawD, reconstructed);
+  const normal = kindOf(n);
+  const rollover = kindOf(r);
+  const down = kindOf(d);
+  const nDict = normal === 'subdict' ? asDict(n.value) : null;
+  return {
+    normal,
+    rollover,
+    down,
+    // Map は書かれた順を保つ（ファイルの順）
+    states: nDict ? [...nDict.entries.keys()] : null,
+    sameAsNormal: { rollover: sameRef(rawN, rawR, rollover), down: sameRef(rawN, rawD, down) },
+  };
+}
+
+/**
+ * 指定したページの注釈辞書の /Rect・/AP・/AS を、ファイルに書かれた値のまま読む
+ * （SPEC-READER-INSPECT-ANNOTATIONS-004〜008）。
  *
  * 🔴 pdfjs の注釈の `rect` は表示のための矩形で、ファイルの /Rect と違うことがある。
  * /AP の無い Text 注釈は 22×22 のアイコンの大きさ、/AP の無い Line 注釈は線から作った外接矩形、
  * /Rect の無い注釈は `[0, 0, 0, 0]` になる（pdfjs-dist 4.10.38）。§12.5.3 の NoZoom・NoRotate は
  * 表示ソフトが /Rect を変えてはならない（shall not）と書いており、注釈がどこにあるかの値は /Rect である。
  *
- * ページの木を辿れないときは null を返す（呼び出し側はすべての rect を null にする）。
+ * 🔴 pdfjs の `hasAppearance` は「通常の外観ストリームを選べたか」で、`NeedAppearances` が真で
+ * 値のある Widget でも真になる。/AP に何があるかは、ここでファイルから読む（#93）。
+ *
+ * ページの木を辿れないときは null を返す（呼び出し側はすべての注釈を読めなかったとする）。
  */
-export async function readAnnotationRects(
+export async function readAnnotationEntries(
   filePath: string,
   pageNumbers: number[],
-): Promise<Map<number, PageAnnotationRects> | null> {
+): Promise<Map<number, PageAnnotationEntries> | null> {
   let doc: PdfDocument;
+  let reconstructed: boolean;
   try {
     const opened = await openPdf(filePath);
     if (lockedOut(opened.scope)) return null;
     doc = opened.doc;
+    reconstructed = opened.scope.reconstructed;
   } catch {
     return null;
   }
@@ -212,25 +312,30 @@ export async function readAnnotationRects(
   if (!tree) return null;
 
   const wanted = new Set(pageNumbers);
-  const result = new Map<number, PageAnnotationRects>();
+  const result = new Map<number, PageAnnotationEntries>();
   for (const page of tree.pages) {
     const pageNumber = page.index + 1;
     if (!wanted.has(pageNumber)) continue;
-    const rects: PageAnnotationRects = { byRef: new Map(), direct: [] };
-    result.set(pageNumber, rects);
+    const entries: PageAnnotationEntries = { byRef: new Map(), direct: [] };
+    result.set(pageNumber, entries);
     const annots = asArray(await resolved(doc, get(page.dict, 'Annots')).catch(() => null));
     if (!annots) continue;
-    for (const entry of annots.items) {
-      const ref = asRef(entry);
-      let rect: number[] | null = null;
+    for (const item of annots.items) {
+      const ref = asRef(item);
+      let entry: FileAnnotationEntry;
       try {
-        const dict = asDict(await resolved(doc, entry));
-        rect = normaliseRectArray(await numberArray(doc, get(dict, 'Rect')));
+        const dict = asDict(await resolved(doc, item));
+        if (!dict) throw new Error('not a dictionary');
+        entry = {
+          rect: normaliseRectArray(await numberArray(doc, get(dict, 'Rect'))),
+          appearance: await readAppearance(doc, dict, reconstructed),
+          appearanceState: nameOf((await resolved(doc, get(dict, 'AS')).catch(() => null)) ?? null),
+        };
       } catch {
-        rect = null;
+        entry = { rect: null, appearance: unreadableAppearance(), appearanceState: null };
       }
-      if (ref) rects.byRef.set(refKey(ref), rect);
-      else rects.direct.push(rect);
+      if (ref) entries.byRef.set(refKey(ref), entry);
+      else entries.direct.push(entry);
     }
   }
   return result;

@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added `SPEC-READER-INSPECT-ANNOTATIONS-005` to `008`. OpenSpec change
+`annotation-appearance` (spec PR #131, #93).
+
+### Added
+
+- **`inspect_annotations` reports the shape of each annotation's appearance dictionary**
+  (#93). Each annotation now carries `appearance` and `appearanceState`, read from the
+  annotation dictionary in the file:
+  - `appearance.normal` / `rollover` / `down`: whether `/AP`'s `N`, `R` and `D` are an
+    appearance stream (`stream`), an appearance subdictionary (`subdict`), not present
+    (`absent`), or could not be read (`unreadable`, for a reference whose object is missing
+    from a file read with a rebuilt cross-reference table). A missing `R` or `D` means `N`
+    is used (ISO 32000-2 Table 170); it is not an error.
+  - `appearance.states`: the keys of `N`'s subdictionary, in file order (`null` when `N` is
+    not a subdictionary).
+  - `appearance.sameAsNormal`: `{ rollover, down }`, whether `R` / `D` are the same indirect
+    object as `N` (`null` when they cannot be compared).
+  - `appearance` is `null` when the annotation has no `/AP`, which Table 166 allows for
+    Popup, Projection and Link annotations and for a zero-size `Rect`.
+  - `appearanceState`: the `/AS` name, or `null`.
+  The markdown output lists annotations with appearance states in a new table.
+
+  What it still does not do: it does not return the content of appearance streams, and
+  it does not judge whether `/AS` names a state that `N` defines or matches a field's `/V`
+  (ISO 32000-2 §12.7.5.2.3); that is pdf-verify-mcp#48. `hasAppearance` keeps its value
+  (pdf.js could select a normal appearance stream, which is also true for a widget when
+  `NeedAppearances` is set); its description now says so. `NeedAppearances` itself, which
+  is deprecated in PDF 2.0 (Table 224), is returned by `inspect_form`.
+
 ## [0.45.0] - 2026-12-20
 
 Added `SPEC-READER-INSPECT-FORM-001` to `006` and modified `SPEC-READER-TOOLS-LIST-003`

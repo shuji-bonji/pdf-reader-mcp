@@ -52,10 +52,12 @@ import {
 import { openFileRange, RANGE_CHUNK_SIZE } from './pdf-file-source.js';
 import {
   detectEncryption,
+  type FileAnnotationEntry,
   lockedOut,
   openPdf,
-  type PageAnnotationRects,
-  readAnnotationRects,
+  type PageAnnotationEntries,
+  readAnnotationEntries,
+  unreadableAppearance,
 } from './recover-service.js';
 import { DOCUMENT_METADATA_FIELDS, readDocumentXmp } from './xmp-service.js';
 
@@ -1644,15 +1646,17 @@ export function annotationFlagsOf(value: unknown): {
 
 /**
  * pdfjs の注釈の `id`（間接オブジェクトなら `"12R"`、世代番号が 0 でなければ `"12R1"`。直接書かれた
- * 注釈は `"annot_…"`）から、ファイルの /Rect を引く関数を作る。直接書かれた注釈は /Annots の順に引く。
+ * 注釈は `"annot_…"`）から、ファイルの注釈辞書の値を引く関数を作る。直接書かれた注釈は /Annots の順に引く。
  */
-function fileRectLookup(rects: PageAnnotationRects | undefined): (id: unknown) => number[] | null {
+function fileEntryLookup(
+  entries: PageAnnotationEntries | undefined,
+): (id: unknown) => FileAnnotationEntry | null {
   let directIndex = 0;
   return (id) => {
-    if (!rects) return null;
+    if (!entries) return null;
     const match = typeof id === 'string' ? /^(\d+)R(\d*)$/.exec(id) : null;
-    if (match) return rects.byRef.get(`${match[1]} ${match[2] || '0'} R`) ?? null;
-    return rects.direct[directIndex++] ?? null;
+    if (match) return entries.byRef.get(`${match[1]} ${match[2] || '0'} R`) ?? null;
+    return entries.direct[directIndex++] ?? null;
   };
 }
 
@@ -1664,8 +1668,9 @@ export async function analyzeAnnotations(
 
   try {
     const pageNumbers = resolvePageNumbers(pages, doc.numPages);
-    // rect はファイルの /Rect から取る（pdfjs の rect は表示のための矩形。#107、SPEC-READER-INSPECT-ANNOTATIONS-004）
-    const fileRects = await readAnnotationRects(filePath, pageNumbers);
+    // rect・appearance・appearanceState はファイルの注釈辞書から取る（pdfjs の rect は表示のための矩形、
+    // hasAppearance は pdfjs が外観を選べたか。#107・#93、SPEC-READER-INSPECT-ANNOTATIONS-004〜008）
+    const fileEntries = await readAnnotationEntries(filePath, pageNumbers);
 
     // 1 ページずつ注釈を取って解放する（#58）
     const pageResults = await mapPagesInOrder(doc, pageNumbers, async (page, pageNum) => {
@@ -1679,7 +1684,7 @@ export async function analyzeAnnotations(
       let pageHasLinks = false;
       let pageHasForms = false;
       let pageHasMarkup = false;
-      const rectOf = fileRectLookup(fileRects?.get(pageNum));
+      const entryOf = fileEntryLookup(fileEntries?.get(pageNum));
 
       for (const annot of annots) {
         const subtype: string = annot.subtype ?? 'Unknown';
@@ -1690,14 +1695,18 @@ export async function analyzeAnnotations(
         if (subtype === 'Widget') pageHasForms = true;
         if (isMarkupAnnotation(subtype)) pageHasMarkup = true;
 
+        const fileEntry = entryOf(annot.id);
         pageAnnotations.push({
           subtype,
           page: pageNum,
-          rect: rectOf(annot.id),
+          rect: fileEntry?.rect ?? null,
           contents: asStringOrNull(annot.contentsObj?.str) ?? asStringOrNull(annot.contents),
           author: asStringOrNull(annot.titleObj?.str) ?? null,
           modificationDate: asStringOrNull(annot.modificationDate) ?? null,
           hasAppearance: annot.hasAppearance === true,
+          // ファイルの注釈辞書を読めなかったときは、/AP があるかも分からない（008）
+          appearance: fileEntry ? fileEntry.appearance : unreadableAppearance(),
+          appearanceState: fileEntry?.appearanceState ?? null,
           ...annotationFlagsOf(annot.annotationFlags),
         });
       }
