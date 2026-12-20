@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added `SPEC-READER-COMMON-ERRORS-014` to `-016`. OpenSpec change `two-stage-size-limit`
+(pdf-agent-stack#74, spec PR #119).
+
+### Added
+
+- **`allowLargeFile` reads a file over the size limit in one call, up to a ceiling** (014, 015).
+  - Before: a local file over `PDF_READER_MAX_FILE_SIZE_MB` (default 200 MiB) could be read by a
+    read that loads the whole file or parses every object only after changing the configuration
+    that starts the server and starting it again.
+  - Now every tool that reads a local file (all but `read_url`) accepts `allowLargeFile`
+    (boolean, default `false`). With `true`, such a file is read if it is not over the ceiling,
+    `PDF_READER_MAX_FILE_SIZE_CEILING_MB` (MiB, default 1,024; a value below the size limit is
+    raised to it). The consent applies to that call only; the server does not remember it.
+  - The response says that the file was read over the limit with consent: a first line in
+    markdown, and `largeFile: { sizeBytes, limitBytes, ceilingBytes, consent: "argument" }` at
+    the top of JSON. `compare_structure` takes one consent for both files and reports the larger.
+  - A file over the ceiling is refused with `FILE_TOO_LARGE`, `detail.reason: "OVER_CEILING"`,
+    `ceilingBytes`, `ceilingEnvVar`, and `next_actions` `raise_size_ceiling` (after the `pages`
+    call where one applies).
+  - Still not done: asking the user from the server (MCP elicitation). The caller asks.
+
+### Changed
+
+- **`FILE_TOO_LARGE` for a local file offers `allow_large_file`** (016): `next_actions` is the
+  same tool with `pages` (where it applies), then `allow_large_file` (`example.arguments`
+  `{ "allowLargeFile": true }`), then `raise_size_limit`; `detail` carries `ceilingBytes`.
+  The 2 GiB limit of reading a file whole (011) and the `read_url` download limit do not change.
+
 ## [0.42.0] - 2026-12-19
 
 Added the capability `actual-text` with `SPEC-READER-ACTUAL-TEXT-001` to `-004`. OpenSpec change

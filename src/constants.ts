@@ -31,6 +31,15 @@ export const DEFAULT_MAX_DOWNLOAD_SIZE_MIB = 50;
 /** Raises or lowers the size limit of a local PDF file. Unit: MiB. */
 export const MAX_FILE_SIZE_ENV = 'PDF_READER_MAX_FILE_SIZE_MB';
 
+/**
+ * Default ceiling, in MiB, of a local file read with `allowLargeFile: true`
+ * (SPEC-READER-COMMON-ERRORS-015。pdf-agent-stack#74 で 2026-12-14 に 1 GiB と決めた)。
+ */
+export const DEFAULT_MAX_FILE_SIZE_CEILING_MIB = 1024;
+
+/** Raises or lowers the ceiling of a local PDF file read with `allowLargeFile: true`. Unit: MiB. */
+export const MAX_FILE_SIZE_CEILING_ENV = 'PDF_READER_MAX_FILE_SIZE_CEILING_MB';
+
 /** Raises or lowers the size limit of a `read_url` download. Unit: MiB. */
 export const MAX_DOWNLOAD_SIZE_ENV = 'PDF_READER_MAX_DOWNLOAD_SIZE_MB';
 
@@ -55,6 +64,18 @@ function sizeLimitFromEnv(name: string, defaultMib: number): number {
 /** Size limit, in bytes, of a local PDF file (`PDF_READER_MAX_FILE_SIZE_MB`). */
 export function maxFileSizeBytes(): number {
   return sizeLimitFromEnv(MAX_FILE_SIZE_ENV, DEFAULT_MAX_FILE_SIZE_MIB);
+}
+
+/**
+ * Ceiling, in bytes, of a local PDF file read with `allowLargeFile: true`
+ * (`PDF_READER_MAX_FILE_SIZE_CEILING_MB`, SPEC-READER-COMMON-ERRORS-015).
+ * 基準（`maxFileSizeBytes`）より小さい値のときは、基準を天井とする。
+ */
+export function fileSizeCeilingBytes(): number {
+  return Math.max(
+    maxFileSizeBytes(),
+    sizeLimitFromEnv(MAX_FILE_SIZE_CEILING_ENV, DEFAULT_MAX_FILE_SIZE_CEILING_MIB),
+  );
 }
 
 /** Size limit, in bytes, of a `read_url` download (`PDF_READER_MAX_DOWNLOAD_SIZE_MB`). */

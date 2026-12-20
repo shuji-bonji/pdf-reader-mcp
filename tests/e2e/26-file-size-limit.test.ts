@@ -164,10 +164,12 @@ describe('26 - 大きさの上限', () => {
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
     // 0.37.0 で旧名（snake_case）を外した。camelCase の名前だけを返す（COMMON-ERRORS-013）
+    // 0.43.0 から天井（allowLargeFile で読める大きさ）も書く（COMMON-ERRORS-016）
     expect(res.body.detail).toEqual({
       sizeBytes: bigSize,
       limitBytes: MIB,
       envVar: FILE_ENV,
+      ceilingBytes: 1024 * MIB,
     });
     // #86: 大きさと上限はバイト数で書き、MiB の概数は括弧の中
     expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
@@ -265,7 +267,14 @@ describe('26 - 大きさの上限', () => {
     const actions = (res.body.next_actions as Array<{ action: string }>).map((a) => a.action);
     expect(actions).not.toContain('split_pdf');
     // 受け側が分岐に使う値のうち、ツールの名前でないもの（005 の一覧）
-    const verbs = ['verify_file_path', 'raise_size_limit', 'retry_later', 'verify_url'];
+    // allow_large_file は COMMON-ERRORS-016 で足した値（ツールの名前ではない）
+    const verbs = [
+      'verify_file_path',
+      'raise_size_limit',
+      'retry_later',
+      'verify_url',
+      'allow_large_file',
+    ];
     for (const action of actions) expect([...tools, ...verbs], action).toContain(action);
     const prose = [res.body.hint, ...res.body.next_actions.map((a: Body) => a.reason)].join(' ');
     expect(prose).not.toMatch(/split it|split the pdf|smaller (parts|files)/i);
@@ -306,10 +315,12 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
       expect(res.isError).toBe(true);
       expect(res.body.code).toBe('FILE_TOO_LARGE');
       const actions = res.body.next_actions as Body[];
-      expect(actions).toHaveLength(2);
+      // 0.43.0 から pages の手と raise_size_limit の間に allow_large_file（COMMON-ERRORS-016）
+      expect(actions).toHaveLength(3);
       expect(actions[0].action).toBe(name);
       expect(actions[0].example).toEqual({ filePath: big, pages: '1', ...extra(name) });
-      expect(actions[1].action).toBe('raise_size_limit');
+      expect(actions[1].action).toBe('allow_large_file');
+      expect(actions[2].action).toBe('raise_size_limit');
     });
 
     it(`SPEC-READER-COMMON-ERRORS-009 案内された pages を渡すと同じ上限のまま読める（${name}）`, async () => {
@@ -328,7 +339,11 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     const actions = res.body.next_actions as Body[];
-    expect(actions.map((a) => a.action)).toEqual(['extract_structured_text', 'raise_size_limit']);
+    expect(actions.map((a) => a.action)).toEqual([
+      'extract_structured_text',
+      'allow_large_file',
+      'raise_size_limit',
+    ]);
     expect(actions[0].example).toEqual({ filePath: taggedBig, pages: '1' });
   });
 
@@ -348,7 +363,10 @@ describe('26 - 大きさの上限を当てる読み（案 C）', () => {
       const res = await call(name, { filePath: taggedBig, ...args });
       expect(res.isError, res.text).toBe(true);
       expect(res.body.code).toBe('FILE_TOO_LARGE');
-      expect((res.body.next_actions as Body[]).map((a) => a.action)).toEqual(['raise_size_limit']);
+      expect((res.body.next_actions as Body[]).map((a) => a.action)).toEqual([
+        'allow_large_file',
+        'raise_size_limit',
+      ]);
     });
   }
 

@@ -265,6 +265,7 @@ claude mcp add pdf-reader-mcp -e PDF_INPUT_DIRS=/absolute/folder -e PDF_OUTPUT_D
 | `PDF_INPUT_DIRS` | ツールが読んでよい入力の置き場所（`:` 区切り。Windows は `;`）。pdf-verify-mcp・pdf-writer-mcp と共通。**0.35.0 から、これか `PDF_OUTPUT_DIR` のどちらかが必須**（[読めるフォルダー](#読めるフォルダー0350-から必須)）。設定ファイルの `inputDirs` でも書けます | なし |
 | `PDF_OUTPUT_DIR` | pdf-writer-mcp が書くフォルダー。このサーバーも読めます。設定ファイルの `outputDir` でも書けます | なし（どちらも無ければ、ファイルのパスを取る呼び出しはすべて断る） |
 | `PDF_READER_MAX_FILE_SIZE_MB` | ツールが全体を読むローカルの PDF ファイルの大きさの上限。単位は MiB（1 MiB = 1,048,576 バイト）。0.29.0 からは、メモリーがファイルの大きさとともに増える読み（全ページを回るツール、`inspect_structure`・`compare_structure`、壊れた相互参照表の組み直し）にだけ当てます。要る範囲だけを読むツールには当てません | `200`（0.26.1 までは `50`） |
+| `PDF_READER_MAX_FILE_SIZE_CEILING_MB` | `allowLargeFile: true` で読むローカルの PDF ファイルの大きさの天井。単位は MiB（0.43.0）。`PDF_READER_MAX_FILE_SIZE_MB` を超え、この天井以下のファイルは、`allowLargeFile: true` を渡した呼び出しに限り読みます。承諾はその 1 回だけに当たり、応答にそう書きます（markdown は先頭の 1 行、JSON は最上位の `largeFile`）。`PDF_READER_MAX_FILE_SIZE_MB` より小さい値のときは、その値を天井にします。ファイル全体を読む読みの 2 GiB の限界は、今までどおり当たります | `1024` |
 | `PDF_READER_MAX_DOWNLOAD_SIZE_MB` | `read_url` がダウンロードする大きさの上限。単位は MiB。上の上限とは別で、ローカルの上限を上げてもこちらは変わりません | `50` |
 | `PDF_READER_CONCURRENCY` | `read_url` のダウンロードを同時にいくつ行うか | `4` |
 | `PDF_READER_PRIVATE_HOSTS` | `read_url` が接続してよい、公開でないアドレスのホスト（カンマ区切り。[read_url が接続する先](#read_url-が接続する先0330)）。設定ファイルの `privateHosts` でも書けます | なし（公開でないアドレスは断る） |
@@ -578,7 +579,7 @@ pdf-reader-mcp/
 | `INVALID_PDF` | ISO 32000 の構造の条文に反していて読めない（0 バイト・PDF でない・途中で切れた）。文書についての所見で、サーバーの故障ではない | `false` |
 | `ENCRYPTED_PDF` | 空の利用者パスワードから暗号鍵を導けない。本サーバーはパスワードを受け取らないので、復号したファイルを渡す | `false` |
 | `UNSUPPORTED_PDF_FEATURE` | サポート外の PDF 機能 | `false` |
-| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `sizeBytes`・`limitBytes`・`envVar`、`next_actions` は `raise_size_limit`（このファイルが通る値を添える）。`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text` を `pages` 無しで呼んだときは、その前に同じツールに `pages` を渡す手を置く。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `envVar` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
+| `FILE_TOO_LARGE` | 大きさの上限を超えた。上限は、ツールが全体を読むローカルのファイルが 200 MiB、`read_url` が 50 MiB で、`PDF_READER_MAX_FILE_SIZE_MB`（ローカルのファイル）と `PDF_READER_MAX_DOWNLOAD_SIZE_MB`（`read_url`）で変えられる。`detail` に `sizeBytes`・`limitBytes`・`envVar`、ローカルのファイルでは `detail` に `ceilingBytes` も書き、`next_actions` は、同じツールに `pages` を渡す手（`read_text`・`search_text`・`read_images`・`inspect_annotations`・`extract_structured_text` を `pages` 無しで呼んだとき）、`allow_large_file`（`allowLargeFile: true` で呼び直す手。0.43.0 から）、`raise_size_limit`（このファイルが通る値を添える）の順。`allowLargeFile: true` でも天井（`PDF_READER_MAX_FILE_SIZE_CEILING_MB`）を超えるファイルは、`detail.reason` が `"OVER_CEILING"` で `ceilingBytes`・`ceilingEnvVar` を書き、`next_actions` は `raise_size_ceiling`（`pages` を渡す手があればその後）。2 GiB を超えるファイルは、上限にかかわらず全体を読めない（実行環境の限界）。このときは `detail` に `envVar` が無く、`next_actions` に `raise_size_limit` が無く、`pages` を渡す手だけを置く | `true` |
 | `SOURCE_API_ERROR` | `read_url` の HTTP エラー (4xx/5xx)、または TLS の失敗（証明書の期限切れ・名前の不一致・中間証明書の欠落・信頼されていない CA や自己署名・TLS の版や暗号スイートの不一致・この端末の日時のずれ） | `false` |
 | `SOURCE_TIMEOUT` | `read_url` のタイムアウト | `true` |
 | `SOURCE_UNAVAILABLE` | `read_url` で接続を拒まれた・切られた、またはホスト名を引けない | `true` |

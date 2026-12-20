@@ -4,11 +4,17 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile, stat } from 'node:fs/promises';
-import { MAX_FILE_SIZE_ENV, maxFileSizeBytes } from '../constants.js';
+import {
+  fileSizeCeilingBytes,
+  MAX_FILE_SIZE_CEILING_ENV,
+  MAX_FILE_SIZE_ENV,
+  maxFileSizeBytes,
+} from '../constants.js';
 import { NEXT_ACTIONS, type NextAction } from '../errors.js';
 import {
   fileTooLargeError,
   MAX_WHOLE_READ_BYTES,
+  overCeilingError,
   PdfReaderError,
   validatePdfPath,
   wholeReadTooLargeError,
@@ -97,16 +103,7 @@ export function assertWholeReadAllowed(filePath: string, sizeBytes: number): voi
       next: pages ?? NEXT_ACTIONS.passPages('read_text', filePath),
     });
   }
-  const limit = maxFileSizeBytes();
-  if (sizeBytes > limit) {
-    throw fileTooLargeError({
-      subject: 'The file',
-      sizeBytes,
-      limitBytes: limit,
-      envVar: MAX_FILE_SIZE_ENV,
-      before: pages,
-    });
-  }
+  enforceFileSizeLimit(sizeBytes, { before: pages });
 }
 
 /**
@@ -115,15 +112,61 @@ export function assertWholeReadAllowed(filePath: string, sizeBytes: number): voi
  * 相互参照表を組み直すために全体を読む範囲読み（`FileRangeTransport`・`FileByteSource`）が使う。
  * 範囲だけを読む読みには当てない（#59 の段階 5・案 C）。
  */
-export function assertWithinFileSizeLimit(sizeBytes: number): void {
+export function assertWithinFileSizeLimit(sizeBytes: number, store?: CallStore): void {
+  enforceFileSizeLimit(sizeBytes, { store });
+}
+
+/** 基準を超えるファイルを、承諾のうえで読んだこと（SPEC-READER-COMMON-ERRORS-014） */
+export interface LargeFileConsent {
+  sizeBytes: number;
+  limitBytes: number;
+  ceilingBytes: number;
+  consent: 'argument';
+}
+
+/**
+ * 大きさの上限を当てる（SPEC-READER-COMMON-ERRORS-009・014〜016）。
+ *
+ * - 基準以下なら何もしない
+ * - 基準を超え、いまの呼び出しの引数が `allowLargeFile: true` で、天井以下なら、呼び出しの
+ *   入れ物に `largeFile` を書いて通す（応答に書くのは `tools/index.ts`）。承諾はその呼び出し
+ *   だけのもので、サーバーは覚えない
+ * - `allowLargeFile: true` でも天井を超えるなら `OVER_CEILING` で断る
+ * - `allowLargeFile` が無ければ、`allow_large_file` を案内して断る
+ *
+ * `store` は、呼び出しの入れ物を作ったときに取っておいた読み口が渡す（文字の抽出の部品の
+ * 求めは、呼び出しの文脈の外から届くことがあるため）。
+ */
+function enforceFileSizeLimit(
+  sizeBytes: number,
+  options: { before?: NextAction; store?: CallStore } = {},
+): void {
   const limit = maxFileSizeBytes();
-  if (sizeBytes > limit) {
+  if (sizeBytes <= limit) return;
+  const store = options.store ?? sharedReads.getStore();
+  const ceiling = fileSizeCeilingBytes();
+  if (store?.tool?.args.allowLargeFile !== true) {
     throw fileTooLargeError({
       subject: 'The file',
       sizeBytes,
       limitBytes: limit,
       envVar: MAX_FILE_SIZE_ENV,
+      before: options.before,
+      ceilingBytes: ceiling,
     });
+  }
+  if (sizeBytes > ceiling) {
+    throw overCeilingError({
+      sizeBytes,
+      limitBytes: limit,
+      ceilingBytes: ceiling,
+      ceilingEnvVar: MAX_FILE_SIZE_CEILING_ENV,
+      before: options.before,
+    });
+  }
+  // compare_structure は 2 つのファイルに 1 つの承諾を当てる。大きいほうを書く
+  if (!store.largeFile || store.largeFile.sizeBytes < sizeBytes) {
+    store.largeFile = { sizeBytes, limitBytes: limit, ceilingBytes: ceiling, consent: 'argument' };
   }
 }
 
@@ -135,13 +178,15 @@ export function assertWithinFileSizeLimit(sizeBytes: number): void {
  * 呼び出しが終わると参照が無くなって解放される。呼び出しをまたいでは持たない
  * （次の呼び出しまでにファイルが変わりうるし、大きなバイト列を抱え続けたくない）。
  */
-interface CallStore {
+export interface CallStore {
   /** いまのツールの名前と引数（`FILE_TOO_LARGE` の `next_actions` を組むため。SPEC-READER-COMMON-ERRORS-009） */
   tool?: { name: string; args: Record<string, unknown> };
   /** パス → ファイル全体（#61） */
   reads: Map<string, Promise<Uint8Array<ArrayBuffer>>>;
   /** パス → 範囲ごとに読む読み口（#59 の段階 4。`services/file-byte-source.ts`） */
   sources: Map<string, Promise<unknown>>;
+  /** 基準を超えるファイルを `allowLargeFile: true` で読んだこと（SPEC-READER-COMMON-ERRORS-014） */
+  largeFile?: LargeFileConsent;
   /** 呼び出しが終わったときに行う後始末（開いたファイルを閉じる） */
   cleanups: Array<() => Promise<void>>;
 }

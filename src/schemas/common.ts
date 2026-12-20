@@ -29,3 +29,14 @@ export const ResponseFormatSchema = z
 export const UrlSchema = z
   .url('Must be a valid URL')
   .describe('URL pointing to a PDF file (HTTP or HTTPS)');
+
+/**
+ * Consent to read one file over the size limit in this call only
+ * (SPEC-READER-COMMON-ERRORS-014). Up to the ceiling `PDF_READER_MAX_FILE_SIZE_CEILING_MB`.
+ */
+export const AllowLargeFileSchema = z
+  .boolean()
+  .optional()
+  .describe(
+    'true reads a file over the size limit (PDF_READER_MAX_FILE_SIZE_MB) in this call only, up to the ceiling (PDF_READER_MAX_FILE_SIZE_CEILING_MB, default 1024 MiB). Memory grows with the file. Ask the user first. Default false.',
+  );

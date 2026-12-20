@@ -96,7 +96,8 @@ export interface LawServiceError {
       | 'LOCATIONS_NOT_SET'
       | 'AMBIGUOUS_PATH'
       | 'NOT_FOUND_IN_LOCATIONS'
-      | 'RENAMED_ARGUMENT';
+      | 'RENAMED_ARGUMENT'
+      | 'OVER_CEILING';
     /** 読める場所の規則で断った引数の名前（0.35.0。`filePath`・`filePath1`・`filePath2`） */
     argument?: string;
     /**
@@ -120,6 +121,10 @@ export interface LawServiceError {
     limitBytes?: number;
     /** その上限（または接続を許すホスト）を変える環境変数の名前 */
     envVar?: string;
+    /** `allowLargeFile: true` で読める大きさの天井（SPEC-READER-COMMON-ERRORS-015・016） */
+    ceilingBytes?: number;
+    /** 天井を変える環境変数の名前（`reason: OVER_CEILING` のとき。SPEC-READER-COMMON-ERRORS-015） */
+    ceilingEnvVar?: string;
     /** `read_url` が接続を断ったホスト（SPEC-READER-READ-URL-001〜003）。解決したアドレスは書かない */
     host?: string;
     /** 転送先で断ったときの、最初の URL のホスト（SPEC-READER-READ-URL-003） */
@@ -239,6 +244,22 @@ export const NEXT_ACTIONS = {
       ? `Set the environment variable ${envVar} (in MiB) in the configuration that starts this server, then start the server again.`
       : 'Raise the size limit of this server with its environment variables, then start the server again.',
     example: envVar && mib !== undefined ? { env: { [envVar]: String(mib) } } : undefined,
+  }),
+  /**
+   * 同じツールを `allowLargeFile: true` で呼び直す手（SPEC-READER-COMMON-ERRORS-016）。
+   * 承諾はその 1 回の呼び出しだけに当たる（014）。
+   */
+  allowLargeFile: (): NextAction => ({
+    action: 'allow_large_file',
+    reason:
+      'Call the same tool again with the same arguments and allowLargeFile: true to read this file once without changing the server settings. Memory use grows with the size of the file. Ask the user before doing so.',
+    example: { arguments: { allowLargeFile: true } },
+  }),
+  /** 天井を上げる手（SPEC-READER-COMMON-ERRORS-015） */
+  raiseSizeCeiling: (envVar: string, mib: number): NextAction => ({
+    action: 'raise_size_ceiling',
+    reason: `Set the environment variable ${envVar} (in MiB) in the configuration that starts this server, then start the server again.`,
+    example: { env: { [envVar]: String(mib) } },
   }),
   /**
    * `pages` を渡せば全体を読まずに済むツールを、`pages` 無しで呼んで断ったときの手

@@ -82,8 +82,14 @@ export function fileTooLargeError(params: {
    * 無しで呼んだとき。SPEC-READER-COMMON-ERRORS-009）。
    */
   before?: NextAction;
+  /**
+   * `allowLargeFile: true` で読める大きさの天井（ローカルのファイルのとき。SPEC-READER-COMMON-ERRORS-016）。
+   * 渡すと、`raise_size_limit` の前に `allow_large_file` を置き、`detail.ceilingBytes` を書く。
+   * ファイルが天井を超えるときは `overCeilingError` を使う。
+   */
+  ceilingBytes?: number;
 }): PdfReaderError {
-  const { subject, sizeBytes, limitBytes, envVar, before } = params;
+  const { subject, sizeBytes, limitBytes, envVar, before, ceilingBytes } = params;
   const enough = Math.ceil(sizeBytes / MIB);
   // ローカルのファイルの上限は、全体を読む読みにだけ当たる（#59 の段階 5・案 C）。
   // read_url の上限は、ダウンロードした本文をメモリーに持つので、どの呼び出しにも当たる
@@ -95,16 +101,51 @@ export function fileTooLargeError(params: {
         'compare_structure, and rebuilding a damaged cross-reference table. Tools that read ' +
         'only the ranges they need are not limited.'
       : 'The whole download is held in memory, so its time and memory grow with the file.';
+  const allowed =
+    ceilingBytes !== undefined
+      ? `To read this file once without restarting, call the same tool again with allowLargeFile: true (files up to ${formatSize(ceilingBytes)}).`
+      : '';
   return new PdfReaderError(
     `${subject} is ${formatSize(sizeBytes)}, over this server's limit of ${formatSize(limitBytes)}.`,
     'FILE_TOO_LARGE',
     "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
       `Annex C). To read this file this way, set the environment variable ${envVar} (in MiB) ` +
       `to ${enough} or more in the configuration that starts this server, then start the ` +
-      `server again. ${scope} ${NO_SPLIT_TOOL}`,
+      `server again. ${scope} ${allowed ? `${allowed} ` : ''}${NO_SPLIT_TOOL}`,
     'FILE_TOO_LARGE',
-    [...(before ? [before] : []), NEXT_ACTIONS.raiseSizeLimit(envVar, enough)],
-    { sizeBytes, limitBytes, envVar },
+    [
+      ...(before ? [before] : []),
+      ...(ceilingBytes !== undefined ? [NEXT_ACTIONS.allowLargeFile()] : []),
+      NEXT_ACTIONS.raiseSizeLimit(envVar, enough),
+    ],
+    { sizeBytes, limitBytes, envVar, ...(ceilingBytes !== undefined ? { ceilingBytes } : {}) },
+  );
+}
+
+/**
+ * `allowLargeFile: true` でも読めない、天井を超えるファイル（SPEC-READER-COMMON-ERRORS-015）。
+ * `allow_large_file`・`raise_size_limit` は案内しない（どちらでも通らない）。
+ */
+export function overCeilingError(params: {
+  sizeBytes: number;
+  limitBytes: number;
+  ceilingBytes: number;
+  ceilingEnvVar: string;
+  /** `pages` を渡せば全体を読まずに済むツールを `pages` 無しで呼んだときの手（009） */
+  before?: NextAction;
+}): PdfReaderError {
+  const { sizeBytes, limitBytes, ceilingBytes, ceilingEnvVar, before } = params;
+  const enough = Math.ceil(sizeBytes / MIB);
+  return new PdfReaderError(
+    `The file is ${formatSize(sizeBytes)}, over this server's ceiling of ${formatSize(ceilingBytes)} for reads with allowLargeFile.`,
+    'FILE_TOO_LARGE',
+    "allowLargeFile reads a file over the size limit only up to this ceiling. The ceiling is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
+      `Annex C). To read this file this way, set the environment variable ${ceilingEnvVar} (in MiB) ` +
+      `to ${enough} or more in the configuration that starts this server, then start the ` +
+      `server again. ${NO_SPLIT_TOOL}`,
+    'FILE_TOO_LARGE',
+    [...(before ? [before] : []), NEXT_ACTIONS.raiseSizeCeiling(ceilingEnvVar, enough)],
+    { reason: 'OVER_CEILING', sizeBytes, limitBytes, ceilingBytes, ceilingEnvVar },
   );
 }
 

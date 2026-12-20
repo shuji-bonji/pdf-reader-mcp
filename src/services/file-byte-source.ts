@@ -41,6 +41,8 @@ export class FileByteSource implements ByteSource {
     readonly length: number,
     private readonly mtimeMs: number,
     private readonly path: string,
+    /** 作った呼び出しの入れ物（`allowLargeFile` の承諾を見るため。SPEC-READER-COMMON-ERRORS-014） */
+    private readonly store = callStore(),
   ) {}
 
   read(start: number, end: number): Uint8Array {
@@ -50,7 +52,7 @@ export class FileByteSource implements ByteSource {
     // recover は相互参照表を組み直すとき、ファイル全体を 1 回に読み、その長さの配列を作る
     // （ISO 32000-2 Annex C.4）。1 回の長さに大きさの上限を当てる（SPEC-READER-COMMON-ERRORS-009
     // の 3）。保存する塊は 64 個までなので、読んだ量の合計はメモリーを表さない
-    if (e - s > maxFileSizeBytes()) assertWithinFileSizeLimit(this.length);
+    if (e - s > maxFileSizeBytes()) assertWithinFileSizeLimit(this.length, this.store);
     const size = this.blockSize;
     const first = Math.floor(s / size);
     const last = Math.floor((e - 1) / size);

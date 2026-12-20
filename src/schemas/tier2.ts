@@ -3,13 +3,19 @@
  */
 
 import { z } from 'zod';
-import { FilePathSchema, PagesSchema, ResponseFormatSchema } from './common.js';
+import {
+  AllowLargeFileSchema,
+  FilePathSchema,
+  PagesSchema,
+  ResponseFormatSchema,
+} from './common.js';
 
 /** inspect_structure */
 export const InspectStructureSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -18,6 +24,7 @@ export const InspectTagsSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -26,6 +33,7 @@ export const InspectStructParentsSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -34,6 +42,7 @@ export const InspectFontsSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -43,6 +52,7 @@ export const InspectAnnotationsSchema = z
     filePath: FilePathSchema,
     pages: PagesSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -75,6 +85,7 @@ export const InspectCatalogSchema = z
         'Return the XMP packet text itself (capped at 64 KiB). Off by default: the declared values are extracted either way.',
       ),
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -91,6 +102,7 @@ export const LocateObjectsSchema = z
           "pdf-verify-mcp's verify_integrity reported as changed.",
       ),
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -121,6 +133,7 @@ export const ExtractStructuredTextSchema = z
           'Off by default: it costs a second pass over every page.',
       ),
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -129,6 +142,7 @@ export const InspectSignaturesSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -138,6 +152,7 @@ export const ExtractTablesSchema = z
     filePath: FilePathSchema,
     pages: PagesSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 

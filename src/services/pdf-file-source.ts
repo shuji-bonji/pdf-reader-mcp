@@ -24,7 +24,7 @@ import { type FileHandle, open } from 'node:fs/promises';
 import { PDFDataRangeTransport } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { maxFileSizeBytes } from '../constants.js';
 import { fileChangedError } from '../utils/error-handler.js';
-import { assertWithinFileSizeLimit } from '../utils/pdf-helpers.js';
+import { assertWithinFileSizeLimit, callStore } from '../utils/pdf-helpers.js';
 
 /** 1 回の求めで読む大きさ。16 KiB〜1 MiB で時間は変わらなかった（2026-12-05 実測）。 */
 export const RANGE_CHUNK_SIZE = 64 * 1024;
@@ -55,6 +55,8 @@ export class FileRangeTransport extends PDFDataRangeTransport {
     private readonly size: number,
     private readonly path: string,
     private readonly mtimeMs: number,
+    /** 作った呼び出しの入れ物（`allowLargeFile` の承諾を見るため。SPEC-READER-COMMON-ERRORS-014） */
+    private readonly store = callStore(),
   ) {
     super(size, null);
   }
@@ -65,7 +67,7 @@ export class FileRangeTransport extends PDFDataRangeTransport {
       this.requestedWhileOpening += end - begin;
       if (this.requestedWhileOpening > maxFileSizeBytes()) {
         try {
-          assertWithinFileSizeLimit(this.size);
+          assertWithinFileSizeLimit(this.size, this.store);
         } catch (error) {
           // 部品の求めの中から同期に文書を止めると、部品が止まったまま戻らない（2026-12-05
           // 実測）。FILE_CHANGED と同じく、求めから戻った後で止める

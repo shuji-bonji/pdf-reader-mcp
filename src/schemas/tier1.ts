@@ -4,13 +4,20 @@
 
 import { z } from 'zod';
 import { DEFAULT_IMAGE_QUALITY, DEFAULT_SEARCH_CONTEXT, MAX_SEARCH_RESULTS } from '../constants.js';
-import { FilePathSchema, PagesSchema, ResponseFormatSchema, UrlSchema } from './common.js';
+import {
+  AllowLargeFileSchema,
+  FilePathSchema,
+  PagesSchema,
+  ResponseFormatSchema,
+  UrlSchema,
+} from './common.js';
 
 /** get_page_count */
 export const GetPageCountSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -19,6 +26,7 @@ export const GetMetadataSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -73,6 +81,7 @@ export const ReadTextSchema = z
     responseFormat: ResponseFormatSchema,
     splitColumns: SplitColumnsSchema,
     compactWhitespace: CompactWhitespaceSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -101,6 +110,7 @@ export const SearchTextSchema = z
       .default(20)
       .describe('Maximum number of matches to return'),
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -150,6 +160,7 @@ export const ReadImagesSchema = z
       .max(10_000)
       .optional()
       .describe('Downscale images taller than this. Never enlarges.'),
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -169,6 +180,7 @@ export const SummarizeSchema = z
   .object({
     filePath: FilePathSchema,
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
@@ -213,6 +225,7 @@ export const RenderPageSchema = z
       .max(100)
       .optional()
       .describe(`JPEG quality 1-100 (default ${DEFAULT_IMAGE_QUALITY}). Ignored for png.`),
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 

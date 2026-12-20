@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { FilePathSchema, ResponseFormatSchema } from './common.js';
+import { AllowLargeFileSchema, FilePathSchema, ResponseFormatSchema } from './common.js';
 
 /** compare_structure */
 export const CompareStructureSchema = z
@@ -15,6 +15,7 @@ export const CompareStructureSchema = z
       'Path to the second PDF file (absolute, or relative to the input / output folders)',
     ),
     responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
   })
   .strict();
 
