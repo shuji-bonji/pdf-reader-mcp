@@ -455,10 +455,15 @@ async function optionsOf(
   return out;
 }
 
-/** ラジオの `/Opt`（R-12.7.5.2.4-5 の書き出し値）。無ければ null */
+/**
+ * ラジオの `/Opt`（R-12.7.5.2.4-5 の書き出し値）。無ければ null。
+ *
+ * 🔴 ボタンのフィールドの `/Opt` は祖先から継ぐ（§12.7.5.2.3 Table 230 の「inheritable」、#130）。
+ * 0.45.0 はフィールド自身の辞書だけを読み、親に `/Opt` を置いたラジオで状態の名前を返していた。
+ * 選択フィールドの `/Opt`（Table 234）は inheritable と書かれていないので、`optionsOf` は継がない。
+ */
 async function radioExports(doc: PdfDocument, field: TerminalField): Promise<string[] | null> {
-  if (!isPresent(get(field.dict, 'Opt'))) return null;
-  const opt = asArray(await resolved(doc, get(field.dict, 'Opt')).catch(() => null));
+  const opt = asArray((await inherited(doc, field.dict, 'Opt')) ?? null);
   if (!opt) return null;
   const out: string[] = [];
   for (const item of opt.items) out.push(textOf(await resolved(doc, item).catch(() => null)) ?? '');

@@ -7,8 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Added `SPEC-READER-INSPECT-ANNOTATIONS-005` to `008`. OpenSpec change
-`annotation-appearance` (spec PR #131, #93).
+Added `SPEC-READER-INSPECT-ANNOTATIONS-005` to `008` and modified `SPEC-READER-INSPECT-FORM-003`.
+OpenSpec changes `annotation-appearance` (spec PR #131, #93) and `inherit-button-opt` (#130).
 
 ### Added
 
@@ -35,6 +35,16 @@ Added `SPEC-READER-INSPECT-ANNOTATIONS-005` to `008`. OpenSpec change
   (pdf.js could select a normal appearance stream, which is also true for a widget when
   `NeedAppearances` is set); its description now says so. `NeedAppearances` itself, which
   is deprecated in PDF 2.0 (Table 224), is returned by `inspect_form`.
+
+### Fixed
+
+- **`inspect_form` reads a radio button's `/Opt` from the field's ancestors** (#130).
+  ISO 32000-2 Table 230 marks the `Opt` of check box and radio button fields as
+  inheritable. 0.45.0 read `/Opt` only from the terminal field's own dictionary, so a
+  radio button whose `/Opt` sits on an ancestor field returned its state name (`1`)
+  as `value` and as `options` instead of the export value (`blue`). The `/Opt` of a
+  choice field (Table 234) is not inheritable and is still read from the field itself.
+  The fixture test of 0.45.0 put `/Opt` on the terminal field, so it did not catch this.
 
 ## [0.45.0] - 2026-12-20
 
