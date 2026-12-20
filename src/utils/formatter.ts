@@ -254,7 +254,9 @@ export function formatStructureMarkdown(analysis: StructureAnalysis): string {
 
   // Page tree
   lines.push('', '## Page Tree', '');
-  lines.push(`- **Total Pages**: ${analysis.pageTree.totalPages}`);
+  lines.push(
+    `- **Total Pages**: ${analysis.pageTree.totalPages ?? 'not counted (the page tree could not be walked)'}`,
+  );
   if (analysis.pageTree.mediaBoxSamples.length > 0) {
     lines.push('- **MediaBox Samples**:');
     for (const s of analysis.pageTree.mediaBoxSamples) {
@@ -525,6 +527,13 @@ export function formatStructuredTextMarkdown(result: StructuredTextResult): stri
 export function formatFontsMarkdown(analysis: FontsAnalysis): string {
   const lines: string[] = ['# Font Analysis', ''];
 
+  // 🔴 数えられなかったときは数を書かない（SPEC-READER-INSPECT-FONTS-001）
+  if (analysis.fonts === null) {
+    lines.push('- **Total Fonts**: not counted (the page tree could not be walked)');
+    if (analysis.note) lines.push('', '## Note', '', `> ${analysis.note}`);
+    return lines.join('\n');
+  }
+
   lines.push(`- **Total Fonts**: ${analysis.totalFontCount}`);
   lines.push(`- **Embedded**: ${analysis.embeddedCount}`);
   lines.push(`- **Subset**: ${analysis.subsetCount}`);
@@ -620,6 +629,15 @@ export function formatAnnotationsMarkdown(analysis: AnnotationsAnalysis): string
  */
 export function formatSignaturesMarkdown(analysis: SignaturesAnalysis): string {
   const lines: string[] = ['# Digital Signature Analysis', ''];
+
+  // 🔴 探しきれなかったときは数を書かない（SPEC-READER-INSPECT-SIGNATURES-004）
+  if (analysis.totalFields === null || analysis.fields === null) {
+    lines.push(
+      '- **Total Signature Fields**: not counted (the field tree could not be read in full)',
+    );
+    lines.push('', `> ${analysis.note}`);
+    return lines.join('\n');
+  }
 
   lines.push(`- **Total Signature Fields**: ${analysis.totalFields}`);
   lines.push(`- **Signed**: ${analysis.signedCount}`);

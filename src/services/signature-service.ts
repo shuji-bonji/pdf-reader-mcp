@@ -30,9 +30,15 @@ import {
   refKey,
   resolved,
   textOf,
+  tryResolve,
 } from '@normativepdf/recover';
 import { type CosDict, type CosObject, type PdfDocument, readPageTree } from 'normativepdf';
-import type { SignatureFieldInfo, SignatureOutsideFormInfo, SignaturesAnalysis } from '../types.js';
+import type {
+  SignatureFieldInfo,
+  SignatureFieldsOutcome,
+  SignatureOutsideFormInfo,
+  SignaturesAnalysis,
+} from '../types.js';
 import { lockedOut, openPdf, readCatalog } from './recover-service.js';
 
 /**
@@ -54,6 +60,34 @@ interface WalkedField {
 }
 
 /**
+ * フィールドの木を降りる間に、参照先が見つからなかったオブジェクト番号を集める
+ * （SPEC-READER-INSPECT-SIGNATURES-004）。
+ *
+ * 🔴 **相互参照表を作り直したときだけ数える。** §7.3.10 は、定義されていないオブジェクトへの
+ * 参照を null オブジェクトとして扱うよう求めている（normativepdf の `PdfDocument.get` も
+ * そう読む）。正しく書かれたファイルでは、参照先が無いことは「フィールドが無い」と同じである。
+ * 表が無く、ファイルの中の `N G obj` を数え上げて作った表で読んだときだけ、
+ * 参照先が無いことを「途中で切れたので読めなかった」と読む。
+ */
+type MissingRecorder = ((value: CosObject) => Promise<void>) | null;
+
+function missingRecorder(
+  doc: PdfDocument,
+  reconstructed: boolean,
+  into: Set<number>,
+): MissingRecorder {
+  if (!reconstructed) return null;
+  return async (value: CosObject) => {
+    const ref = asRef(value);
+    if (!ref) return;
+    const lookup = await tryResolve(doc, value);
+    if (lookup.unreadable || lookup.value === null || lookup.value.kind === 'null') {
+      into.add(ref.objectNumber);
+    }
+  };
+}
+
+/**
  * Analyze digital signature fields.
  */
 export async function analyzeSignatures(filePath: string): Promise<SignaturesAnalysis> {
@@ -70,6 +104,13 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
       unsignedCount: 0,
       fields: [],
       signaturesOutsideForm: [],
+      scope: {
+        signatureFields: {
+          status: 'failed',
+          code: 'ENCRYPTED_PDF',
+          reason: 'The document is encrypted and the key could not be derived.',
+        },
+      },
       note:
         'The document is encrypted and the key could not be derived from the empty user ' +
         'password (ISO 32000-2 §7.6.4.3.2), so the catalogue could not be read and no ' +
@@ -86,6 +127,13 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
       unsignedCount: 0,
       fields: [],
       signaturesOutsideForm: [],
+      scope: {
+        signatureFields: {
+          status: 'failed',
+          code: 'INVALID_PDF',
+          reason: 'The document catalog could not be read.',
+        },
+      },
       note:
         "The document catalog (the dictionary the trailer's /Root points to, ISO 32000-2 §7.7.2) " +
         'could not be read, so no signature field could be looked for. ' +
@@ -93,7 +141,40 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
     };
   }
   const acroForm = asDict(await resolved(doc, get(catalog, 'AcroForm')));
-  const walked = acroForm ? await walkFields(doc, acroForm) : [];
+  const missing = new Set<number>();
+  const record = missingRecorder(doc, scope.reconstructed, missing);
+  const walked = acroForm ? await walkFields(doc, acroForm, record) : [];
+
+  // 🔴 途中で切れたファイルで、フィールドの参照先が無いときは数を言わない（004・#79）。
+  //    0.43.0 までは /Fields [4 0 R] の 4 番が無いファイルに totalFields: 0 を返し、
+  //    署名の無い文書と同じ値になっていた
+  if (missing.size > 0) {
+    const missingObjects = [...missing].sort((a, b) => a - b);
+    const list = missingObjects.join(', ');
+    return {
+      totalFields: null,
+      signedCount: null,
+      unsignedCount: null,
+      fields: null,
+      signaturesOutsideForm: [],
+      scope: {
+        signatureFields: {
+          status: 'failed',
+          code: 'INVALID_PDF',
+          reason:
+            `The file has no readable cross-reference table (ISO 32000-2 §7.5.4, §7.5.5), and ` +
+            `object${missingObjects.length === 1 ? '' : 's'} ${list} referenced from /AcroForm ` +
+            `/Fields or /Kids ${missingObjects.length === 1 ? 'is' : 'are'} not in the file.`,
+          missingObjects,
+        },
+      },
+      note:
+        `The file has no readable cross-reference table and the form field tree points to ` +
+        `object${missingObjects.length === 1 ? '' : 's'} ${list} that ${missingObjects.length === 1 ? 'is' : 'are'} not in the file ` +
+        '(the file appears to be cut short), so the signature fields could not all be looked for. ' +
+        'This is not a document without signatures. Cryptographic signature verification is not performed.',
+    };
+  }
 
   const fields: SignatureFieldInfo[] = [];
   for (const field of walked) {
@@ -122,6 +203,7 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
     unsignedCount: fields.length - signedCount,
     fields,
     signaturesOutsideForm: outside,
+    scope: { signatureFields: { status: 'read' } satisfies SignatureFieldsOutcome },
     note:
       outside.length === 0
         ? base
@@ -273,12 +355,19 @@ async function parentChain(
  *  - `/Kids` の要素は**間接参照で書かれた辞書だけ**を降りる。直接辞書の子は
  *    pdf-lib が落としていたので、ここでも落とす
  */
-async function walkFields(doc: PdfDocument, acroForm: CosDict): Promise<WalkedField[]> {
+async function walkFields(
+  doc: PdfDocument,
+  acroForm: CosDict,
+  record: MissingRecorder,
+): Promise<WalkedField[]> {
   const out: WalkedField[] = [];
-  const roots = asArray(await resolved(doc, get(acroForm, 'Fields')));
+  const fieldsEntry = get(acroForm, 'Fields');
+  if (fieldsEntry && record) await record(fieldsEntry);
+  const roots = asArray(await resolved(doc, fieldsEntry));
   if (!roots) return out;
 
   for (const entry of roots.items) {
+    if (record) await record(entry);
     const dict = asDict(await resolved(doc, entry));
     if (!dict) continue;
     // 🔴 根そのものを見張りに入れてから降りる。入れ忘れると、根に戻る循環が
@@ -286,7 +375,16 @@ async function walkFields(doc: PdfDocument, acroForm: CosDict): Promise<WalkedFi
     // 「見張りが効いている」と読めてしまう）。
     const seen = new Set<string>();
     if (entry.kind === 'ref') seen.add(refKey(entry));
-    await descend(doc, dict, entry.kind === 'ref' ? refKey(entry) : null, null, seen, 0, out);
+    await descend(
+      doc,
+      dict,
+      entry.kind === 'ref' ? refKey(entry) : null,
+      null,
+      seen,
+      0,
+      out,
+      record,
+    );
   }
   return out;
 }
@@ -300,6 +398,7 @@ async function descend(
   ancestors: ReadonlySet<string>,
   depth: number,
   out: WalkedField[],
+  record: MissingRecorder,
 ): Promise<void> {
   if (depth > MAX_FIELD_DEPTH) return;
 
@@ -308,8 +407,12 @@ async function descend(
   const name = parentName === null ? partial : `${parentName}.${partial}`;
   out.push({ dict, ref, name });
 
-  const kids = asArray(await resolved(doc, get(dict, 'Kids')));
+  const kidsEntry = get(dict, 'Kids');
+  if (kidsEntry && record) await record(kidsEntry);
+  const kids = asArray(await resolved(doc, kidsEntry));
   if (!kids) return;
+  // 参照先が無い子は、フィールドかウィジェットか分からないので、どちらでも数える（004）
+  if (record) for (const kid of kids.items) await record(kid);
 
   // 「非端末か」= /Kids の要素のどれかが /T を持つ辞書か（pdf-lib と同じ判定）。
   let nonTerminal = false;
@@ -331,7 +434,7 @@ async function descend(
     if (!kidDict) continue;
     const next = new Set(ancestors);
     next.add(key);
-    await descend(doc, kidDict, key, name, next, depth + 1, out);
+    await descend(doc, kidDict, key, name, next, depth + 1, out, record);
   }
 }
 

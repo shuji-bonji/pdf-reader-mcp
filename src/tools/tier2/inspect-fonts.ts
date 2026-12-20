@@ -46,14 +46,24 @@ Examples:
         const result = await analyzeFonts(params.filePath);
         const fonts = Array.from(result.fontMap.values());
 
-        const analysis: FontsAnalysis = {
-          fonts,
-          totalFontCount: fonts.length,
-          embeddedCount: fonts.filter((f) => f.isEmbedded).length,
-          subsetCount: fonts.filter((f) => f.isSubset).length,
-          pagesScanned: result.pagesScanned,
-          ...(result.note ? { note: result.note } : {}),
-        };
+        // 🔴 ページの木を辿れなかったときは 0 と言わない（SPEC-READER-INSPECT-FONTS-001・#79）
+        const analysis: FontsAnalysis = result.walked
+          ? {
+              fonts,
+              totalFontCount: fonts.length,
+              embeddedCount: fonts.filter((f) => f.isEmbedded).length,
+              subsetCount: fonts.filter((f) => f.isSubset).length,
+              pagesScanned: result.pagesScanned,
+              ...(result.note ? { note: result.note } : {}),
+            }
+          : {
+              fonts: null,
+              totalFontCount: null,
+              embeddedCount: null,
+              subsetCount: null,
+              pagesScanned: null,
+              ...(result.note ? { note: result.note } : {}),
+            };
 
         const text =
           params.responseFormat === ResponseFormat.JSON

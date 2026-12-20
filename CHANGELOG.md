@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.44.0] - 2026-12-20
+
+Added `SPEC-READER-INSPECT-SIGNATURES-004` and `-005`, `SPEC-READER-INSPECT-STRUCTURE-010` and the
+capability `inspect-fonts` (`SPEC-READER-INSPECT-FONTS-001`). OpenSpec change
+`missing-objects-not-absent` (pdf-agent-stack#79, spec PR #126).
+
+### Changed
+
+- **A file cut short no longer reads as a document without signature fields, pages or fonts**
+  (pdf-agent-stack#79).
+  - Before: for a file whose catalog and page tree could be read but which was cut short before
+    the page and the signature field (no `startxref`, so the cross-reference table was rebuilt),
+    `inspect_signatures` returned `totalFields: 0`, `inspect_structure` `pageTree.totalPages: 0`,
+    and `inspect_fonts` `totalFontCount: 0`. A host that does not read `note` saw a document with
+    no signatures, no pages and no fonts.
+  - Now `inspect_signatures` returns `null` for `totalFields`, `signedCount`, `unsignedCount` and
+    `fields` when the table was rebuilt and `/AcroForm /Fields` or `/Kids` points to an object not
+    in the file, with `scope.signatureFields: { status: "failed", code: "INVALID_PDF", reason,
+    missingObjects }` and a note that this is not a document without signatures. Every response
+    now has `scope.signatureFields` (`read` when the tree was read in full).
+  - `inspect_structure` returns `pageTree.totalPages: null`, and `inspect_fonts` returns `null`
+    for `fonts` and the four counts, when the page tree could not be walked. This includes an
+    encrypted document whose key could not be derived, which used to get `0`.
+  - Not changed: a file whose catalog cannot be reached is still refused with `INVALID_PDF`;
+    values read from an intact catalog (`isTagged: false`, `absent` in `inspect_catalog`) stay;
+    the nine tools that read through pdf.js still refuse such a file. In a file with a readable
+    cross-reference table, a reference to an undefined object is still the null object
+    (ISO 32000-2 §7.3.10), so no field is reported missing.
+
 ## [0.43.0] - 2026-12-20
 
 Added `SPEC-READER-COMMON-ERRORS-014` to `-016`. OpenSpec change `two-stage-size-limit`
