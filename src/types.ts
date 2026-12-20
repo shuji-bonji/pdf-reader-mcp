@@ -693,6 +693,58 @@ export interface SignatureOutsideFormInfo extends SignatureFieldInfo {
   objectNumber: number | null;
 }
 
+/** フォームのフィールドの種類（SPEC-READER-INSPECT-FORM-002） */
+export type FormFieldKind =
+  | 'text'
+  | 'checkbox'
+  | 'radio'
+  | 'dropdown'
+  | 'optionlist'
+  | 'button'
+  | 'signature'
+  | 'unknown';
+
+/** `fill_form` に渡せる形の値（SPEC-READER-INSPECT-FORM-003） */
+export type FormFieldValue = string | boolean | string[] | null;
+
+/** フィールドに属する Widget 注釈 1 つ */
+export interface FormWidgetEntry {
+  objectNumber: number | null;
+  /** ページの `/Annots` から決めた 1 始まりの番号。どのページにも無ければ null */
+  page: number | null;
+  /** `/AS` の名前（外観の状態）。無ければ null */
+  appearanceState: string | null;
+}
+
+/** 終端フィールド 1 つ（SPEC-READER-INSPECT-FORM-002） */
+export interface FormFieldEntry {
+  /** `/T` を `.` でつないだ完全修飾名 */
+  name: string;
+  kind: FormFieldKind;
+  /** 署名・プッシュボタン・種類の分からないものには置かない */
+  value?: FormFieldValue;
+  defaultValue?: FormFieldValue;
+  /** 選択とラジオだけ */
+  options?: string[];
+  flags?: { readOnly: boolean; required: boolean; noExport: boolean };
+  alternateName?: string | null;
+  widgets?: FormWidgetEntry[];
+}
+
+/** フォームのフィールドを探しきれたか（SPEC-READER-INSPECT-FORM-004・005） */
+export type FormFieldsOutcome = SignatureFieldsOutcome;
+
+/** inspect_form output */
+export interface FormAnalysis {
+  /** 🔴 `null` は 0 ではない。探せなかった（005）。理由は `scope.formFields` と `note` */
+  totalFields: number | null;
+  fields: FormFieldEntry[] | null;
+  hasXfa: boolean | null;
+  needAppearances: boolean | null;
+  scope: { formFields: FormFieldsOutcome };
+  note?: string;
+}
+
 // ─── Tier 3: Validation & Analysis ──────────────────────
 
 /** Diff entry for structure comparison */

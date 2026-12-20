@@ -69,9 +69,9 @@ interface WalkedField {
  * 表が無く、ファイルの中の `N G obj` を数え上げて作った表で読んだときだけ、
  * 参照先が無いことを「途中で切れたので読めなかった」と読む。
  */
-type MissingRecorder = ((value: CosObject) => Promise<void>) | null;
+export type MissingRecorder = ((value: CosObject) => Promise<void>) | null;
 
-function missingRecorder(
+export function missingRecorder(
   doc: PdfDocument,
   reconstructed: boolean,
   into: Set<number>,

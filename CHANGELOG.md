@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.0] - 2026-12-20
+
+Added `SPEC-READER-INSPECT-FORM-001` to `006` and modified `SPEC-READER-TOOLS-LIST-003`
+(20 tools). OpenSpec change `inspect-form` (spec PR #128, #83).
+
+### Added
+
+- **`inspect_form` reads the fields of an interactive form** (#83).
+  - Before: no tool returned form field names and values. `inspect_annotations` lists widgets
+    with `contents: null`, so an agent learned the names from the error text of a form-filling
+    tool and the values from `qpdf --qdf` output.
+  - Now `inspect_form` walks `/AcroForm /Fields` (ISO 32000-2 §12.7.4) and lists every terminal
+    field: `name` (fully qualified), `kind`, `value`, `defaultValue`, `options`, `flags`
+    (`readOnly`, `required`, `noExport`), `alternateName` (`/TU`), and `widgets` (page from the
+    pages' `/Annots`, object number, `/AS`), plus `hasXfa`, `needAppearances` and
+    `scope.formFields`. `FT`, `Ff`, `V` and `DV` are inherited from ancestors; a dictionary
+    without `/T` is a widget, not a field; a cycle in the tree stops the walk.
+  - Values use the shape `pdf-writer-mcp`'s `fill_form` takes, and match its `listFields` on
+    the three specimens in `tests/fixtures/forms/` (filled by `fill_form` 0.42.1). One
+    difference: a radio button with nothing selected is `null` here and `""` in `listFields`.
+  - When the fields could not be looked for (key not derived, catalog unreadable, or a rebuilt
+    table where `/Fields` or `/Kids` points to a missing object), `totalFields` and `fields` are
+    `null` and `scope.formFields` says why.
+  - What it does not do: it does not judge whether `/V` and `/AS` agree (that is a verdict, left
+    to `pdf-verify-mcp`), does not read XFA data, and does not return the appearance dictionaries
+    (`/N`, `/R`, `/D`; #93).
+
 ## [0.44.0] - 2026-12-20
 
 Added `SPEC-READER-INSPECT-SIGNATURES-004` and `-005`, `SPEC-READER-INSPECT-STRUCTURE-010` and the

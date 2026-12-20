@@ -1,0 +1,32 @@
+[
+  {
+    "name": "user.name",
+    "kind": "text",
+    "readOnly": false,
+    "required": false,
+    "value": "Taro"
+  },
+  {
+    "name": "agree",
+    "kind": "checkbox",
+    "readOnly": false,
+    "required": false,
+    "value": false
+  },
+  {
+    "name": "plan",
+    "kind": "dropdown",
+    "readOnly": false,
+    "required": false,
+    "value": ["Basic"],
+    "options": ["Basic", "Pro"]
+  },
+  {
+    "name": "color",
+    "kind": "radio",
+    "readOnly": false,
+    "required": false,
+    "value": "",
+    "options": ["red", "blue"]
+  }
+]

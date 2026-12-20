@@ -55,7 +55,7 @@ describe('先頭 2,033 文字に入れる文', () => {
   });
 
   it('どのツールも、用途の 1 段落と Args の節が先頭 2,033 文字に入る', () => {
-    expect(tools.length).toBe(19);
+    expect(tools.length).toBe(20);
     for (const tool of tools) {
       const description = tool.description ?? '';
       const args = description.indexOf('\n\nArgs:\n');
