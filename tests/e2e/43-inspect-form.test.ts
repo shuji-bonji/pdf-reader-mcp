@@ -143,6 +143,31 @@ beforeAll(async () => {
       6: '<< /Length 11 >>\nstream\nHello world\nendstream',
     }).bytes,
   );
+  // /Opt を祖先のフィールド group だけが持つラジオ（Table 230 の inheritable、#130）
+  write(
+    'inheritedOpt',
+    buildPdf({
+      1: '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>',
+      2: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      3: `<< ${PAGE} /Annots [7 0 R 8 0 R] >>`,
+      5: '<< /T (group) /FT /Btn /Ff 32768 /Opt [(red) (blue)] /Kids [6 0 R] >>',
+      6: '<< /T (color) /Parent 5 0 R /V /1 /Kids [7 0 R 8 0 R] >>',
+      7: '<< /Type /Annot /Subtype /Widget /Parent 6 0 R /AS /Off /AP << /N << /0 20 0 R /Off 20 0 R >> >> /Rect [0 0 10 10] >>',
+      8: '<< /Type /Annot /Subtype /Widget /Parent 6 0 R /AS /1 /AP << /N << /1 20 0 R /Off 20 0 R >> >> /Rect [0 0 10 10] >>',
+      20: '<< /Length 0 >>\nstream\n\nendstream',
+    }).bytes,
+  );
+  // /Opt を祖先だけが持つ選択フィールド（Table 234 は inheritable と書いていない）
+  write(
+    'choiceParentOpt',
+    buildPdf({
+      1: '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>',
+      2: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      3: `<< ${PAGE} /Annots [6 0 R] >>`,
+      5: '<< /T (group) /FT /Ch /Ff 131072 /Opt [(a) (b)] /Kids [6 0 R] >>',
+      6: '<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (pick) /V (a) /Rect [0 0 10 10] >>',
+    }).bytes,
+  );
   write('locked', Buffer.from(LOCKED_TAGGED_TABLE.base64, 'base64'));
 
   const server = new McpServer({ name: 'inspect-form-test', version: '0' });
@@ -206,6 +231,22 @@ describe('SPEC-READER-INSPECT-FORM-003 値は fill_form に渡せる形で返す
     expect(color.value).toBe('blue');
     expect(color.options).toEqual(['red', 'blue']);
     expect(color.widgets.map((w: Body) => w.appearanceState)).toEqual(['Off', '1']);
+  });
+
+  it('SPEC-READER-INSPECT-FORM-003 ラジオの /Opt を祖先から継ぐ', async () => {
+    const { body } = await json(files.inheritedOpt);
+    const color = field(body, 'group.color');
+    expect(color.kind).toBe('radio');
+    expect(color.value).toBe('blue');
+    expect(color.options).toEqual(['red', 'blue']);
+  });
+
+  it('SPEC-READER-INSPECT-FORM-003 選択フィールドの /Opt は祖先から継がない', async () => {
+    const { body } = await json(files.choiceParentOpt);
+    const pick = field(body, 'group.pick');
+    expect(pick.kind).toBe('dropdown');
+    expect(pick.value).toEqual(['a']);
+    expect(pick.options).toEqual([]);
   });
 
   it('SPEC-READER-INSPECT-FORM-003 チェックボックスの値は /V から読む（/AS は appearanceState に並べるだけ）', async () => {

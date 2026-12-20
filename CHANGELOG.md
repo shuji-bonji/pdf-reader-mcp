@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Modified `SPEC-READER-INSPECT-FORM-003`. OpenSpec change `inherit-button-opt` (#130).
+
+### Fixed
+
+- **`inspect_form` reads a radio button's `/Opt` from the field's ancestors** (#130).
+  ISO 32000-2 Table 230 marks the `Opt` of check box and radio button fields as
+  inheritable. 0.45.0 read `/Opt` only from the terminal field's own dictionary, so a
+  radio button whose `/Opt` sits on an ancestor field returned its state name (`1`)
+  as `value` and as `options` instead of the export value (`blue`). The `/Opt` of a
+  choice field (Table 234) is not inheritable and is still read from the field itself.
+  The fixture test of 0.45.0 put `/Opt` on the terminal field, so it did not catch this.
+
 ## [0.45.0] - 2026-12-20
 
 Added `SPEC-READER-INSPECT-FORM-001` to `006` and modified `SPEC-READER-TOOLS-LIST-003`
