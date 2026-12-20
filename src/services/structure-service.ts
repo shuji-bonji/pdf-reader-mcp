@@ -80,7 +80,9 @@ export async function analyzeStructure(filePath: string): Promise<StructureAnaly
 
   const tree = await readPageTree(doc).catch(() => null);
   const pages = tree?.reached ? tree.pages : [];
-  let totalPages = pages.length;
+  // 🔴 辿れなかったときは 0 と言わない（SPEC-READER-INSPECT-STRUCTURE-010・#79）。
+  //    0.43.0 までは、どちらの読み手でも辿れなかったファイルに totalPages: 0 を返していた
+  let totalPages: number | null = tree?.reached ? pages.length : null;
 
   const mediaBoxSamples: PageTreeInfo['mediaBoxSamples'] = [];
   for (const page of pages.slice(0, MAX_MEDIA_BOX_SAMPLES)) {
@@ -102,7 +104,7 @@ export async function analyzeStructure(filePath: string): Promise<StructureAnaly
     // 🔴 数はどれも 0 になるが、それは「無い」ではなく「読めなかった」である。
     // `unreadable` が表に載っている数を持つので、0 と N が対で出る。
     note = LOCKED_OUT_NOTE;
-  } else if (totalPages === 0) {
+  } else if (totalPages === null || totalPages === 0) {
     // ページ木に届かなかった。ページ数だけでも別の読み手から取る。
     try {
       const { loadDocument } = await import('./pdfjs-service.js');
@@ -116,6 +118,7 @@ export async function analyzeStructure(filePath: string): Promise<StructureAnaly
         await pdfjsDoc.destroy();
       }
     } catch {
+      totalPages = null;
       note = 'The page tree could not be resolved by either reader.';
     }
   }

@@ -269,7 +269,8 @@ export interface CatalogEntry {
 
 /** Page tree statistics */
 export interface PageTreeInfo {
-  totalPages: number;
+  /** 🔴 `null` は 0 ページではない。ページの木を辿れなかった（SPEC-READER-INSPECT-STRUCTURE-010） */
+  totalPages: number | null;
   mediaBoxSamples: Array<{ page: number; width: number; height: number }>;
 }
 
@@ -533,11 +534,12 @@ export interface FontInfo {
 
 /** inspect_fonts output */
 export interface FontsAnalysis {
-  fonts: FontInfo[];
-  totalFontCount: number;
-  embeddedCount: number;
-  subsetCount: number;
-  pagesScanned: number;
+  /** 🔴 `null` は 0 ではない。ページの木を辿れず、数えられなかった（SPEC-READER-INSPECT-FONTS-001） */
+  fonts: FontInfo[] | null;
+  totalFontCount: number | null;
+  embeddedCount: number | null;
+  subsetCount: number | null;
+  pagesScanned: number | null;
   /**
    * Optional human-readable note describing partial / fallback results.
    * Set when fonts could not be enumerated via pdf-lib (e.g. Linearized PDFs
@@ -656,17 +658,30 @@ export interface SignatureFieldInfo {
   subFilter: string | null;
 }
 
+/**
+ * 署名フィールドを探しきれたか（SPEC-READER-INSPECT-SIGNATURES-004・005）。
+ * `missingObjects` は、作り直した相互参照表に無かった参照先のオブジェクト番号（昇順）。
+ */
+export type SignatureFieldsOutcome =
+  | { status: 'read' }
+  | (Extract<PartOutcome, { status: 'failed' }> & { missingObjects?: number[] });
+
 /** inspect_signatures output */
 export interface SignaturesAnalysis {
-  totalFields: number;
-  signedCount: number;
-  unsignedCount: number;
-  fields: SignatureFieldInfo[];
+  /**
+   * 🔴 `null` は 0 ではない。途中で切れたファイルでフィールドの参照先が無く、
+   * 探しきれなかった（004）。理由は `scope.signatureFields` と `note` にある。
+   */
+  totalFields: number | null;
+  signedCount: number | null;
+  unsignedCount: number | null;
+  fields: SignatureFieldInfo[] | null;
   /**
    * ページの `/Annots` にある `/FT /Sig` のウィジェットのうち、`/AcroForm` の `/Fields` から
    * 届かないもの（SPEC-READER-INSPECT-SIGNATURES-002）。`totalFields` などには数えない。
    */
   signaturesOutsideForm: SignatureOutsideFormInfo[];
+  scope: { signatureFields: SignatureFieldsOutcome };
   note: string;
 }
 

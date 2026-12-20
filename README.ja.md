@@ -171,6 +171,18 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 `toUnicode` を合成するため、pdf.js に「このフォントは `/ToUnicode` を持つか」と尋ねると、
 辞書に `/ToUnicode` が無いフォントでも「持つ」と答える。
 
+### 途中で切れたファイルを「空」と答えない（0.44.0、pdf-agent-stack#79）
+
+読める相互参照表が無いファイル（途中で切れて `startxref` が無いファイルなど）は、見つかったオブジェクトから表を作り直して読みます。カタログまで辿れないときは、どのツールも `INVALID_PDF` で断り、`detail.cause` に読みが止まった位置を書きます。カタログまでは辿れたが、その先のオブジェクトが欠けているときは、読めた範囲を返し、欠けたオブジェクトに左右される数を `0` ではなく `null` にします。
+
+| ツール | `null` になる項目 | 条件 |
+| --- | --- | --- |
+| `inspect_signatures` | `totalFields`・`signedCount`・`unsignedCount`・`fields` | 表を作り直して読み、`/AcroForm` の `/Fields` か `/Kids` が指すオブジェクトがファイルに無い。`scope.signatureFields` は `failed` で、`missingObjects` に番号を書く |
+| `inspect_structure` | `pageTree.totalPages` | どちらの読み手でもページの木を辿れなかった |
+| `inspect_fonts` | `fonts`・`totalFontCount`・`embeddedCount`・`subsetCount`・`pagesScanned` | ページの木を辿れなかった |
+
+参照先が無いことを「欠けた」と読むのは、表を作り直したときだけです。正しく書かれたファイルでは、定義されていないオブジェクトへの参照は null オブジェクトです（ISO 32000-2 §7.3.10）。読めたカタログから読んだ値は変えません。`isTagged: false` は、カタログに `/MarkInfo`・`/StructTreeRoot` が無いという意味です。
+
 ## 読めるフォルダー（0.35.0 から必須）
 
 このサーバーは、**利用者が設定したフォルダーの中のローカルの PDF だけ**を読みます。0.35.0 から、この設定は**必須**です。フォルダーは目的ごとに 2 種類あり、同じ設定を pdf-reader-mcp・pdf-verify-mcp・pdf-writer-mcp の 3 つで共有します。

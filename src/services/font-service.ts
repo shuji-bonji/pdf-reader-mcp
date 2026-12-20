@@ -25,6 +25,11 @@ export interface FontAnalysisResult {
   fontMap: Map<string, FontInfo>;
   pagesScanned: number;
   /**
+   * ページの木を辿れたか。false のとき `fontMap` は空で、0 件の観測ではない
+   * （SPEC-READER-INSPECT-FONTS-001）。`inspect_fonts` は数を `null` にする。
+   */
+  walked: boolean;
+  /**
    * Optional human-readable note describing partial / fallback results.
    * Set when the page tree could not be enumerated.
    */
@@ -47,6 +52,7 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
     return {
       fontMap,
       pagesScanned: 0,
+      walked: false,
       note:
         'The document is encrypted and the key could not be derived from the empty user ' +
         'password (ISO 32000-2 §7.6.4.3.2), so no page could be read and no font could be ' +
@@ -61,6 +67,7 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
     return {
       fontMap,
       pagesScanned: 0,
+      walked: false,
       note:
         'The page tree could not be walked from the catalogue (ISO 32000-2 §7.7.3); ' +
         'fonts could not be analyzed.',
@@ -116,7 +123,7 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
     }
   }
 
-  return { fontMap, pagesScanned: pages.length };
+  return { fontMap, pagesScanned: pages.length, walked: true };
 }
 
 /**

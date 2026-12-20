@@ -190,6 +190,25 @@ The observation is made from the file, not from pdf.js's output: pdf.js synthesi
 `toUnicode` map for every font it loads, so asking it whether a font has a `/ToUnicode` CMap
 answers yes for fonts whose dictionary has none.
 
+### A file cut short is not reported as empty (0.44.0, pdf-agent-stack#79)
+
+When a file has no readable cross-reference table (for example it was cut short and has no
+`startxref`), this server rebuilds the table from the objects it finds. If the catalog cannot be
+reached, every tool refuses with `INVALID_PDF` and `detail.cause` names where reading stopped.
+If the catalog can be reached but objects after it are missing, the tools return what they could
+read, and the counts that depended on the missing objects are `null`, not `0`:
+
+| Tool | Becomes `null` | When |
+| --- | --- | --- |
+| `inspect_signatures` | `totalFields`, `signedCount`, `unsignedCount`, `fields` | The table was rebuilt and `/AcroForm /Fields` or `/Kids` points to an object not in the file. `scope.signatureFields` is `failed` with `missingObjects` |
+| `inspect_structure` | `pageTree.totalPages` | The page tree could not be walked by either reader |
+| `inspect_fonts` | `fonts`, `totalFontCount`, `embeddedCount`, `subsetCount`, `pagesScanned` | The page tree could not be walked |
+
+A missing reference counts only when the table was rebuilt: in a correctly written file, a
+reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is
+not a loss. Values read from an intact catalog stay as they are: `isTagged: false` means the
+catalog has no `/MarkInfo` / `/StructTreeRoot`.
+
 ## Readable folders (required since 0.35.0)
 
 This server reads **only local PDFs inside the folders you set**. Since 0.35.0 this setting is **required**. The folders are set by purpose, and the same settings are shared by pdf-reader-mcp, pdf-verify-mcp and pdf-writer-mcp:
