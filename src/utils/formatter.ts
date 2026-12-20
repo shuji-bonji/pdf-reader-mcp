@@ -608,6 +608,22 @@ export function formatAnnotationsMarkdown(analysis: AnnotationsAnalysis): string
     lines.push(`| ${page} | ${count} |`);
   }
 
+  // 外観の状態を持つ注釈（/AS か、N がサブ辞書の /AP。§12.5.5・Table 166。SPEC-READER-INSPECT-ANNOTATIONS-005〜006）。
+  // 合っているかは書かない（pdf-verify-mcp#48）
+  const withStates = analysis.annotations.filter(
+    (a) => a.appearanceState !== null || (a.appearance?.states ?? null) !== null,
+  );
+  if (withStates.length > 0) {
+    lines.push('', '## Appearance States (/AS and /AP /N)', '');
+    lines.push('| Page | Subtype | /AS | /N states | N / R / D |', '|---|---|---|---|---|');
+    for (const a of withStates) {
+      const ap = a.appearance;
+      lines.push(
+        `| ${a.page} | ${a.subtype} | ${a.appearanceState ?? '-'} | ${ap?.states?.join(', ') ?? '-'} | ${ap ? `${ap.normal} / ${ap.rollover} / ${ap.down}` : 'no /AP'} |`,
+      );
+    }
+  }
+
   // 画面に描かない指示のある注釈（注釈フラグの Invisible・Hidden・NoView。§12.5.3 Table 167）。
   // Print と NoView が立った注釈は、画面に出ずに印刷される（#95）
   const notShown = analysis.annotations.filter((a) =>

@@ -604,6 +604,24 @@ export interface TablesExtractionResult {
   note?: string;
 }
 
+/**
+ * 外観辞書の N・R・D の 1 つの形（ISO 32000-2 §12.5.5 Table 170。SPEC-READER-INSPECT-ANNOTATIONS-005）。
+ * `absent` の R・D には N が使われる（Table 170 の既定値）。`unreadable` は参照先を読めなかったこと
+ * （無いことではない。SPEC-READER-INSPECT-ANNOTATIONS-008）
+ */
+export type AppearanceKind = 'stream' | 'subdict' | 'absent' | 'unreadable';
+
+/** 注釈辞書の /AP の形（SPEC-READER-INSPECT-ANNOTATIONS-005〜007）。中身と合否は返さない */
+export interface AnnotationAppearance {
+  normal: AppearanceKind;
+  rollover: AppearanceKind;
+  down: AppearanceKind;
+  /** N がサブ辞書のとき、そのキー（ファイルの順）。そうでなければ null */
+  states: string[] | null;
+  /** R・D が N と同じ間接参照か。absent・unreadable・直接オブジェクトで比べられないときは null */
+  sameAsNormal: { rollover: boolean | null; down: boolean | null };
+}
+
 /** Annotation information */
 export interface AnnotationInfo {
   subtype: string;
@@ -612,7 +630,15 @@ export interface AnnotationInfo {
   contents: string | null;
   author: string | null;
   modificationDate: string | null;
+  /**
+   * pdfjs が通常の外観ストリームを選べたか（`NeedAppearances` が真で値のある Widget も真）。
+   * ファイルの /AP の形は `appearance` を見る（SPEC-READER-INSPECT-ANNOTATIONS-008）
+   */
   hasAppearance: boolean;
+  /** 外観辞書の形。/AP が無ければ null（違反を意味しない。Table 166 の例外） */
+  appearance: AnnotationAppearance | null;
+  /** /AS の名前。無ければ null。/AP の states にあるか、/V と合うかは判定しない */
+  appearanceState: string | null;
   /**
    * 注釈フラグ（注釈辞書の F。ISO 32000-2 §12.5.3 Table 167）。F が無ければ 0（Table 166 の既定）。
    * SPEC-READER-INSPECT-ANNOTATIONS-002
