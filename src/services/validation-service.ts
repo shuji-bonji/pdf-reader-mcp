@@ -70,11 +70,18 @@ export async function compareStructure(
       !a.ok && !b.ok
         ? 'Neither file could be read.'
         : `Only ${!a.ok ? 'filePath1' : 'filePath2'} could not be read; the other file was read.`;
+    // next_actions と detail も、名指ししたほうのエラーのものを引き継ぐ。
+    // 🔴 0.42.0・0.43.0 では引き継いでおらず、FILE_TOO_LARGE なのに allow_large_file・
+    //    raise_size_limit の手が無く、detail が `cause: PdfReaderError(INVALID_PDF)` だけに
+    //    なっていた（SPEC-READER-COMMON-ERRORS-015・016 に反する）
+    const failedError = !a.ok ? a.error : !b.ok ? b.error : undefined;
     throw new PdfReaderError(
       `The comparison needs both files. ${parts.join(' / ')}`,
       'INVALID_PDF',
       failed?.outcome.hint ? `${which} ${failed.outcome.hint}` : which,
       failed?.outcome.code ?? 'INVALID_PDF',
+      failedError?.next_actions,
+      failedError?.detail,
     );
   }
 

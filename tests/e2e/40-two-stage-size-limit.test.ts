@@ -160,6 +160,13 @@ describe('SPEC-READER-COMMON-ERRORS-014 基準を超えるファイルは allowL
     for (const [name, args] of cases) {
       const refused = await call(name, args);
       expect(refused.body?.code, `${name}: ${refused.text}`).toBe('FILE_TOO_LARGE');
+      // 016 の手と detail を、compare_structure も 1 つのファイルのときと同じに返す
+      // （0.42.0 の compare_structure は next_actions が無く、detail が cause だけだった）
+      expect(
+        (refused.body.next_actions as Body[]).map((a) => a.action),
+        `${name}: ${refused.text}`,
+      ).toEqual(['allow_large_file', 'raise_size_limit']);
+      expect(refused.body.detail.ceilingBytes, name).toBe(1073741824);
       const res = await call(name, { ...args, allowLargeFile: true });
       expect(res.isError, `${name}: ${res.text}`).toBe(false);
       expect(res.text, name).toContain('allowLargeFile');
@@ -221,6 +228,18 @@ describe('SPEC-READER-COMMON-ERRORS-015 天井は環境変数で決め、allowLa
     const actions = res.body.next_actions as Body[];
     expect(actions.map((a) => a.action)).toEqual(['raise_size_ceiling']);
     expect(actions[0].example).toEqual({ env: { [CEILING_ENV]: '2' } });
+
+    // 2 つのファイルを読む compare_structure も、同じ detail と手を返す
+    const compared = await call('compare_structure', {
+      filePath1: small,
+      filePath2: big,
+      allowLargeFile: true,
+    });
+    expect(compared.body.code, compared.text).toBe('FILE_TOO_LARGE');
+    expect(compared.body.detail.reason, compared.text).toBe('OVER_CEILING');
+    expect((compared.body.next_actions as Body[]).map((a) => a.action)).toEqual([
+      'raise_size_ceiling',
+    ]);
   });
 
   it('SPEC-READER-COMMON-ERRORS-015 天井を超えても pages を渡せるツールは pages の手を先に案内する', async () => {

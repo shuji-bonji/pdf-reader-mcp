@@ -35,6 +35,20 @@ Added `SPEC-READER-COMMON-ERRORS-014` to `-016`. OpenSpec change `two-stage-size
   `{ "allowLargeFile": true }`), then `raise_size_limit`; `detail` carries `ceilingBytes`.
   The 2 GiB limit of reading a file whole (011) and the `read_url` download limit do not change.
 
+### Fixed
+
+- **`compare_structure` dropped `next_actions` and `detail` from `FILE_TOO_LARGE`** (#121).
+  - Symptom: with a file over `PDF_READER_MAX_FILE_SIZE_MB`, `compare_structure` returned
+    `code: FILE_TOO_LARGE` with no `next_actions` (no `allow_large_file`, `raise_size_limit` or
+    `raise_size_ceiling`) and `detail: { cause: "PdfReaderError(INVALID_PDF)" }`, without
+    `sizeBytes`, `limitBytes`, `ceilingBytes` or `reason: "OVER_CEILING"`. The tools that read one
+    file returned them. Since 0.42.0; against SPEC-READER-COMMON-ERRORS-015 and -016.
+  - Cause: when one of the two files could not be read, the error was rebuilt with only the code
+    and the hint of the failed file.
+  - Now the rebuilt error also carries the failed file's `next_actions` and `detail`.
+  - Why it was missed: the e2e tests for the size limit checked only `code` for
+    `compare_structure`. They now check `next_actions` and `detail` too.
+
 ## [0.42.0] - 2026-12-19
 
 Added the capability `actual-text` with `SPEC-READER-ACTUAL-TEXT-001` to `-004`. OpenSpec change
