@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-21
+pr: 132
 implementation: required
 targets: [inspect-form]
 ---
