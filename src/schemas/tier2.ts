@@ -146,6 +146,15 @@ export const InspectSignaturesSchema = z
   })
   .strict();
 
+/** inspect_form（SPEC-READER-INSPECT-FORM-001） */
+export const InspectFormSchema = z
+  .object({
+    filePath: FilePathSchema,
+    responseFormat: ResponseFormatSchema,
+    allowLargeFile: AllowLargeFileSchema,
+  })
+  .strict();
+
 /** extract_tables — Tagged PDF Table → Markdown */
 export const ExtractTablesSchema = z
   .object({
@@ -164,6 +173,7 @@ export type InspectFontsInput = z.infer<typeof InspectFontsSchema>;
 export type InspectAnnotationsInput = z.infer<typeof InspectAnnotationsSchema>;
 export type InspectCatalogInput = z.infer<typeof InspectCatalogSchema>;
 export type InspectSignaturesInput = z.infer<typeof InspectSignaturesSchema>;
+export type InspectFormInput = z.infer<typeof InspectFormSchema>;
 export type ExtractTablesInput = z.infer<typeof ExtractTablesSchema>;
 export type ExtractStructuredTextInput = z.infer<typeof ExtractStructuredTextSchema>;
 export type LocateObjectsInput = z.infer<typeof LocateObjectsSchema>;

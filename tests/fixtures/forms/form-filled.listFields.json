@@ -1,0 +1,32 @@
+[
+  {
+    "name": "user.name",
+    "kind": "text",
+    "readOnly": false,
+    "required": false,
+    "value": "Taro Yamada"
+  },
+  {
+    "name": "agree",
+    "kind": "checkbox",
+    "readOnly": false,
+    "required": false,
+    "value": true
+  },
+  {
+    "name": "plan",
+    "kind": "dropdown",
+    "readOnly": false,
+    "required": false,
+    "value": ["Pro"],
+    "options": ["Basic", "Pro"]
+  },
+  {
+    "name": "color",
+    "kind": "radio",
+    "readOnly": false,
+    "required": false,
+    "value": "blue",
+    "options": ["red", "blue"]
+  }
+]

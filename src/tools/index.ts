@@ -22,6 +22,7 @@ import { registerExtractTables } from './tier2/extract-tables.js';
 import { registerInspectAnnotations } from './tier2/inspect-annotations.js';
 import { registerInspectCatalog } from './tier2/inspect-catalog.js';
 import { registerInspectFonts } from './tier2/inspect-fonts.js';
+import { registerInspectForm } from './tier2/inspect-form.js';
 import { registerInspectSignatures } from './tier2/inspect-signatures.js';
 import { registerInspectStructParents } from './tier2/inspect-struct-parents.js';
 import { registerInspectStructure } from './tier2/inspect-structure.js';
@@ -167,6 +168,7 @@ export function registerAllTools(target: McpServer): void {
   registerInspectFonts(server);
   registerInspectAnnotations(server);
   registerInspectSignatures(server);
+  registerInspectForm(server);
   registerExtractTables(server);
   registerExtractStructuredText(server);
   registerLocateObjects(server);

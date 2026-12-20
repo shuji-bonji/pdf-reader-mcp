@@ -28,6 +28,7 @@ const EXPECTED = [
   'inspect_fonts',
   'inspect_annotations',
   'inspect_signatures',
+  'inspect_form',
   'inspect_tags',
   'inspect_struct_parents',
   'extract_tables',

@@ -22,7 +22,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 
 ## Features
 
-**19 tools** organized into three tiers:
+**20 tools** organized into three tiers:
 
 ### Tier 1: Basic Operations
 
@@ -48,6 +48,7 @@ While typical PDF MCP servers are thin wrappers for text extraction, this projec
 | `inspect_fonts`       | Font inventory (embedded/subset/type detection)                     |
 | `inspect_annotations` | Annotation listing (categorized by subtype), with each annotation's flags (`annotationFlags`, `annotationFlagNames`). Annotations hidden from the screen by their flags are listed too. `rect` is the annotation dictionary's `/Rect` as written in the file, ordered lower-left then upper-right (since 0.41.0; earlier versions returned the box pdf.js draws, e.g. 22×22 for a Text annotation without an appearance stream) |
 | `inspect_signatures`  | Digital signature field structure analysis, and signature widgets outside the form tree |
+| `inspect_form`        | Form field names, kinds, and values (in the shape a form-filling tool takes), with each widget's page and `/AS` |
 | `extract_structured_text` | Tagged PDF text in **logical content order** (ISO 32000-2 §14.8.2.5), each piece labelled with its structure type (`H1` / `P` / `Table` …). Resolves `/ActualText`, separates `/Alt` and list labels, keeps page-spanning elements whole. `includeBbox: true` adds **where each element is drawn** — one rectangle per page, in the form `add_annotation` takes |
 | `extract_tables`      | Tagged PDF `<Table>` subtree → Markdown table (preserves columns). A table continuing across a page break is ONE table (`pages` array) |
 | `locate_objects`      | Object number → page and rectangle, in the coordinate form [pdf-writer-mcp](https://github.com/shuji-bonji/pdf-writer-mcp) `add_annotation` takes. Bridges [pdf-verify-mcp](https://github.com/shuji-bonji/pdf-verify-mcp) `verify_integrity`'s "which objects changed" to "where they are". Each location names its `basis`: an annotation's own `/Rect` is exact, a content stream can only say "the whole page" |
@@ -201,6 +202,7 @@ read, and the counts that depended on the missing objects are `null`, not `0`:
 | Tool | Becomes `null` | When |
 | --- | --- | --- |
 | `inspect_signatures` | `totalFields`, `signedCount`, `unsignedCount`, `fields` | The table was rebuilt and `/AcroForm /Fields` or `/Kids` points to an object not in the file. `scope.signatureFields` is `failed` with `missingObjects` |
+| `inspect_form` | `totalFields`, `fields` | Same as `inspect_signatures`, and also when the key cannot be derived or the catalog cannot be read. `scope.formFields` is `failed` |
 | `inspect_structure` | `pageTree.totalPages` | The page tree could not be walked by either reader |
 | `inspect_fonts` | `fonts`, `totalFontCount`, `embeddedCount`, `subsetCount`, `pagesScanned` | The page tree could not be walked |
 
@@ -208,6 +210,12 @@ A missing reference counts only when the table was rebuilt: in a correctly writt
 reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is
 not a loss. Values read from an intact catalog stay as they are: `isTagged: false` means the
 catalog has no `/MarkInfo` / `/StructTreeRoot`.
+
+## Reading form fields (`inspect_form`, #83)
+
+`inspect_form` lists the terminal fields of the interactive form (ISO 32000-2 §12.7.4): the fully qualified name, the kind, the value, the default value, the options, the flags (`readOnly`, `required`, `noExport`), `/TU`, and each widget's page, object number and appearance state (`/AS`). Values have the shape a form-filling tool takes, so a value written by `pdf-writer-mcp`'s `fill_form` reads back the same: text as a string, a checkbox as `true` / `false`, a radio button as its `/Opt` export value (or the state name when there is no `/Opt`), and a choice field as an array of strings. Signature and push-button fields carry no value.
+
+This tool does not judge whether a field's value and its widgets' appearance states agree (ISO 32000-2 §12.7.5.2.3); it reports both. When the fields could not be looked for, `totalFields` and `fields` are `null` with the reason in `scope.formFields`. XFA data (`hasXfa: true`) is not read.
 
 ## Readable folders (required since 0.35.0)
 

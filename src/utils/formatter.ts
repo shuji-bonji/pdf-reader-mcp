@@ -11,6 +11,8 @@ import type {
   DocumentMetadataField,
   ExtractedTable,
   FontsAnalysis,
+  FormAnalysis,
+  FormFieldValue,
   NamedDestinationResolution,
   ObjectLocationResult,
   PageExtractability,
@@ -627,6 +629,57 @@ export function formatAnnotationsMarkdown(analysis: AnnotationsAnalysis): string
 /**
  * Format signatures analysis as Markdown.
  */
+/** inspect_form（SPEC-READER-INSPECT-FORM-001〜006） */
+export function formatFormMarkdown(analysis: FormAnalysis): string {
+  const lines: string[] = ['# Form Fields', ''];
+  // 🔴 探せなかったときは数を書かない（005）
+  if (analysis.totalFields === null || analysis.fields === null) {
+    lines.push('- **Total Fields**: not counted (the form field tree could not be read)');
+    if (analysis.note) lines.push('', `> ${analysis.note}`);
+    return lines.join('\n');
+  }
+  lines.push(`- **Total Fields**: ${analysis.totalFields}`);
+  lines.push(`- **XFA**: ${analysis.hasXfa ? 'Yes' : 'No'}`);
+  lines.push(`- **NeedAppearances**: ${analysis.needAppearances ? 'Yes' : 'No'}`);
+  if (analysis.totalFields === 0) {
+    lines.push('', 'No form fields found in this document.');
+  } else {
+    lines.push(
+      '',
+      '| Name | Kind | Value | Default | Options | Flags | Widgets (page / object / AS) |',
+    );
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const f of analysis.fields) {
+      const flags = f.flags
+        ? Object.entries(f.flags)
+            .filter(([, on]) => on)
+            .map(([k]) => k)
+            .join(', ')
+        : '';
+      const widgets = (f.widgets ?? [])
+        .map((w) => `${w.page ?? '-'} / ${w.objectNumber ?? '-'} / ${w.appearanceState ?? '-'}`)
+        .join('; ');
+      lines.push(
+        `| ${cell(f.name)} | ${f.kind} | ${cell(formValue(f.value))} | ${cell(formValue(f.defaultValue))} | ` +
+          `${cell((f.options ?? []).join(', '))} | ${flags} | ${widgets} |`,
+      );
+    }
+  }
+  if (analysis.note) lines.push('', `> ${analysis.note}`);
+  return lines.join('\n');
+}
+
+function formValue(value: FormFieldValue | undefined): string {
+  if (value === undefined) return '';
+  if (value === null) return '(none)';
+  if (Array.isArray(value)) return value.join(', ');
+  return String(value);
+}
+
+function cell(text: string): string {
+  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
 export function formatSignaturesMarkdown(analysis: SignaturesAnalysis): string {
   const lines: string[] = ['# Digital Signature Analysis', ''];
 

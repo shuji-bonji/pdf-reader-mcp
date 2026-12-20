@@ -22,7 +22,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 
 ## 機能
 
-**19 ツール** を 3 層構成で提供します。
+**20 ツール** を 3 層構成で提供します。
 
 ### Tier 1: 基本機能
 
@@ -48,6 +48,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）。注釈ごとに注釈フラグ（`annotationFlags`・`annotationFlagNames`）を返す。フラグで画面に描かない注釈も返す。`rect` はファイルに書かれた注釈辞書の `/Rect` を左下・右上の順に並べたもの（0.41.0 から。それまでは pdf.js が描く矩形で、外観ストリームの無い Text 注釈は 22×22 になっていた） |
 | `inspect_signatures`  | 電子署名フィールドの構造解析と、フォームの木の外にある署名のウィジェット |
+| `inspect_form`        | フォームのフィールドの名前・種類・値（フォームに書き込むツールに渡せる形）と、各ウィジェットのページと `/AS` |
 | `extract_structured_text` | Tagged PDF のテキストを**論理コンテンツ順**（ISO 32000-2 §14.8.2.5）で、構造タイプ（`H1` / `P` / `Table` …）のラベル付きで抽出。`/ActualText` を解決し、`/Alt`・箇条書き記号は本文と分離、ページ跨ぎ要素は 1 要素のまま。`includeBbox: true` で**各要素の描画位置**（ページごとに 1 矩形・`add_annotation` がそのまま取る形）を追加 |
 | `extract_tables`      | Tagged PDF の `<Table>` を Markdown テーブルとして抽出。ページを跨ぐ表は 1 つの表（`pages` 配列）として返す |
 | `locate_objects`      | オブジェクト番号 → ページ + 矩形。座標は [pdf-writer-mcp](https://github.com/shuji-bonji/pdf-writer-mcp) の `add_annotation` がそのまま受け取る形（PDF 座標系・左下原点・pt・正規化済み）。[pdf-verify-mcp](https://github.com/shuji-bonji/pdf-verify-mcp) の `verify_integrity` が返す「どのオブジェクトが変わったか」を「どこにあるか」に繋ぐ。各位置は根拠（`basis`）を明示する — 注釈自身の `/Rect` は正確、コンテンツストリームは「ページ全体」までしか言えない |
@@ -68,7 +69,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 
 `read_url` が返すのはテキストだけ。これは設計判断であり、今回それを暗黙から明文にした。
 取得したバイト列は抽出後に破棄する。保存すれば reader のツールがファイルシステムに
-書き込むことになり、本サーバの全 19 ツールが read-only（`readOnlyHint: true`）という
+書き込むことになり、本サーバの全 20 ツールが read-only（`readOnlyHint: true`）という
 不変条件が成り立たなくなるため。
 
 URL 上の PDF に `search_text` / `inspect_structure` / `extract_tables` / `render_page`
@@ -178,10 +179,17 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 | ツール | `null` になる項目 | 条件 |
 | --- | --- | --- |
 | `inspect_signatures` | `totalFields`・`signedCount`・`unsignedCount`・`fields` | 表を作り直して読み、`/AcroForm` の `/Fields` か `/Kids` が指すオブジェクトがファイルに無い。`scope.signatureFields` は `failed` で、`missingObjects` に番号を書く |
+| `inspect_form` | `totalFields`・`fields` | `inspect_signatures` と同じ条件と、鍵を導けない・カタログを読めないとき。`scope.formFields` は `failed` |
 | `inspect_structure` | `pageTree.totalPages` | どちらの読み手でもページの木を辿れなかった |
 | `inspect_fonts` | `fonts`・`totalFontCount`・`embeddedCount`・`subsetCount`・`pagesScanned` | ページの木を辿れなかった |
 
 参照先が無いことを「欠けた」と読むのは、表を作り直したときだけです。正しく書かれたファイルでは、定義されていないオブジェクトへの参照は null オブジェクトです（ISO 32000-2 §7.3.10）。読めたカタログから読んだ値は変えません。`isTagged: false` は、カタログに `/MarkInfo`・`/StructTreeRoot` が無いという意味です。
+
+## フォームのフィールドを読む（`inspect_form`、#83）
+
+`inspect_form` は、フォームの終端フィールド（ISO 32000-2 §12.7.4）を並べます。各フィールドについて、完全修飾名・種類・値・既定値・選択肢・フラグ（`readOnly`・`required`・`noExport`）・`/TU` と、各ウィジェットのページ・オブジェクト番号・外観の状態（`/AS`）を返します。値は、フォームに書き込むツールに渡せる形で返すので、`pdf-writer-mcp` の `fill_form` で書いた値は同じ形で読めます。テキストは文字列、チェックボックスは `true`・`false`、ラジオボタンは `/Opt` の書き出し値（`/Opt` が無ければ状態の名前）、選択は文字列の配列です。署名とプッシュボタンには値を置きません。
+
+フィールドの値とウィジェットの外観の状態が合っているか（ISO 32000-2 §12.7.5.2.3）は判定せず、両方を返します。フィールドを探せなかったときは、`totalFields`・`fields` を `null` にし、理由を `scope.formFields` に書きます。XFA のデータ（`hasXfa: true`）は読みません。
 
 ## 読めるフォルダー（0.35.0 から必須）
 
