@@ -662,7 +662,20 @@ export interface SignaturesAnalysis {
   signedCount: number;
   unsignedCount: number;
   fields: SignatureFieldInfo[];
+  /**
+   * ページの `/Annots` にある `/FT /Sig` のウィジェットのうち、`/AcroForm` の `/Fields` から
+   * 届かないもの（SPEC-READER-INSPECT-SIGNATURES-002）。`totalFields` などには数えない。
+   */
+  signaturesOutsideForm: SignatureOutsideFormInfo[];
   note: string;
+}
+
+/** フォームの木の外にある署名のウィジェット（SPEC-READER-INSPECT-SIGNATURES-002） */
+export interface SignatureOutsideFormInfo extends SignatureFieldInfo {
+  /** 1 始まりのページ番号 */
+  page: number;
+  /** 注釈のオブジェクト番号（`/Annots` に直接書かれた注釈は null） */
+  objectNumber: number | null;
 }
 
 // ─── Tier 3: Validation & Analysis ──────────────────────

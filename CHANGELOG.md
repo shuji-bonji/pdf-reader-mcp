@@ -5,13 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.43.0] - 2026-12-20
 
 Added `SPEC-READER-COMMON-ERRORS-014` to `-016`. OpenSpec change `two-stage-size-limit`
 (pdf-agent-stack#74, spec PR #119).
 
 ### Added
 
+- **`inspect_signatures` lists signature widgets outside the form tree** (#122,
+  `SPEC-READER-INSPECT-SIGNATURES-002` and `-003`, OpenSpec change `signatures-outside-form`, spec PR #124).
+  - Before: only the fields reachable from `/AcroForm /Fields` (ISO 32000-2 §12.7.3) were read. A
+    signed document whose catalog has no `/AcroForm` got `totalFields: 0` and the note "No AcroForm
+    found in the document.", while pdf-writer-mcp and pdf-verify-mcp count its signature.
+  - Now `/FT /Sig` widgets in the pages' `/Annots` (own or inherited `/FT`) that the form tree
+    does not reach are listed in the new `signaturesOutsideForm` (the field items plus `page` and
+    `objectNumber`), and the note gives their number. `totalFields`, `signedCount` and
+    `unsignedCount` still count only the form fields. Only the page tree and `/Annots` are read,
+    so the tool still reads in parts; a signature dictionary on no page is still left to
+    pdf-verify-mcp's `verify_signatures`.
 - **`allowLargeFile` reads a file over the size limit in one call, up to a ceiling** (014, 015).
   - Before: a local file over `PDF_READER_MAX_FILE_SIZE_MB` (default 200 MiB) could be read by a
     read that loads the whole file or parses every object only after changing the configuration

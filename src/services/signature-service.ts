@@ -21,9 +21,18 @@
  * S2 の構造木で 2 度踏んだ形である）。
  */
 
-import { asArray, asDict, get, nameOf, refKey, resolved, textOf } from '@normativepdf/recover';
-import type { CosDict, PdfDocument } from 'normativepdf';
-import type { SignatureFieldInfo, SignaturesAnalysis } from '../types.js';
+import {
+  asArray,
+  asDict,
+  asRef,
+  get,
+  nameOf,
+  refKey,
+  resolved,
+  textOf,
+} from '@normativepdf/recover';
+import { type CosDict, type CosObject, type PdfDocument, readPageTree } from 'normativepdf';
+import type { SignatureFieldInfo, SignatureOutsideFormInfo, SignaturesAnalysis } from '../types.js';
 import { lockedOut, openPdf, readCatalog } from './recover-service.js';
 
 /**
@@ -38,6 +47,8 @@ const MAX_FIELD_DEPTH = 64;
 /** 走査中の 1 フィールド。`name` は §12.7.4.2 の完全修飾名。 */
 interface WalkedField {
   dict: CosDict;
+  /** 間接参照で届いたときの参照の鍵（`refKey`）。木の外の署名を見分けるのに使う（002） */
+  ref: string | null;
   /** 祖先の `/T` を `.` で繋いだ名前（pdf-lib の `getFullyQualifiedName` と同じ）。 */
   name: string | null;
 }
@@ -58,6 +69,7 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
       signedCount: 0,
       unsignedCount: 0,
       fields: [],
+      signaturesOutsideForm: [],
       note:
         'The document is encrypted and the key could not be derived from the empty user ' +
         'password (ISO 32000-2 §7.6.4.3.2), so the catalogue could not be read and no ' +
@@ -73,6 +85,7 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
       signedCount: 0,
       unsignedCount: 0,
       fields: [],
+      signaturesOutsideForm: [],
       note:
         "The document catalog (the dictionary the trailer's /Root points to, ISO 32000-2 §7.7.2) " +
         'could not be read, so no signature field could be looked for. ' +
@@ -80,74 +93,172 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
     };
   }
   const acroForm = asDict(await resolved(doc, get(catalog, 'AcroForm')));
-
-  if (!acroForm) {
-    return {
-      totalFields: 0,
-      signedCount: 0,
-      unsignedCount: 0,
-      fields: [],
-      note: 'No AcroForm found in the document.',
-    };
-  }
+  const walked = acroForm ? await walkFields(doc, acroForm) : [];
 
   const fields: SignatureFieldInfo[] = [];
-  for (const walked of await walkFields(doc, acroForm)) {
+  for (const field of walked) {
     // Signature fields only (ISO 32000-2 §12.7.5.5: FT shall be Sig).
     // 🔴 `/FT` は継承する属性だが、pdf-lib 版はこの辞書のものしか見ていなかった。
     // 継承を足すと拾う件数が変わるので、撤去の A/B に別の変更が混ざる。
     // そこは変えていない —— 継承を読むかは S4 のあとの別の問いである。
-    if (nameOf(await resolved(doc, get(walked.dict, 'FT'))) !== 'Sig') continue;
-
-    const vObj = get(walked.dict, 'V');
-    let isSigned = false;
-    let signerName: string | null = null;
-    let reason: string | null = null;
-    let location: string | null = null;
-    let contactInfo: string | null = null;
-    let signingTime: string | null = null;
-    let filter: string | null = null;
-    let subFilter: string | null = null;
-
-    // If V exists, the field has been signed
-    if (vObj !== undefined) {
-      isSigned = true;
-      const sigDict = asDict(await resolved(doc, vObj));
-      if (sigDict) {
-        // 🔴 pdf-lib 版はここで参照を解決していなかった（`dict.get`）。
-        // 署名辞書の中の文字列が間接参照で書かれている文書では null になる。
-        // そこは変えていない。
-        signerName = directText(sigDict, 'Name');
-        reason = directText(sigDict, 'Reason');
-        location = directText(sigDict, 'Location');
-        contactInfo = directText(sigDict, 'ContactInfo');
-        signingTime = directText(sigDict, 'M');
-        filter = nameOf(await resolved(doc, get(sigDict, 'Filter')));
-        subFilter = nameOf(await resolved(doc, get(sigDict, 'SubFilter')));
-      }
-    }
-
-    fields.push({
-      fieldName: walked.name ?? '(unnamed)',
-      isSigned,
-      signerName,
-      reason,
-      location,
-      contactInfo,
-      signingTime,
-      filter,
-      subFilter,
-    });
+    if (nameOf(await resolved(doc, get(field.dict, 'FT'))) !== 'Sig') continue;
+    fields.push(await describeField(doc, field.dict, field.name ?? '(unnamed)'));
   }
 
+  // 🔴 フォームの木から届かない署名も報告する（SPEC-READER-INSPECT-SIGNATURES-002・#122）。
+  //    0.43.0 までは /AcroForm の無い署名付きの文書を「No AcroForm found」とだけ答え、
+  //    writer・verify が 1 と数える署名を、署名の無い文書のように見せていた
+  const reachable = new Set<string>();
+  for (const field of walked) if (field.ref) reachable.add(field.ref);
+  const outside = await signaturesOutsideForm(doc, reachable);
+
   const signedCount = fields.filter((f) => f.isSigned).length;
+  const base = acroForm
+    ? 'Cryptographic signature verification is not performed. Only field structure is inspected.'
+    : 'No AcroForm found in the document.';
   return {
     totalFields: fields.length,
     signedCount,
     unsignedCount: fields.length - signedCount,
     fields,
-    note: 'Cryptographic signature verification is not performed. Only field structure is inspected.',
+    signaturesOutsideForm: outside,
+    note:
+      outside.length === 0
+        ? base
+        : `${base} ${outsideNote(outside.length, acroForm !== undefined && acroForm !== null)}`,
   };
+}
+
+/** 木の外の署名があることを書く文（SPEC-READER-INSPECT-SIGNATURES-003） */
+function outsideNote(count: number, hasAcroForm: boolean): string {
+  const what = `${count} signature widget${count === 1 ? '' : 's'} (/FT /Sig) on the pages`;
+  const where = hasAcroForm
+    ? 'cannot be reached from /AcroForm /Fields'
+    : 'exist although the catalog has no /AcroForm';
+  return (
+    `However, ${what} ${where} (ISO 32000-2 §12.7.3), so they are not fields of the interactive ` +
+    'form and are not counted in totalFields. They are listed in signaturesOutsideForm. ' +
+    'This is not a document without signatures. Cryptographic signature verification is not performed.'
+  );
+}
+
+/** 署名フィールド（または木の外のウィジェット）の 1 項目を読む */
+async function describeField(
+  doc: PdfDocument,
+  dict: CosDict,
+  fieldName: string,
+): Promise<SignatureFieldInfo> {
+  const vObj = get(dict, 'V');
+  let isSigned = false;
+  let signerName: string | null = null;
+  let reason: string | null = null;
+  let location: string | null = null;
+  let contactInfo: string | null = null;
+  let signingTime: string | null = null;
+  let filter: string | null = null;
+  let subFilter: string | null = null;
+
+  // If V exists, the field has been signed
+  if (vObj !== undefined) {
+    isSigned = true;
+    const sigDict = asDict(await resolved(doc, vObj));
+    if (sigDict) {
+      // 🔴 pdf-lib 版はここで参照を解決していなかった（`dict.get`）。
+      // 署名辞書の中の文字列が間接参照で書かれている文書では null になる。
+      // そこは変えていない。
+      signerName = directText(sigDict, 'Name');
+      reason = directText(sigDict, 'Reason');
+      location = directText(sigDict, 'Location');
+      contactInfo = directText(sigDict, 'ContactInfo');
+      signingTime = directText(sigDict, 'M');
+      filter = nameOf(await resolved(doc, get(sigDict, 'Filter')));
+      subFilter = nameOf(await resolved(doc, get(sigDict, 'SubFilter')));
+    }
+  }
+
+  return {
+    fieldName,
+    isSigned,
+    signerName,
+    reason,
+    location,
+    contactInfo,
+    signingTime,
+    filter,
+    subFilter,
+  };
+}
+
+/**
+ * 各ページの `/Annots` から、`/FT` が `Sig`（自身か `/Parent` の祖先の値）のウィジェットで、
+ * フォームの木（`reachable`）から届かないものを集める（SPEC-READER-INSPECT-SIGNATURES-002）。
+ *
+ * 読むのはページの木と `/Annots` だけで、全オブジェクトは走査しない（範囲ごとの読みのまま）。
+ * どのページにも付いていない署名辞書は拾わない —— それは verify の `verify_signatures` の範囲。
+ * `/Parent` をたどる深さと循環は `walkFields` と同じく見張る。
+ */
+async function signaturesOutsideForm(
+  doc: PdfDocument,
+  reachable: ReadonlySet<string>,
+): Promise<SignatureOutsideFormInfo[]> {
+  const tree = await readPageTree(doc).catch(() => null);
+  if (!tree) return [];
+  const out: SignatureOutsideFormInfo[] = [];
+  const listed = new Set<string>();
+  for (const page of tree.pages) {
+    const annots = asArray(await resolved(doc, get(page.dict, 'Annots')).catch(() => null));
+    if (!annots) continue;
+    for (const entry of annots.items) {
+      const ref = asRef(entry);
+      const key = ref ? refKey(ref) : null;
+      if (key && (reachable.has(key) || listed.has(key))) continue;
+      const dict = asDict(await resolved(doc, entry).catch(() => null));
+      if (!dict || nameOf(await resolved(doc, get(dict, 'Subtype'))) !== 'Widget') continue;
+      const chain = await parentChain(doc, dict);
+      if (chain.refs.some((r) => reachable.has(r))) continue;
+      if (chain.fieldType !== 'Sig') continue;
+      if (key) listed.add(key);
+      // ウィジェットが端末フィールドと別の辞書のとき（§12.7.4.1 の /Kids の形）、/V は端末フィールドにある
+      const info = await describeField(doc, chain.field ?? dict, chain.name ?? '(unnamed)');
+      out.push({ ...info, page: page.index + 1, objectNumber: ref ? ref.objectNumber : null });
+    }
+  }
+  return out;
+}
+
+/** ウィジェットから `/Parent` をたどり、祖先の参照・継承した `/FT`・完全修飾名を返す */
+async function parentChain(
+  doc: PdfDocument,
+  widget: CosDict,
+): Promise<{
+  refs: string[];
+  fieldType: string | null;
+  name: string | null;
+  field: CosDict | null;
+}> {
+  const refs: string[] = [];
+  let field: CosDict | null = null;
+  const names: string[] = [];
+  let fieldType: string | null = null;
+  let current: CosDict | null = widget;
+  for (let depth = 0; current && depth <= MAX_FIELD_DEPTH; depth++) {
+    fieldType ??= nameOf(await resolved(doc, get(current, 'FT')));
+    const partial = textOf(await resolved(doc, get(current, 'T')));
+    if (partial !== null) {
+      names.unshift(partial);
+      field ??= current;
+    }
+    const parent: CosObject | undefined = get(current, 'Parent');
+    const parentRef = parent ? asRef(parent) : null;
+    if (!parent) break;
+    if (parentRef) {
+      const key = refKey(parentRef);
+      if (refs.includes(key)) break;
+      refs.push(key);
+    }
+    current = asDict(await resolved(doc, parent).catch(() => null));
+  }
+  return { refs, fieldType, name: names.length > 0 ? names.join('.') : null, field };
 }
 
 /**
@@ -175,7 +286,7 @@ async function walkFields(doc: PdfDocument, acroForm: CosDict): Promise<WalkedFi
     // 「見張りが効いている」と読めてしまう）。
     const seen = new Set<string>();
     if (entry.kind === 'ref') seen.add(refKey(entry));
-    await descend(doc, dict, null, seen, 0, out);
+    await descend(doc, dict, entry.kind === 'ref' ? refKey(entry) : null, null, seen, 0, out);
   }
   return out;
 }
@@ -183,6 +294,7 @@ async function walkFields(doc: PdfDocument, acroForm: CosDict): Promise<WalkedFi
 async function descend(
   doc: PdfDocument,
   dict: CosDict,
+  ref: string | null,
   parentName: string | null,
   /** この枝で通った参照番号。**枝ごと**に見張るので、非循環の文書では出力が変わらない。 */
   ancestors: ReadonlySet<string>,
@@ -194,7 +306,7 @@ async function descend(
   const partial = textOf(await resolved(doc, get(dict, 'T')));
   // pdf-lib の `getFullyQualifiedName()`: 親があれば `親.自分`、無ければ自分の `/T`。
   const name = parentName === null ? partial : `${parentName}.${partial}`;
-  out.push({ dict, name });
+  out.push({ dict, ref, name });
 
   const kids = asArray(await resolved(doc, get(dict, 'Kids')));
   if (!kids) return;
@@ -219,7 +331,7 @@ async function descend(
     if (!kidDict) continue;
     const next = new Set(ancestors);
     next.add(key);
-    await descend(doc, kidDict, name, next, depth + 1, out);
+    await descend(doc, kidDict, key, name, next, depth + 1, out);
   }
 }
 

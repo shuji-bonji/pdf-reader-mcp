@@ -625,8 +625,19 @@ export function formatSignaturesMarkdown(analysis: SignaturesAnalysis): string {
   lines.push(`- **Signed**: ${analysis.signedCount}`);
   lines.push(`- **Unsigned**: ${analysis.unsignedCount}`);
 
+  const outside = analysis.signaturesOutsideForm ?? [];
+  if (outside.length > 0) {
+    lines.push(`- **Signature Widgets Outside the Form**: ${outside.length}`);
+  }
+
   if (analysis.totalFields === 0) {
-    lines.push('', 'No signature fields found in this document.');
+    lines.push(
+      '',
+      outside.length === 0
+        ? 'No signature fields found in this document.'
+        : 'No signature fields found in the interactive form of this document.',
+    );
+    pushOutsideForm(lines, outside);
     lines.push('', `> ${analysis.note}`);
     return lines.join('\n');
   }
@@ -644,9 +655,29 @@ export function formatSignaturesMarkdown(analysis: SignaturesAnalysis): string {
     lines.push('');
   }
 
+  pushOutsideForm(lines, outside);
+  if (outside.length > 0) lines.push('');
   lines.push(`> ${analysis.note}`);
 
   return lines.join('\n');
+}
+
+/** フォームの木の外の署名のウィジェット（SPEC-READER-INSPECT-SIGNATURES-002） */
+function pushOutsideForm(
+  lines: string[],
+  outside: SignaturesAnalysis['signaturesOutsideForm'],
+): void {
+  if (outside.length === 0) return;
+  lines.push('', '## Signature Widgets Outside the Form (signaturesOutsideForm)', '');
+  for (const widget of outside) {
+    const object = widget.objectNumber === null ? 'direct object' : `object ${widget.objectNumber}`;
+    lines.push(`### ${widget.fieldName} (page ${widget.page}, ${object})`, '');
+    lines.push(`- **Signed**: ${widget.isSigned ? 'Yes' : 'No'}`);
+    if (widget.signerName) lines.push(`- **Signer**: ${widget.signerName}`);
+    if (widget.signingTime) lines.push(`- **Signing Time**: ${widget.signingTime}`);
+    if (widget.filter) lines.push(`- **Filter**: ${widget.filter}`);
+    if (widget.subFilter) lines.push(`- **SubFilter**: ${widget.subFilter}`);
+  }
 }
 
 // ─── Internal helpers ────────────────────────────────────

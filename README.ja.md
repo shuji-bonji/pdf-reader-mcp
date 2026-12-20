@@ -47,7 +47,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | `inspect_struct_parents` | 構造の親ツリー（`/ParentTree`。ISO 32000-2 §14.7.5.4）の形と、`StructParents`・`StructParent` の鍵を持つページ・注釈・XObject の数、そのうち鍵が親ツリーに無い数を返します。数だけを返し、判定はしません。タグ付きの PDF を編集した後に使います。`inspect_tags` は構造木を上から歩くので、親ツリーの項目が消えても数が変わりません。どのページからも届かないオブジェクトは数えません（`scope` に書きます） |
 | `inspect_fonts`       | フォント一覧（埋め込み/サブセット/Type判定）             |
 | `inspect_annotations` | 注釈一覧（タイプ別分類）。注釈ごとに注釈フラグ（`annotationFlags`・`annotationFlagNames`）を返す。フラグで画面に描かない注釈も返す。`rect` はファイルに書かれた注釈辞書の `/Rect` を左下・右上の順に並べたもの（0.41.0 から。それまでは pdf.js が描く矩形で、外観ストリームの無い Text 注釈は 22×22 になっていた） |
-| `inspect_signatures`  | 電子署名フィールドの構造解析                             |
+| `inspect_signatures`  | 電子署名フィールドの構造解析と、フォームの木の外にある署名のウィジェット |
 | `extract_structured_text` | Tagged PDF のテキストを**論理コンテンツ順**（ISO 32000-2 §14.8.2.5）で、構造タイプ（`H1` / `P` / `Table` …）のラベル付きで抽出。`/ActualText` を解決し、`/Alt`・箇条書き記号は本文と分離、ページ跨ぎ要素は 1 要素のまま。`includeBbox: true` で**各要素の描画位置**（ページごとに 1 矩形・`add_annotation` がそのまま取る形）を追加 |
 | `extract_tables`      | Tagged PDF の `<Table>` を Markdown テーブルとして抽出。ページを跨ぐ表は 1 つの表（`pages` 配列）として返す |
 | `locate_objects`      | オブジェクト番号 → ページ + 矩形。座標は [pdf-writer-mcp](https://github.com/shuji-bonji/pdf-writer-mcp) の `add_annotation` がそのまま受け取る形（PDF 座標系・左下原点・pt・正規化済み）。[pdf-verify-mcp](https://github.com/shuji-bonji/pdf-verify-mcp) の `verify_integrity` が返す「どのオブジェクトが変わったか」を「どこにあるか」に繋ぐ。各位置は根拠（`basis`）を明示する — 注釈自身の `/Rect` は正確、コンテンツストリームは「ページ全体」までしか言えない |
