@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Tool counts in the plugin description and the README.** `.claude-plugin/plugin.json`
+  said the server has 19 tools and that the other 17 tools work without `@hyzyla/pdfium`;
+  the README (English and Japanese) said the other 17 tools can be used on a downloaded
+  copy of a URL's PDF. The server has 20 tools, and the
+  19 tools other than `read_url` (or other than `render_page`) all take a local file.
+  Only the text changed; no tool behaves differently.
+
 ## [0.46.0] - 2026-12-21
 
 Added `SPEC-READER-INSPECT-ANNOTATIONS-005` to `008` and modified `SPEC-READER-INSPECT-FORM-003`.
