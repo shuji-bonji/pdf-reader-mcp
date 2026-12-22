@@ -33,7 +33,7 @@ PDF 内部構造解析に特化した MCP (Model Context Protocol) サーバー�
 | `read_text`      | テキスト抽出（Y座標ベースの読み順保持。`splitColumns: 2 \| 3` で **タグなし** 多カラム PDF、`compactWhitespace` で 帳票 の U+3000 連続空白を畳み込み）。`/ActualText` 置換（§14.9.4。構造要素・`Span` マーク付きコンテンツの両経路）を解決。`pages` を渡すと、構造要素の置換を範囲のページの分だけ親ツリー（§14.7.5.4）から引く。親ツリーから引いたか、構造木全体を歩いたかは `scope.actualText` に書く（0.42.0 から）。ページごとに**テキスト抽出可能性**（§9.10.1）を併記するので、空の結果が「空のページ」と取り違えられない。**論理順**が要るタグ付き PDF の本文は `extract_structured_text` を推奨 |
 | `search_text`    | 全文検索（前後コンテキスト付き）。`read_text` と同じテキスト（`/ActualText` 解決済み）を検索するため、ヒット＝読み手に見えている語（位置合わせできなかったページがあれば `note` で名指し） |
 | `read_images`    | 埋め込み画像 XObject を **PNG / JPEG ファイル**として抽出し、MCP の image コンテンツブロックで返す（視覚モデルがそのまま読める）。`maxWidth` / `maxHeight` で面積平均による縮小。応答にはバイト予算があり、返さなかった画像は理由付きで名指しする |
-| `read_url`       | リモート PDF を取得して**テキストだけ**を返す。取得したバイト列は保存しない。URL 上の PDF に他の 17 ツールを使うには、先にローカルへダウンロードしてそのパスを渡す（「read_url と read-only の境界」参照） |
+| `read_url`       | リモート PDF を取得して**テキストだけ**を返す。取得したバイト列は保存しない。URL 上の PDF に他の 19 ツールを使うには、先にローカルへダウンロードしてそのパスを渡す（「read_url と read-only の境界」参照） |
 | `render_page`    | ページを **PNG/JPEG** にラスタライズ（PDFium の WASM 版・optionalDependencies の `@hyzyla/pdfium`）。テキスト抽出可能性が `no_text_layer` / `not_extractable` のときの次の一手。ベクタ図形・フォーム込みでページ全体を描く |
 | `summarize`      | 全体概要レポート（メタデータ + テキスト + 画像数 + 文書全体のテキスト抽出可能性） |
 
@@ -120,7 +120,7 @@ render_page({ filePath: "/path/to/scan.pdf", pages: "1-3", format: "jpeg" })
 描画エンジンは **PDFium の WebAssembly 版**（`@hyzyla/pdfium`・optionalDependencies）。
 WASM はどのプラットフォームでも同じバイト列なので、`npx` で入る公開版の挙動が環境に
 よらない — ネイティブアドオンを使わない理由がそのまま満たせる。未インストールなら
-`render_page` はインストール方法を返し、他の 17 ツールは通常どおり動く。
+`render_page` はインストール方法を返し、他の 19 ツールは通常どおり動く。
 PDFium（BSD-3-Clause）はテキスト読み取りに使っている pdf.js とは別エンジンであり、
 その旨は description に明記してある（エンジン間の描画差をファイルの性質と
 取り違えないため）。
