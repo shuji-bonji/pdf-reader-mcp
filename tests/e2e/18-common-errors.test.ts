@@ -33,7 +33,7 @@ afterAll(() => {
 const TOP_LEVEL = new Set(['error', 'code', 'retryable', 'hint', 'next_actions', 'detail']);
 const JAPANESE = /[぀-ヿ㐀-鿿]/;
 
-/** ファイルを 1 つ（compare_structure は 2 つ）受け取る 17 ツールと、呼ぶのに要る引数 */
+/** ファイルを 1 つ（compare_structure は 2 つ）受け取る 19 ツールのうち、inspect_form・inspect_struct_parents を除く 17 ツールと、呼ぶのに要る引数 */
 const FILE_TOOLS: Record<string, (p: string) => Record<string, unknown>> = {
   get_page_count: (p) => ({ filePath: p }),
   get_metadata: (p) => ({ filePath: p }),
@@ -54,9 +54,22 @@ const FILE_TOOLS: Record<string, (p: string) => Record<string, unknown>> = {
   compare_structure: (p) => ({ filePath1: p, filePath2: p }),
 };
 
+/** 途中で切れたファイルを、相互参照表を作り直して読む 2 ツール（SPEC-READER-COMMON-ERRORS-017） */
+const READ_CUT_FILE_TOOLS: Record<string, (p: string) => Record<string, unknown>> = {
+  inspect_form: (p) => ({ filePath: p, responseFormat: 'json' }),
+  inspect_struct_parents: (p) => ({ filePath: p, responseFormat: 'json' }),
+};
+
 let client: Client;
 let dir: string;
-const files = { missing: '', empty: '', notPdf: '', truncated: '', encrypted: '' };
+const files = {
+  missing: '',
+  empty: '',
+  notPdf: '',
+  truncated: '',
+  cutAfterCatalog: '',
+  encrypted: '',
+};
 let http: Server;
 let origin = '';
 
@@ -113,6 +126,27 @@ beforeAll(async () => {
   const good = readFileSync(FIXTURES.simple);
   // 先頭 3 分の 1: %PDF- はあるが、%%EOF も startxref も無い（§7.5.5）
   writeFileSync(files.truncated, good.subarray(0, Math.floor(good.length / 3)));
+  // カタログ・ページツリー・ページの後で切れたファイル（相互参照表・トレーラー・startxref が無い）
+  files.cutAfterCatalog = join(dir, 'cut-after-catalog.pdf');
+  writeFileSync(
+    files.cutAfterCatalog,
+    [
+      '%PDF-1.7',
+      '1 0 obj',
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      'endobj',
+      '2 0 obj',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      'endobj',
+      '3 0 obj',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>',
+      'endobj',
+      '4 0 obj',
+      '<< /Length 100 >>',
+      'stream',
+      'BT /F1 1',
+    ].join('\n'),
+  );
   writeFileSync(files.encrypted, Buffer.from(HALVES_SPECIMENS.failOk.base64, 'base64'));
 
   const server = new McpServer({ name: 'common-errors-test', version: '0' });
@@ -190,6 +224,47 @@ describe('18 - common-errors', () => {
       expect(got).toEqual(expected);
     });
   }
+
+  it('SPEC-READER-COMMON-ERRORS-003 0 バイトと PDF でないファイルは inspect_form と inspect_struct_parents も INVALID_PDF', async () => {
+    const got: Record<string, string> = {};
+    for (const kind of ['empty', 'notPdf'] as const) {
+      for (const [tool, args] of Object.entries(READ_CUT_FILE_TOOLS)) {
+        const res = await call(tool, args(files[kind]));
+        got[`${kind} ${tool}`] = res.isError
+          ? `${res.body?.code} / ${/finding about the file, not a failure of this server/.test(res.body?.hint ?? '') ? 'hint ok' : `hint: ${res.body?.hint}`}`
+          : 'not an error';
+      }
+    }
+    expect(got).toEqual({
+      'empty inspect_form': 'INVALID_PDF / hint ok',
+      'empty inspect_struct_parents': 'INVALID_PDF / hint ok',
+      'notPdf inspect_form': 'INVALID_PDF / hint ok',
+      'notPdf inspect_struct_parents': 'INVALID_PDF / hint ok',
+    });
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-017 カタログより前で切れた PDF', async () => {
+    const got: Record<string, string> = {};
+    for (const [tool, args] of Object.entries(READ_CUT_FILE_TOOLS)) {
+      const res = await call(tool, args(files.truncated));
+      got[tool] = res.isError ? `${res.body?.code}` : 'not an error';
+    }
+    expect(got).toEqual({ inspect_form: 'INVALID_PDF', inspect_struct_parents: 'INVALID_PDF' });
+  });
+
+  it('SPEC-READER-COMMON-ERRORS-017 カタログより後で切れた PDF', async () => {
+    const form = await call(
+      'inspect_form',
+      READ_CUT_FILE_TOOLS.inspect_form(files.cutAfterCatalog),
+    );
+    expect(form.isError).toBe(false);
+    expect(form.body?.scope?.formFields?.status).toBe('read');
+    const parents = await call(
+      'inspect_struct_parents',
+      READ_CUT_FILE_TOOLS.inspect_struct_parents(files.cutAfterCatalog),
+    );
+    expect(parents.isError).toBe(false);
+  });
 
   it('SPEC-READER-COMMON-ERRORS-004 引数の誤りは再試行できる', async () => {
     const res = await call('get_page_count', { filePath: '/no-such-root/file.pdf' });

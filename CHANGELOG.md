@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Modified `SPEC-READER-COMMON-ERRORS-003` and added `017`. OpenSpec change `file-tools-invalid-pdf`.
+
+### Fixed
+
+- **The common-errors spec counted 17 tools that take a file; there are 19.** The
+  requirement that unreadable files return `INVALID_PDF` was written before
+  `inspect_struct_parents` (0.36.0) and `inspect_form` (0.45.0), and its acceptance test
+  did not call them. Both return `INVALID_PDF` for a 0-byte file and for a file that is not
+  a PDF, and the spec and the test now say so. For a file cut short they rebuild the
+  cross-reference table: when the catalog can be read from it they return a result
+  (`inspect_form` reports what it read in `scope.formFields`, as its own spec requires),
+  and when it cannot they return `INVALID_PDF`. The spec now names them as the exception.
+  No tool behaves differently.
+- **What is still missing:** `inspect_struct_parents` does not say in its response that
+  it counted over a rebuilt cross-reference table of a file cut short.
+
 ## [0.46.1] - 2026-12-24
 
 ### Fixed

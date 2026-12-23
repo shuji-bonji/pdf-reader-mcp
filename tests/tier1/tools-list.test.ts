@@ -11,7 +11,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerAllTools } from '../../src/tools/index.js';
 
-/** SPEC-READER-TOOLS-LIST-003 が列挙する 19 ツール。 */
+/** SPEC-READER-TOOLS-LIST-003 が列挙する 20 ツール。 */
 const EXPECTED = [
   // 基本
   'read_text',
