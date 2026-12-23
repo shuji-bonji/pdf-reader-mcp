@@ -6,7 +6,7 @@
 - [x] 1.2 ADDED 002（extract_structured_text・extract_tables は 1 つの marked-content の中のすべての行を返す）
 - [x] 1.3 ADDED 003（includeBbox の矩形は行の最後の項目も覆う）
 - [x] 1.4 ADDED 004（/ActualText の置き換えの中の項目は、行の最後でも置き換えの文字だけを返す）
-- [ ] 1.5 承認のコミット（`approved`・`pr`）
+- [x] 1.5 承認のコミット（`approved`・`pr`）
 
 ## 2. 実装
 
@@ -18,4 +18,4 @@
 
 ## 3. 取り込み
 
-- [ ] 3.1 承認の後に `openspec archive line-end-text`
+- [x] 3.1 承認の後に `openspec archive line-end-text`
