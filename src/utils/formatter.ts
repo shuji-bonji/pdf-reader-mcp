@@ -359,6 +359,15 @@ export function formatStructParentsMarkdown(report: StructParentsReport): string
     lines.push('- **Structure tree root**: none', '', `> ${report.note ?? ''}`);
     return lines.join('\n');
   }
+  const outcome = report.scope.structParents;
+  if (outcome.status === 'failed') {
+    lines.push('- **Structure tree root**: present', '- **Counts**: not counted');
+    if (outcome.missingObjects?.length) {
+      lines.push(`- **Objects not in the file**: ${outcome.missingObjects.join(', ')}`);
+    }
+    lines.push('', `> ${report.note ?? outcome.reason}`);
+    return lines.join('\n');
+  }
   const tree = report.parentTree;
   const holders = report.holders;
   lines.push('- **Structure tree root**: present');

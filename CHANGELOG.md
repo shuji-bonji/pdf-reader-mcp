@@ -5,9 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.47.0] - 2026-12-24
 
 Modified `SPEC-READER-COMMON-ERRORS-003` and added `017`. OpenSpec change `file-tools-invalid-pdf`.
+Added `SPEC-READER-INSPECT-STRUCT-PARENTS-007` and `008`. OpenSpec change
+`struct-parents-missing-objects` (spec PR #139, #138).
+
+### Changed
+
+- **`inspect_struct_parents` no longer counts over objects that are not in a file cut short**
+  (#138). It rebuilds the cross-reference table of such a file and walks the page tree, each
+  page's `/Annots`, the XObjects in page resources and the parent tree's `/Kids`. When one of
+  those points to an object the file does not have, the counts (`parentTree`, `holders`,
+  `keysHeldByMoreThanOneObject`) are now `null`, `examples` is `[]`, and the new
+  `scope.structParents` is `{ status: "failed", code: "INVALID_PDF", reason, missingObjects }`.
+  The `note` says this is not a document without those links. In 0.46.1 the same file
+  answered `holders.annotations.withStructParent: 0` for an annotation that had been cut away,
+  which could not be told from an annotation with no key.
+- `scope.structParents` is `{ status: "read" }` otherwise, and `failed` with `ENCRYPTED_PDF`
+  or `INVALID_PDF` when the structure tree could not be read. `inspect_form` and
+  `inspect_signatures` already answered this way (`scope.formFields`, `scope.signatureFields`).
+- **Still not reported:** the tool does not say that it read a rebuilt cross-reference table
+  when nothing it walks is missing, and it does not walk `/Contents`, the values of the parent
+  tree's `/Nums`, or objects no page refers to.
 
 ### Fixed
 
@@ -20,8 +40,6 @@ Modified `SPEC-READER-COMMON-ERRORS-003` and added `017`. OpenSpec change `file-
   (`inspect_form` reports what it read in `scope.formFields`, as its own spec requires),
   and when it cannot they return `INVALID_PDF`. The spec now names them as the exception.
   No tool behaves differently.
-- **What is still missing:** `inspect_struct_parents` does not say in its response that
-  it counted over a rebuilt cross-reference table of a file cut short.
 
 ## [0.46.1] - 2026-12-24
 

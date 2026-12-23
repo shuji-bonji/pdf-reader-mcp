@@ -518,9 +518,23 @@ export interface StructParentsReport {
   };
   keysHeldByMoreThanOneObject: number | null;
   examples: StructParentsExample[];
-  scope: { walked: string[]; notWalked: string[]; pagesWalked: number | null };
+  scope: {
+    walked: string[];
+    notWalked: string[];
+    pagesWalked: number | null;
+    /** 数えきれたか。`failed` のとき数の項目は `null`（007）。 */
+    structParents: StructParentsOutcome;
+  };
   note?: string;
 }
+
+/**
+ * 親ツリーへのつながりを数えきれたか（SPEC-READER-INSPECT-STRUCT-PARENTS-007・008）。
+ * `missingObjects` は、作り直した相互参照表に無かった、辿る先のオブジェクト番号（昇順）。
+ */
+export type StructParentsOutcome =
+  | { status: 'read' }
+  | (Extract<PartOutcome, { status: 'failed' }> & { missingObjects?: number[] });
 
 /** Font information */
 export interface FontInfo {
