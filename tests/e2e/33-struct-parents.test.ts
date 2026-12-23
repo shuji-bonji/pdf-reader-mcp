@@ -1,7 +1,7 @@
 /**
  * 33 - 親ツリーの形と、StructParents・StructParent を持つオブジェクトの数（#87）
  *
- * openspec/specs/inspect-struct-parents の 001〜006 と、inspect-tags の 003。
+ * openspec/specs/inspect-struct-parents の 001〜008 と、inspect-tags の 003。
  * 0.35.2 までは、親ツリーの項目がほぼ全部消えたファイルでも、どのツールの応答も変わらなかった。
  */
 
@@ -15,6 +15,8 @@ import { registerAllTools } from '../../src/tools/index.js';
 import { LOCKED_TAGGED_TABLE } from './locked-specimens.js';
 import {
   ANNOTATION_NOT_ON_A_PAGE,
+  CUT_AFTER_ANNOTATION,
+  CUT_BEFORE_ANNOTATION,
   KIDS_TREE,
   NESTED_XOBJECTS,
   NO_PARENT_TREE,
@@ -59,6 +61,8 @@ beforeAll(async () => {
     orphan: ANNOTATION_NOT_ON_A_PAGE,
     untagged: UNTAGGED,
     locked: Buffer.from(LOCKED_TAGGED_TABLE.base64, 'base64'),
+    cutBefore: CUT_BEFORE_ANNOTATION,
+    cutAfter: CUT_AFTER_ANNOTATION,
   };
   for (const [name, bytes] of Object.entries(specimens)) {
     paths[name] = join(dir, `${name}.pdf`);
@@ -180,6 +184,43 @@ describe('33 - inspect_struct_parents', () => {
     expect(res.body.scope.notWalked.join(' ')).toMatch(/no page refers to/);
     expect(res.body.scope.walked.join(' ')).toMatch(/Annots/);
     expect(res.body.scope.pagesWalked).toBe(1);
+  });
+
+  it('SPEC-READER-INSPECT-STRUCT-PARENTS-007 ページの Annots が指す注釈の前で切れたファイル', async () => {
+    const res = await call('inspect_struct_parents', 'cutBefore');
+    expect(res.isError).toBe(false);
+    expect(res.body.structTreeRoot).toBe(true);
+    expect(res.body.holders.annotations.withStructParent).toBeNull();
+    expect(res.body.holders.pages.withStructParents).toBeNull();
+    expect(res.body.parentTree.entries).toBeNull();
+    expect(res.body.keysHeldByMoreThanOneObject).toBeNull();
+    expect(res.body.examples).toEqual([]);
+    expect(res.body.scope.structParents).toMatchObject({
+      status: 'failed',
+      code: 'INVALID_PDF',
+      missingObjects: [20],
+    });
+    expect(res.body.note).toMatch(/not a document whose/);
+    const md = await call('inspect_struct_parents', 'cutBefore', 'markdown');
+    expect(md.text).toContain('20');
+    expect(md.text).not.toMatch(/\| null \|/);
+  });
+
+  it('SPEC-READER-INSPECT-STRUCT-PARENTS-008 相互参照表の読めるタグ付き PDF', async () => {
+    const res = await call('inspect_struct_parents', 'kids');
+    expect(res.body.scope.structParents).toEqual({ status: 'read' });
+  });
+
+  it('SPEC-READER-INSPECT-STRUCT-PARENTS-008 欠けた参照先の無い、切れたファイル', async () => {
+    const res = await call('inspect_struct_parents', 'cutAfter');
+    expect(res.body.scope.structParents).toEqual({ status: 'read' });
+    expect(res.body.holders.annotations.withStructParent).toBe(1);
+    expect(res.body.parentTree.entries).toBe(3);
+  });
+
+  it('SPEC-READER-INSPECT-STRUCT-PARENTS-008 鍵を導けない文書', async () => {
+    const res = await call('inspect_struct_parents', 'locked');
+    expect(res.body.scope.structParents).toMatchObject({ status: 'failed', code: 'ENCRYPTED_PDF' });
   });
 });
 

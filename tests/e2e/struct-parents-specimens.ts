@@ -132,3 +132,32 @@ export const UNTAGGED = build({
   5: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 7 0 R >>',
   7: CONTENT,
 });
+
+/**
+ * 2 ページ（鍵 0・1）と注釈 1 つ（20 番、鍵 2）。注釈をファイルの最後に置き、相互参照表の
+ * 前で切った検体を作る（SPEC-READER-INSPECT-STRUCT-PARENTS-007・008）。
+ */
+const ANNOTATION_LAST = build({
+  1: CATALOG,
+  2: '<< /Type /Pages /Kids [5 0 R 6 0 R] /Count 2 >>',
+  3: '<< /Type /StructTreeRoot /K 4 0 R /ParentTree 10 0 R /ParentTreeNextKey 3 >>',
+  4: ELEMENT,
+  5: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 7 0 R /StructParents 0 /Annots [20 0 R] >>',
+  6: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 7 0 R /StructParents 1 >>',
+  7: CONTENT,
+  10: '<< /Nums [0 [4 0 R] 1 [4 0 R] 2 4 0 R] >>',
+  20: '<< /Type /Annot /Subtype /Link /Rect [10 10 50 50] /StructParent 2 >>',
+});
+
+/** `marker` の前で切る。相互参照表・トレーラー・`startxref` は残らない。 */
+function cutBefore(bytes: Uint8Array, marker: string): Uint8Array {
+  const at = new TextDecoder('latin1').decode(bytes).indexOf(marker);
+  if (at < 0) throw new Error(`marker not found: ${marker}`);
+  return bytes.subarray(0, at);
+}
+
+/** 注釈（20 番）の前で切った検体。ページの /Annots が指す 20 番がファイルに無い。 */
+export const CUT_BEFORE_ANNOTATION = cutBefore(ANNOTATION_LAST, '20 0 obj');
+
+/** 注釈の後ろ（相互参照表の前）で切った検体。辿る先はすべてファイルにある。 */
+export const CUT_AFTER_ANNOTATION = cutBefore(ANNOTATION_LAST, 'xref\n');
