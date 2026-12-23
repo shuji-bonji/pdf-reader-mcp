@@ -4,7 +4,7 @@
 
 - [x] 1.1 MODIFIED 003（0 バイトと PDF でないファイルは 19 ツール、途中で切れたファイルは 17 ツール）と Scenario 1 つ
 - [x] 1.2 ADDED 017（途中で切れたファイルを読む 2 つのツール）
-- [ ] 1.3 承認のコミット（`approved`・`pr`）
+- [x] 1.3 承認のコミット（`approved`・`pr`）
 
 ## 2. 実装
 
@@ -14,5 +14,5 @@
 
 ## 3. 取り込み
 
-- [ ] 3.1 承認の後に `openspec archive file-tools-invalid-pdf`
-- [ ] 3.2 common-errors の Purpose の「18 ツール」を「20 ツール」にする
+- [x] 3.1 承認の後に `openspec archive file-tools-invalid-pdf`
+- [x] 3.2 common-errors の Purpose の「18 ツール」を「20 ツール」にする

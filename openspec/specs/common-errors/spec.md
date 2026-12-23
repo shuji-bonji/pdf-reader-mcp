@@ -7,14 +7,14 @@ introduced_by: family-error-contract
 
 ## Purpose
 
-18 ツールに共通する、失敗の返し方を定めます。失敗したときの応答だけを読んで、利用者（LLM・Skill・人）が次に何をすればよいかを決められるようにすることが目的です。そのために、ツール結果 `isError: true` の本文を PDF family の規約（pdf-agent-stack `docs/specs/06` §2.3）の形にそろえ、状況ごとに 1 つの `code`（houki-hub family の共通語彙と、reader 固有の `RENDERER_NOT_AVAILABLE`・`RENDERER_LIMIT_EXCEEDED`）を返し、`code` ごとに決めた `retryable` を必ず書きます。`hint` と `next_actions` には、reader で実際に取れる手だけを英語で書きます。reader はパスワードを受け取らないので、暗号化文書には「パスワードを渡す」ではなく「復号したファイルを渡す」と案内します。
+20 ツールに共通する、失敗の返し方を定めます。失敗したときの応答だけを読んで、利用者（LLM・Skill・人）が次に何をすればよいかを決められるようにすることが目的です。そのために、ツール結果 `isError: true` の本文を PDF family の規約（pdf-agent-stack `docs/specs/06` §2.3）の形にそろえ、状況ごとに 1 つの `code`（houki-hub family の共通語彙と、reader 固有の `RENDERER_NOT_AVAILABLE`・`RENDERER_LIMIT_EXCEEDED`）を返し、`code` ごとに決めた `retryable` を必ず書きます。`hint` と `next_actions` には、reader で実際に取れる手だけを英語で書きます。reader はパスワードを受け取らないので、暗号化文書には「パスワードを渡す」ではなく「復号したファイルを渡す」と案内します。
 受け側は `code` で次の手を分けます。`INVALID_ARGUMENT` は引数を直して呼び直し、`RENDERER_NOT_AVAILABLE` は描画の部品を入れて呼び直します。`RENDERER_LIMIT_EXCEEDED` は描画の部品が扱えない大きさのファイルで、呼び直しても通りません。`INVALID_PDF` は文書についての所見なので、サーバーの故障としてではなく、読めなかった理由として利用者に伝えます。`DOC_NOT_FOUND` と `ENCRYPTED_PDF` は reader の中では解決できず、`INTERNAL_ERROR` だけがサーバーの故障です。`next_actions[].action` の値は受け側の分岐に使うので変えません。SDK がハンドラより前に拒む入力検証の失敗は、この capability の対象外です（§2.11）。
 
 ## Requirements
 
 ### Requirement: SPEC-READER-COMMON-ERRORS-001 エラー応答の本文は family の平らな形にする
 
-18 ツールのハンドラが返す失敗は、ツール結果の `isError: true` で返し、`content` の text を JSON のオブジェクトにする（SHALL）。最上位には `error`（空でない文字列）・`code`（文字列）・`retryable`（真偽値）を必ず書き、任意で `hint`（文字列）・`next_actions`（`{ action, reason, example? }` の配列）・`detail`（オブジェクト）を書く（SHALL）。最上位にこれ以外の項目を置かない（SHALL）。根拠は pdf-agent-stack `docs/specs/06` §2.3。
+20 ツールのハンドラが返す失敗は、ツール結果の `isError: true` で返し、`content` の text を JSON のオブジェクトにする（SHALL）。最上位には `error`（空でない文字列）・`code`（文字列）・`retryable`（真偽値）を必ず書き、任意で `hint`（文字列）・`next_actions`（`{ action, reason, example? }` の配列）・`detail`（オブジェクト）を書く（SHALL）。最上位にこれ以外の項目を置かない（SHALL）。根拠は pdf-agent-stack `docs/specs/06` §2.3。
 
 #### Scenario: 存在しないパスのエラーが形どおり
 
@@ -72,22 +72,27 @@ introduced_by: family-error-contract
 
 ### Requirement: SPEC-READER-COMMON-ERRORS-003 PDF として読めないファイルは INVALID_PDF の所見として返す
 
-ファイルが ISO 32000 の構造の条文に反していて書かれたとおりに読めないときは、ファイルを受け取る 17 ツールのどれでも `code: "INVALID_PDF"` を返し、`INTERNAL_ERROR` で返さない（SHALL）。`hint` に、これは文書についての所見であって、この server の故障ではないこと（"This is a finding about the file, not a failure of this server"）を書く（SHALL）。0 バイトのファイルと PDF でないファイルは ISO 32000-2 §7.5.2（ファイルは `%PDF-` で始まる。R-7.5.2-1）に、途中で切れたファイルは §7.5.5（最後の行は `%%EOF`、その前に `startxref`。R-7.5.5-2・R-7.5.5-3）に反するので、ここに入る。暗号化のため読めない文書は `ENCRYPTED_PDF` で、ここには入らない。
+ファイルが ISO 32000 の構造の条文に反していて書かれたとおりに読めないときは `code: "INVALID_PDF"` を返し、`INTERNAL_ERROR` で返さない（SHALL）。0 バイトのファイルと PDF でないファイル（§7.5.2、R-7.5.2-1）には、ファイルを受け取る 19 ツールのどれもこう返す。途中で切れたファイル（§7.5.5、R-7.5.5-2・R-7.5.5-3）には、`inspect_form`・`inspect_struct_parents` を除く 17 ツールがこう返す（2 つは SPEC-READER-COMMON-ERRORS-017）。`hint` に "This is a finding about the file, not a failure of this server" を書く（SHALL）。暗号化で読めない文書は `ENCRYPTED_PDF` で、ここに入らない。
 
 #### Scenario: 0 バイトのファイルは 17 ツールとも INVALID_PDF
 
-- **WHEN** ファイルを受け取る 17 ツールのそれぞれに 0 バイトのファイルを渡す
+- **WHEN** ファイルを受け取るツールのうち `inspect_form`・`inspect_struct_parents` を除く 17 ツールのそれぞれに 0 バイトのファイルを渡す
 - **THEN** どのツールも `code` は `INVALID_PDF` で、`hint` は所見であることを書いている
 
 #### Scenario: PDF でないファイルは 17 ツールとも INVALID_PDF
 
-- **WHEN** 17 ツールのそれぞれに、中身が英文のテキストのファイルを渡す
+- **WHEN** 同じ 17 ツールのそれぞれに、中身が英文のテキストのファイルを渡す
 - **THEN** どのツールも `code` は `INVALID_PDF`
 
 #### Scenario: 途中で切れた PDF は 17 ツールとも INVALID_PDF
 
-- **WHEN** 17 ツールのそれぞれに、正しい PDF の先頭 3 分の 1 だけのファイルを渡す
+- **WHEN** 同じ 17 ツールのそれぞれに、正しい PDF の先頭 3 分の 1 だけのファイルを渡す
 - **THEN** どのツールも `code` は `INVALID_PDF`
+
+#### Scenario: 0 バイトと PDF でないファイルは inspect_form と inspect_struct_parents も INVALID_PDF
+
+- **WHEN** `inspect_form` と `inspect_struct_parents` に、0 バイトのファイルと、中身が英文のテキストのファイルを渡す
+- **THEN** どちらも `code` は `INVALID_PDF` で、`hint` は所見であることを書いている
 
 ### Requirement: SPEC-READER-COMMON-ERRORS-004 retryable は code ごとに 1 つの値にする
 
@@ -416,3 +421,17 @@ SPEC-READER-COMMON-ERRORS-009 の 1〜3 の読みをするツール（`read_url`
 
 - **WHEN** `PDF_READER_MAX_FILE_SIZE_MB` を `300`、`PDF_READER_MAX_FILE_SIZE_CEILING_MB` を `100` にする
 - **THEN** 天井は 314572800 バイト
+
+### Requirement: SPEC-READER-COMMON-ERRORS-017 途中で切れたファイルを読む 2 つのツール
+
+`inspect_form` と `inspect_struct_parents` は、途中で切れたファイルを渡されると、相互参照表を作り直して読む。作り直した表からカタログを読めたときは、`isError: true` ではなく結果を返す（SHALL）。カタログを読めないときは、SPEC-READER-COMMON-ERRORS-003 と同じく `code: "INVALID_PDF"` を返す（SHALL）。`inspect_form` が読めた範囲の書き方は SPEC-READER-INSPECT-FORM-005・006 で決める。`inspect_struct_parents` が、作り直した表で読んだことを応答にどう書くかは、この要求では決めない。
+
+#### Scenario: カタログより前で切れた PDF
+
+- **WHEN** 正しい PDF の先頭 3 分の 1 だけで、カタログの辞書を含まないファイルを `inspect_form` と `inspect_struct_parents` に渡す
+- **THEN** どちらも `code` は `INVALID_PDF`
+
+#### Scenario: カタログより後で切れた PDF
+
+- **WHEN** カタログ・ページツリー・ページの辞書の後で切れていて、相互参照表もトレーラーも `startxref` も無いファイルを `inspect_form` と `inspect_struct_parents` に渡す
+- **THEN** どちらも `isError` は `true` でなく、`inspect_form` の `scope.formFields.status` は `read`
