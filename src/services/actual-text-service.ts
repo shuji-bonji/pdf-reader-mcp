@@ -430,7 +430,11 @@ export function foldActualText(
       continue;
     }
 
-    const str = item.hasEOL ? '' : (item.str ?? '');
+    // `hasEOL` は「この項目の後で行が変わる」という印で、文字の無い項目の印ではない。
+    // pdf.js の appendEOL() は、書きかけの文字列があればその項目に hasEOL を付けて返し、
+    // 無いときだけ `str: ''` の項目を返す（#136）。行の区切りは itemsToText が Y 座標で
+    // 決めるので、ここでは改行を足さない（足すと行の間が 2 つの改行になる）。
+    const str = item.str ?? '';
     if (!transform) continue;
     lastTransform = transform;
     if (height) lastHeight = height;

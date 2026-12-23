@@ -50,6 +50,54 @@ describe('foldActualText', () => {
     expect(items[0].replacement).toBeUndefined();
   });
 
+  // #136: pdfjs sets `hasEOL: true` on the item that ends a line, and that item
+  // carries the line's last run of text. Only a textless item is a bare marker.
+  it('keeps the text of an item that ends a line (hasEOL: true)', () => {
+    const items = foldActualText(
+      [
+        { ...text('Alpha line one', 72, 720), hasEOL: true },
+        { ...text('Bravo line two', 72, 706), hasEOL: true },
+        { ...text('', 72, 692, 0), hasEOL: true },
+        text('Echo line four', 72, 678),
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(items.map((i) => i.str)).toEqual(['Alpha line one', 'Bravo line two', 'Echo line four']);
+  });
+
+  it('swallows a line-ending item that lies inside a replacement', () => {
+    const items = foldActualText(
+      [begin(), { ...text('glyph one', 72, 720), hasEOL: true }, text('glyph two', 72, 706), end],
+      new Map(),
+      new Map([[0, 'REPL']]),
+    );
+    expect(items.map((i) => i.str)).toEqual(['REPL']);
+  });
+
+  // §14.9.4 "no word break" applies to consecutive replacements only. A line's
+  // last run between two replacements is text between them.
+  it('does not treat two replacements as consecutive when a line-ending item lies between', () => {
+    const items = foldActualText(
+      [
+        begin(),
+        text('a', 10, 100),
+        end,
+        { ...text('mid', 20, 100), hasEOL: true },
+        begin(),
+        text('b', 10, 86),
+        end,
+      ],
+      new Map(),
+      new Map([
+        [0, 'A'],
+        [1, 'B'],
+      ]),
+    );
+    expect(items.map((i) => i.str)).toEqual(['A', 'mid', 'B']);
+    expect(items[2].replacement?.adjacentToPrevious).toBe(false);
+  });
+
   it('positions the replacement where the glyphs it replaced were', () => {
     const items = foldActualText(
       [begin(), text('k-', 38, 150, 10), end],

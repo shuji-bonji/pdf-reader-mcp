@@ -1218,10 +1218,12 @@ export function buildIdToTextMap(items: TextContentItemLike[]): Map<string, stri
     if (t !== undefined) continue; // unknown marker
     // Text item
     if (stack.some((s) => s.isArtifact)) continue;
-    // pdfjs emits line breaks as their own items (`str: ''`, `hasEOL: true`).
-    // Record them as `\n` and decide what they mean in `resolveLineBreaks`,
-    // where the surrounding characters are known.
-    const str = item.hasEOL ? LINE_BREAK : (item.str ?? '');
+    // `hasEOL` means "the line ends after this item". pdfjs sets it on an item
+    // that carries text when a run is pending, and emits a textless item
+    // (`str: ''`) only when none is (#136). Keep the text and record the break
+    // after it as `\n`; `resolveLineBreaks` decides what the break means, where
+    // the surrounding characters are known.
+    const str = (item.str ?? '') + (item.hasEOL ? LINE_BREAK : '');
     if (!str) continue;
     for (const frame of stack) {
       if (frame.id) {
@@ -1451,7 +1453,10 @@ function mergeBox(into: RunBox | null, add: RunBox): RunBox {
  *    into the neighbouring column. That particular one arrives with
  *    `height: 0` and `runBox` rejects it on those grounds alone; this check is
  *    what covers a spacer that comes with a height.
- *  - **EOL markers** (`str: ''`, `hasEOL: true`), which carry no geometry.
+ *  - **Textless EOL markers** (`str: ''`, `hasEOL: true`), which carry no
+ *    geometry. They fall under the whitespace check. An item that has text and
+ *    `hasEOL: true` is the last run of a line and is measured like any other
+ *    (#136).
  */
 export function buildIdToBoxMap(
   items: PositionedTextItem[],
@@ -1480,7 +1485,6 @@ export function buildIdToBoxMap(
     }
     if (t !== undefined) continue; // unknown marker
     if (stack.some((s) => s.isArtifact)) continue;
-    if (item.hasEOL) continue;
     const str = item.str ?? '';
     if (str.trim() === '') continue;
 

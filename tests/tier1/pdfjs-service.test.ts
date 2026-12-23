@@ -204,6 +204,35 @@ describe('buildIdToTextMap (marked-content boundaries)', () => {
     expect(map.get('mc1')).toBe('\n量に含みます');
   });
 
+  // #136: when one marked-content sequence holds several lines, pdfjs puts
+  // `hasEOL: true` on the item that ends each line — and that item has text.
+  it('keeps the text of an item that ends a line and records the break after it', () => {
+    const items: TextContentItemLike[] = [
+      { type: 'beginMarkedContentProps', id: 'mc0' },
+      { str: 'Alpha line one', hasEOL: true },
+      { str: 'Bravo line two', hasEOL: true },
+      { str: 'Charlie three', hasEOL: false },
+      { type: 'endMarkedContent' },
+    ];
+    const map = buildIdToTextMap(items);
+    expect(map.get('mc0')).toBe('Alpha line one\nBravo line two\nCharlie three');
+    expect(resolveLineBreaks(map.get('mc0') ?? '')).toBe(
+      'Alpha line one Bravo line two Charlie three',
+    );
+  });
+
+  it('a CJK line that ends inside one sequence joins without a gap', () => {
+    const items: TextContentItemLike[] = [
+      { type: 'beginMarkedContentProps', id: 'mc0' },
+      { str: '埋め草を大', hasEOL: true },
+      { str: '量に含みます', hasEOL: false },
+      { type: 'endMarkedContent' },
+    ];
+    expect(resolveLineBreaks(buildIdToTextMap(items).get('mc0') ?? '')).toBe(
+      '埋め草を大量に含みます',
+    );
+  });
+
   it('joining the ids and resolving yields no CJK gap (the real bug)', () => {
     const items = [...line('mc0', '埋め草を大', false), ...line('mc1', '量に含みます', true)];
     const map = buildIdToTextMap(items);

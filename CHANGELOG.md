@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added `SPEC-READER-LINE-END-TEXT-001` to `004`. OpenSpec change `line-end-text` (#136).
+
+### Fixed
+
+- **`read_text` and `search_text` returned no text for the last run of a line** (#136). pdf.js
+  marks the item that ends a line with `hasEOL: true`, and that item carries text whenever a
+  run was pending; only a textless item (`str: ''`) is a bare line-break marker. The code
+  read every `hasEOL: true` item as a bare marker and dropped its text. In a document whose
+  lines are drawn inside one `BT` … `ET` with `T*` or `Td`, every line but the last was
+  missing, with no error and no note: `scope` said `Text extraction: done`. The issue measured
+  `read_text` returning 21%–79% of the characters `pdftotext` returns on two documents of
+  about 3,500 pages, and `search_text` finding fewer matches without reaching zero. The
+  `textPreview` of `summarize` reads the same text and is fixed with it. The bug has been in
+  every release since 0.9.1.
+- **`extract_structured_text` and `extract_tables` dropped every line but the last of a
+  marked-content sequence that holds several lines.** A `P` whose one sequence draws three
+  lines answered with the third line only, and a `TD` with two lines with the second. The
+  lines are now joined the way lines in separate sequences already were: one space at a line
+  break, none between two CJK characters.
+- **`includeBbox` of `extract_structured_text` measured only the last line** of such a
+  sequence. The `text-extent` rectangle now covers every line.
+- **Why the tests did not catch it:** every tagged specimen put one line in one
+  marked-content sequence. pdf.js then reports the line break as a textless item, which the
+  old reading handled. No specimen had a line break inside a sequence or inside one
+  `BT` … `ET` of an untagged page.
+- **Still not done:** `search_text` looks for the query inside one line, so a phrase that
+  continues onto the next line is not found. A word hyphenated at a line end is not rejoined
+  (`read_text` returns two lines, `extract_structured_text` returns `hyphen- ated`). Both were
+  the behaviour before this change.
+
 ## [0.47.0] - 2026-12-24
 
 Modified `SPEC-READER-COMMON-ERRORS-003` and added `017`. OpenSpec change `file-tools-invalid-pdf`.
