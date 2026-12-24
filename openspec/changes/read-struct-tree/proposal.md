@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-24
+pr: 142
 implementation: required
 targets: [struct-tree]
 ---
