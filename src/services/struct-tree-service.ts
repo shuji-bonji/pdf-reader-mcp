@@ -702,19 +702,9 @@ export function analyzeTagsFromStructTree(
  * ここは真理値として読む —— 条文が求めているのは boolean である。
  */
 /**
- * `/Pg` が持つページのオブジェクト番号 → 1 始まりのページ番号。
- *
- * 頁ツリーが歩けない文書では**空の対応表**を返す。pdf-lib 版の `getPages()` は
- * そこで投げていたので、呼び出し側は例外で気づいていた。ここは空で返るので、
- * `/Pg` はどのページにも当たらない —— 間違ったページに当てるよりよい。
- */
-async function pageNumberByObjectNumber(doc: PdfDocument): Promise<Map<number, number>> {
-  return (await pageIndexOf(doc)).byObjectNumber;
-}
-
-/**
- * `pageNumberByObjectNumber` と、ページ木を歩き切れたときのページ数。歩き切れなければ
- * `pageCount` は null（どの要素がどのページかを数えきれない）。
+ * `/Pg` が持つページのオブジェクト番号 → 1 始まりのページ番号の対応表と、ページ木を
+ * 歩き切れたときのページ数。歩き切れなければ `pageCount` は null（どの要素がどのページかを
+ * 数えきれない）で、対応表は歩けた分だけになる —— `/Pg` を間違ったページに当てるよりよい。
  */
 async function pageIndexOf(
   doc: PdfDocument,
@@ -945,6 +935,37 @@ function collectTableElements(
   return into;
 }
 
+/**
+ * `extract_tables` が文字を読むページ（SPEC-READER-EXTRACT-TABLES-003・#77）。
+ *
+ * 返す表（`tables`）の子孫が持つ内容項目のページの和を返す。範囲に触れる表は丸ごと返すので、
+ * 範囲より広いことがある。`undefined` は「全ページを読む」で、次のときに返す:
+ *
+ *  - `pages` を渡されなかった（`ranged` が false）
+ *  - ページ木を歩き切れなかった（`pageCount` が null）
+ *  - ページ木から数えたページの数と、文字の抽出の側のページの数（`numPages`）が違う
+ *
+ * 後の 2 つでは、ページ番号の対応が信用できない。ページ木に無いページを指す内容項目は
+ * ページ番号を持たないので数えない —— 全ページを読んでも、その文字は引けない。
+ */
+export function pagesNeededForTables(
+  tables: StructElement[],
+  pageNumByObjNum: Map<number, number>,
+  counts: { ranged: boolean; pageCount: number | null; numPages: number },
+): number[] | undefined {
+  if (!counts.ranged || counts.pageCount === null || counts.pageCount !== counts.numPages) {
+    return undefined;
+  }
+  const needed = new Set<number>();
+  for (const table of tables) {
+    for (const ref of collectContentRefs(table)) {
+      const pageNum = pageNumByObjNum.get(ref.pageObjNum);
+      if (pageNum !== undefined) needed.add(pageNum);
+    }
+  }
+  return [...needed].sort((a, b) => a - b);
+}
+
 /** Split a `Table` element's rows into THead / TBody / TFoot sections. */
 function tableRowsBySection(
   table: StructElement,
@@ -1052,24 +1073,34 @@ export async function extractTables(
     };
   }
 
-  // 文書全体の対応表を作るので、全ページを回る
-  const jsDoc = await loadDocument(filePath, { readsEveryPage: true });
+  // pages を渡されたときは、返す表の文字が載っているページだけを読む（#77）。
+  // 範囲に触れる表は丸ごと返すので、読むページは範囲より広いことがある。
+  const jsDoc = await loadDocument(filePath, { readsEveryPage: pages === undefined });
   try {
-    const idToText = await buildDocumentIdToTextMap(jsDoc);
-
     // Map page object numbers (what /Pg holds) to 1-based page numbers.
-    const pageNumByObjNum = await pageNumberByObjectNumber(libDoc);
+    const { byObjectNumber: pageNumByObjNum, pageCount } = await pageIndexOf(libDoc);
 
     const pageNumbers = resolvePageNumbers(pages, jsDoc.numPages);
     const wanted = pages ? new Set(pageNumbers) : undefined;
 
-    const tables: ExtractedTable[] = [];
-    const tableElements = collectTableElements(roots);
-    for (const [i, element] of tableElements.entries()) {
+    const selected: { element: StructElement; index: number; tablePages: number[] }[] = [];
+    for (const [i, element] of collectTableElements(roots).entries()) {
       const tablePages = pagesOf(element, pageNumByObjNum);
       if (wanted && tablePages.length > 0 && !tablePages.some((p) => wanted.has(p))) continue;
+      selected.push({ element, index: i + 1, tablePages });
+    }
+
+    const readPages = pagesNeededForTables(
+      selected.map((entry) => entry.element),
+      pageNumByObjNum,
+      { ranged: wanted !== undefined, pageCount, numPages: jsDoc.numPages },
+    );
+    const idToText = await buildDocumentIdToTextMap(jsDoc, readPages);
+
+    const tables: ExtractedTable[] = [];
+    for (const { element, index, tablePages } of selected) {
       const { headerRows, bodyRows, footerRows } = tableRowsBySection(element, idToText);
-      tables.push({ pages: tablePages, index: i + 1, headerRows, bodyRows, footerRows });
+      tables.push({ pages: tablePages, index, headerRows, bodyRows, footerRows });
     }
 
     return {

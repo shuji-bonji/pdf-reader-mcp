@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added `SPEC-READER-EXTRACT-TABLES-003`. OpenSpec change `extract-tables-needed-pages` (#77).
+
+### Changed
+
+- **`extract_tables` with `pages` reads text only from the pages its tables are on** (#77). The
+  response is unchanged; only the time is.
+  - Before: even with `pages: "1500"`, the text of every page was read through pdf.js, although
+    only the tables that touch the range are returned. On S1000D Issue 4.2 (202,559 structure
+    elements, 1,153 tables) a one-page call took 12.2–14.2 s, of which walking the structure
+    tree was about 1.6 s.
+  - Now: the tables that touch the range are chosen first, and text is read from the pages
+    their marked-content references are on. A table that touches the range is returned whole,
+    so pages outside the range are read when it spans them. The same calls take 2.4–3.0 s
+    (Linux x64). `extract_structured_text` has done the same since 0.42.0.
+  - All pages are still read when `pages` is not passed, when the page tree cannot be walked
+    to the end, or when its page count differs from pdf.js's.
+  - Checked against 0.47.1 with the whole return value compared: 1,242 calls over 2,938 files
+    (veraPDF-corpus, pdf20examples and this repository's specimens; 588 tagged, 52 with
+    tables) and 16 calls on S1000D Issue 4.2 (whole document, 12 pages or ranges that return
+    25 tables including tables spanning pages, 2 pages with none). No difference.
+  - What remains: about 2.2 s of a one-page call on that document is opening the file and
+    walking the whole structure tree. That is the next stage of #77.
+
 ## [0.47.1] - 2026-12-24
 
 Added `SPEC-READER-LINE-END-TEXT-001` to `004`. OpenSpec change `line-end-text` (#136).
