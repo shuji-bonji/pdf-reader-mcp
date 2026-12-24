@@ -40,6 +40,7 @@ import {
 import type { AnnotationAppearance, AppearanceKind, ObjectRect } from '../types.js';
 import { readPdfFileShared } from '../utils/pdf-helpers.js';
 import { sharedFileByteSource } from './file-byte-source.js';
+import { fileIdentityOf, noteDocumentOrigin } from './struct-tree-cache.js';
 
 export type { DocumentScope, OpenedDocument };
 
@@ -55,8 +56,13 @@ export type { DocumentScope, OpenedDocument };
  */
 export async function openPdf(filePath: string): Promise<OpenedDocument> {
   // ツールの呼び出しの中では、ファイル全体を読まずに範囲ごとに読む（#59 の段階 4）
+  // 開く前のファイルの大きさと更新時刻を覚える（読んだ構造木の取り置きの鍵。
+  // SPEC-READER-STRUCT-TREE-003）
+  const identity = await fileIdentityOf(filePath);
   const source = sharedFileByteSource(filePath);
-  return openDocument(source ? await source : await readPdfFileShared(filePath));
+  const opened = await openDocument(source ? await source : await readPdfFileShared(filePath));
+  noteDocumentOrigin(opened.doc, identity);
+  return opened;
 }
 
 /** バイト列から開く（`read_url` はパスを持たない）。 */

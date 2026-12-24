@@ -42,7 +42,7 @@ async function tablesOf(path: string) {
   const map = new Map<number, number>();
   for (const p of tree.pages) if (p.ref) map.set(p.ref.objectNumber, p.index + 1);
   const tables: StructElement[] = [];
-  const collect = (elements: StructElement[]) => {
+  const collect = (elements: readonly StructElement[]) => {
     for (const e of elements) {
       if (e.role === 'Table') tables.push(e);
       else collect(e.children);

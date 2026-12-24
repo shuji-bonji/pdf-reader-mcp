@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.0] - 2026-12-24
+
+Added `SPEC-READER-STRUCT-TREE-001` to `004`. OpenSpec change `read-struct-tree` (#77 stage 2).
+
+### Changed
+
+- **The structure tree is read through normativepdf's `readStructTree`, and kept per file**
+  (#77 stage 2). `inspect_tags`, `extract_structured_text`, `extract_tables`, and the
+  `/ActualText` lookup of `read_text`, `search_text` and `summarize` share one reading.
+  - Before: every call opened the file and walked the whole structure tree (ISO 32000-2 §14.7)
+    with reader's own walk, even with `pages` set to one page.
+  - Now: the tree is read once per file and reused while the file's real path, size and
+    modification time stay the same. Up to the 2 most recently used files and 500,000
+    structure elements in total are kept; a document with more than 500,000 elements is not
+    kept. `PDF_READER_STRUCT_CACHE=off` turns this off. What is kept is reader's element tree
+    only, not the document, and it is frozen, so a response cannot change with the order or
+    the number of calls.
+  - On S1000D Issue 4.2 (202,559 structure elements, Linux x64), calling the built server over
+    stdio, a call after the tree is kept against the same call with `PDF_READER_STRUCT_CACHE=off`:
+    `inspect_tags` 3.5 s against 7.4–8.2 s; `extract_tables` with `pages: "3000-3002"` 0.7 s
+    against 4.4 s; `extract_structured_text` with `pages: "1500"` 2.0 s against 5.9 s;
+    `read_text` with `pages: "1500"` 1.0 s against 4.9 s. The first call on a file is as slow
+    as before (`inspect_tags` 7.3 s). The kept tree for that document is about 68 MiB of heap
+    (about 350 bytes an element).
+  - Not looked into: where the remaining 3.5 s of `inspect_tags` on that document goes.
+  - reader's reading is unchanged where `readStructTree` differs: content of an element
+    without `/Pg` is still placed on its nearest ancestor's `/Pg` page, a dictionary whose
+    `/S` is not a name is still not read (nor anything under it), and nothing deeper than 200
+    levels is read.
+- **A structure element that the same reference reaches twice is read once**, where it first
+  appears in document order. 0.47.2 read it under each parent that held it. This is the one
+  case where a response can differ; none of the 2,913 corpus files nor S1000D Issue 4.2 has
+  such an element.
+- Dependencies: normativepdf 0.12.0 → 0.15.0, `@normativepdf/recover` ^0.2.1 → ^0.2.3.
+
 ## [0.47.2] - 2026-12-24
 
 Added `SPEC-READER-EXTRACT-TABLES-003`. OpenSpec change `extract-tables-needed-pages` (#77).

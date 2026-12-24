@@ -569,7 +569,7 @@ const TEXTLESS_ROLES = new Set([...CONTAINER_ROLES].filter((r) => r !== 'Table' 
  * outside the range are not read: its boxes there are not returned.
  */
 export function pagesNeededForText(
-  roots: StructElement[],
+  roots: readonly StructElement[],
   pageNumByObjNum: Map<number, number>,
   options: { roles?: string[]; pages: number[]; includeBbox: boolean },
 ): number[] {
@@ -593,7 +593,7 @@ export function pagesNeededForText(
  * numbers, so the output speaks in page numbers rather than object numbers.
  */
 export function buildStructuredText(
-  roots: StructElement[],
+  roots: readonly StructElement[],
   idToText: Map<string, string>,
   pageNumByObjNum: Map<number, number>,
   options: {
@@ -667,7 +667,7 @@ function tagCount(node: TagNode): number {
  * actual root of the actual tree: one `Document`, page-spanning elements whole.
  */
 export function analyzeTagsFromStructTree(
-  roots: StructElement[] | null,
+  roots: readonly StructElement[] | null,
   isTagged: boolean,
 ): TagsAnalysis {
   if (!isTagged || !roots || roots.length === 0) {
@@ -922,7 +922,7 @@ export async function extractStructuredText(
  * implementation) — their text still appears inside the enclosing cell.
  */
 function collectTableElements(
-  elements: StructElement[],
+  elements: readonly StructElement[],
   into: StructElement[] = [],
 ): StructElement[] {
   for (const element of elements) {

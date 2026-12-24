@@ -69,6 +69,17 @@ pdfjs に依存する。verify は意図的に pdfjs を持たない
 誰も触っていないファイルに差分が出る（verify で実際に発生した）。
 現状 2.5.3 では整形は無事だが、次の minor で再発しうる。`docs/TASKS.md` の A-1 を参照。
 
+### 3. 読んだ構造木はファイルごとに取り置いてあり、凍っている（#77 の段 2）
+
+`walkStructTree` は normativepdf の `readStructTree` で構造木を読み、reader の要素の木を作って、
+ファイルごと（実際のパス・大きさ・更新時刻）に取り置く（`src/services/struct-tree-cache.ts`、
+`openspec/specs/struct-tree`）。**返る木は `Object.freeze` してある** —— 配列に `push` したり
+項目を書き換えたりすると `TypeError` になる。応答を作るときは新しい配列を作ること。
+取り置きを通さずに読みたいとき（測定など）は `PDF_READER_STRUCT_CACHE=off`。
+
+reader の読み方（祖先の `/Pg` を当てる・`/S` の無い辞書を読まない・深さ 200）は `readStructElements`
+が当てている。`readStructTree` の側は当てないので、ここを外すと応答が変わる。
+
 ## テスト
 
 ```bash
