@@ -205,12 +205,41 @@ function extentRefsOf(element: StructElement): ContentRef[] {
 
 /** Pages an element's content lives on, in order of first appearance. */
 function pagesOf(element: StructElement, pageNumByObjNum: Map<number, number>): number[] {
-  const seen: number[] = [];
+  const seen = new Set<number>();
   for (const ref of extentRefsOf(element)) {
     const pageNum = pageNumByObjNum.get(ref.pageObjNum);
-    if (pageNum !== undefined && !seen.includes(pageNum)) seen.push(pageNum);
+    if (pageNum !== undefined) seen.add(pageNum);
   }
-  return seen.sort((a, b) => a - b);
+  return [...seen].sort((a, b) => a - b);
+}
+
+/**
+ * Whether `pagesOf(element)` is empty or holds one of `wanted`, without building it (#146).
+ *
+ * Visits the same marked content as `extentRefsOf` — an `LI` leaves out every nested `L`
+ * subtree — but collects nothing and stops at the first content item on a wanted page.
+ */
+function touchesPages(
+  element: StructElement,
+  pageNumByObjNum: Map<number, number>,
+  wanted: Set<number>,
+): boolean {
+  const outsideLists = element.role === 'LI';
+  let onSomePage = false;
+  const touches = (node: StructElement): boolean => {
+    for (const ref of node.contentRefs) {
+      const pageNum = pageNumByObjNum.get(ref.pageObjNum);
+      if (pageNum === undefined) continue;
+      if (wanted.has(pageNum)) return true;
+      onSomePage = true;
+    }
+    for (const child of node.children) {
+      if (outsideLists && child.role === LIST_ROLE) continue;
+      if (touches(child)) return true;
+    }
+    return false;
+  };
+  return touches(element) || !onSomePage;
 }
 
 // ─── Structure element → drawing rectangle (Issue #20, stage 2) ─────────────
@@ -473,12 +502,31 @@ function flatten(
   idToBox: Map<string, MarkedContentExtent> | null,
   pageBoxByNumber: Map<number, ObjectRect>,
   boxPages?: Set<number>,
+  keep?: ElementFilter,
 ): void {
   // A list label belongs to its LI, not to the flow of text.
   if (element.role === LABEL_ROLE) return;
 
   const isContainer = CONTAINER_ROLES.has(element.role);
   const isTable = element.role === 'Table';
+
+  if (keep && !keep(element)) {
+    // 返さない要素は、文字と矩形を組み立てない（#146）。子には、返す要素があり得るので進む。
+    for (const child of childrenToFlatten(element)) {
+      flatten(
+        child,
+        depth + 1,
+        idToText,
+        pageNumByObjNum,
+        out,
+        idToBox,
+        pageBoxByNumber,
+        boxPages,
+        keep,
+      );
+    }
+    return;
+  }
 
   const entry: StructuredElement = {
     role: element.role,
@@ -533,22 +581,39 @@ function flatten(
 
   out.push(entry);
 
-  // Table rows and LI bodies are already represented; don't emit them again.
-  if (isTable) return;
+  for (const child of childrenToFlatten(element)) {
+    flatten(
+      child,
+      depth + 1,
+      idToText,
+      pageNumByObjNum,
+      out,
+      idToBox,
+      pageBoxByNumber,
+      boxPages,
+      keep,
+    );
+  }
+}
+
+/** Whether an element is returned, given the `roles` and `pages` filters. */
+type ElementFilter = (element: StructElement) => boolean;
+
+/**
+ * The elements `flatten` goes on to after an element, one level below it.
+ *
+ * Table rows and LI bodies are already represented in the element's own entry, so they
+ * are not emitted again. LBody itself is not emitted, so a nested list sits one level
+ * below its item.
+ */
+function childrenToFlatten(element: StructElement): readonly StructElement[] {
+  if (element.role === 'Table') return [];
   if (element.role === 'LI') {
-    // LBody itself is not emitted, so a nested list sits one level below its item.
-    const nested = element.children
+    return element.children
       .filter((c) => c.role !== LABEL_ROLE)
       .flatMap((c) => (c.role === LIST_ROLE ? [c] : nestedListsOf(c)));
-    for (const list of nested) {
-      flatten(list, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber, boxPages);
-    }
-    return;
   }
-
-  for (const child of element.children) {
-    flatten(child, depth + 1, idToText, pageNumByObjNum, out, idToBox, pageBoxByNumber, boxPages);
-  }
+  return element.children;
 }
 
 /**
@@ -607,6 +672,22 @@ export function buildStructuredText(
 ): StructuredElement[] {
   const out: StructuredElement[] = [];
   const pageBoxes = options.pageBoxByNumber ?? new Map<number, ObjectRect>();
+  // 返す要素を、文字と矩形を組み立てる前に選ぶ（#146）。選び方はこれまでと同じ:
+  // roles に役割が入っていて、ページを持たないか、範囲のページに 1 つでも触れている要素。
+  const wantedRoles =
+    options.roles && options.roles.length > 0 ? new Set(options.roles) : undefined;
+  const wantedPages =
+    options.pages && options.pages.length > 0 ? new Set(options.pages) : undefined;
+  const keep: ElementFilter | undefined =
+    wantedRoles || wantedPages
+      ? (element) => {
+          if (wantedRoles && !wantedRoles.has(element.role)) return false;
+          if (!wantedPages) return true;
+          // An element that touches the range at all is kept whole — splitting a
+          // page-spanning element is precisely what this tool exists to avoid.
+          return touchesPages(element, pageNumByObjNum, wantedPages);
+        }
+      : undefined;
   for (const root of roots) {
     flatten(
       root,
@@ -617,21 +698,10 @@ export function buildStructuredText(
       options.idToBox ?? null,
       pageBoxes,
       options.boxPages,
+      keep,
     );
   }
-
-  let filtered = out;
-  if (options.roles && options.roles.length > 0) {
-    const wanted = new Set(options.roles);
-    filtered = filtered.filter((e) => wanted.has(e.role));
-  }
-  if (options.pages && options.pages.length > 0) {
-    const wanted = new Set(options.pages);
-    // An element that touches the range at all is kept whole — splitting a
-    // page-spanning element is precisely what this tool exists to avoid.
-    filtered = filtered.filter((e) => e.pages.length === 0 || e.pages.some((p) => wanted.has(p)));
-  }
-  return filtered;
+  return out;
 }
 
 // ─── inspect_tags (C-1) ──────────────────────────────────

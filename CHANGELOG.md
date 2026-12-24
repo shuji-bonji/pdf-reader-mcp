@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`inspect_tags` no longer spends seconds fitting a large tree into the response limit**
+  (#145). No response changes.
+  - Cause: `formatJsonWithinLimit` measured every array in the value by turning it into a
+    string, so a nested array was serialised once per ancestor, and each step of the binary
+    search serialised its whole candidate before comparing it with the limit.
+  - Now: one walk of the value gives every array's size from its children's, and a candidate
+    is counted without building the string, stopping as soon as the count passes the limit.
+  - On S1000D Issue 4.2 (202,559 structure elements, Linux x64, built server over stdio, tree
+    already kept): `inspect_tags` 4.7 s → 1.1 s.
+- **`extract_structured_text` with `pages` or `roles` no longer assembles the text of elements
+  it does not return** (#146). No response changes.
+  - Cause: every element's text, rows and boxes were built first and the elements outside
+    `pages` / `roles` were dropped afterwards, twice per call. An element's pages were
+    de-duplicated with a linear search, which on the root element costs content items × pages.
+  - Now: an element that will not be returned is skipped before its text is assembled (its
+    children are still visited), and whether an element touches the range is decided without
+    collecting its content items.
+  - Same document: `extract_structured_text` with `pages: "1500"` 2.5–2.8 s → 1.8–1.9 s.
+  - Not changed: the first call on a file still reads the whole structure tree (#77 stage 3
+    was not taken up), and a call without `pages` and `roles` assembles every element as before.
+
 ## [0.48.0] - 2026-12-24
 
 Added `SPEC-READER-STRUCT-TREE-001` to `004`. OpenSpec change `read-struct-tree` (#77 stage 2).
