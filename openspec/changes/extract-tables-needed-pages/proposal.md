@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-24
+pr: 141
 implementation: required
 targets: [extract-tables]
 ---
