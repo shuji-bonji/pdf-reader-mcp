@@ -1,5 +1,5 @@
 /**
- * Structure-tree walking over pdf-lib objects.
+ * Structure-tree reading, over normativepdf's `readStructTree` (ISO 32000-2 §14.7).
  *
  * Split out of `struct-tree-service` so that consumers which need only the
  * *shape* of the structure tree do not pull in pdfjs. `struct-tree-service`
@@ -28,17 +28,20 @@
  * are the same list. Walking the document tree keeps them whole.
  */
 
+import { asArray, asDict, get, nameOf, numberOf, resolved, textOf } from '@normativepdf/recover';
 import {
-  asArray,
-  asDict,
-  asRef,
-  get,
-  nameOf,
-  numberOf,
-  resolved,
-  textOf,
-} from '@normativepdf/recover';
-import type { CosDict, CosObject, CosRef, PdfDocument } from 'normativepdf';
+  type CosDict,
+  type CosObject,
+  type CosRef,
+  type PdfDocument,
+  readStructTree,
+} from 'normativepdf';
+import {
+  documentOrigin,
+  fileIdentityOf,
+  structCacheEnabled,
+  structTreeCache,
+} from './struct-tree-cache.js';
 
 /**
  * A marked-content reference: the text this structure element owns on one page.
@@ -240,108 +243,6 @@ async function layoutBBoxOf(
   });
 }
 
-/** Normalise `/K` — it may be absent, a single object, or an array. */
-async function kidsOf(doc: PdfDocument, dict: CosDict): Promise<CosObject[]> {
-  // 🔴 `/K` の**生の値**も要る。要素が参照なら、その参照番号が巡回の見張りになる
-  // （recover の resolve は呼ぶたびに値を作るので、オブジェクト同一性では止まらない）。
-  const raw = get(dict, 'K');
-  const array = asArray(raw);
-  if (array) return [...array.items];
-  const k = await resolved(doc, raw);
-  if (k === null) return [];
-  const resolvedArray = asArray(k);
-  if (resolvedArray) return [...resolvedArray.items];
-  // 参照 1 個のときは、番号を残すために生の値を返す
-  return [raw ?? k];
-}
-
-/**
- * Walk one structure element.
- *
- * `/K` is polymorphic (§14.7.2 Table 355) and every form has to be handled:
- *
- *  - **integer** — an MCID on the element's own (possibly inherited) `/Pg`
- *  - **MCR dict** — an MCID with its own `/Pg`, which is how an element points
- *    at content on a page other than its own. This is the page-spanning case.
- *  - **OBJR dict** — a reference to an annotation or form field. Skipped: it
- *    owns no page text.
- *  - **StructElem dict** — a child element, recursed into
- *
- * `/Pg` is inherited: an element without one uses its nearest ancestor's.
- */
-async function walkElement(
-  doc: PdfDocument,
-  lockedOut: boolean,
-  dict: CosDict,
-  inheritedPg: CosRef | undefined,
-  classMap: CosDict | null,
-  /**
-   * この要素までに通った参照番号（**この枝の祖先だけ**）。
-   *
-   * 🔴 pdf-lib 版には巡回の見張りが無く、`/K` が循環している文書では
-   * 再帰が止まらなかった。番号で見張るのは、recover の `resolve` が呼ぶたびに
-   * 値を作るのでオブジェクト同一性では止まらないためである（verify で同じ轍）。
-   * 木全体ではなく**枝**で見張るので、非循環の文書では出力が 1 バイトも変わらない。
-   */
-  ancestors: ReadonlySet<number>,
-  depth: number,
-): Promise<StructElement | null> {
-  if (depth > MAX_STRUCT_DEPTH) return null;
-  const role = nameOf(await resolved(doc, get(dict, 'S')));
-  if (role === null) return null;
-
-  const pg = asRef(get(dict, 'Pg')) ?? inheritedPg;
-
-  const element: StructElement = {
-    role,
-    actualText: await textEntry(doc, lockedOut, dict, 'ActualText'),
-    alt: await textEntry(doc, lockedOut, dict, 'Alt'),
-    lang: await textEntry(doc, lockedOut, dict, 'Lang'),
-    contentRefs: [],
-    children: [],
-    layoutBBox: await layoutBBoxOf(doc, dict, classMap),
-  };
-
-  for (const kid of await kidsOf(doc, dict)) {
-    // An MCID written directly, on this element's page.
-    const direct = numberOf(kid);
-    if (direct !== null) {
-      if (pg) element.contentRefs.push({ pageObjNum: pg.objectNumber, mcid: direct });
-      continue;
-    }
-
-    const kidRef = asRef(kid);
-    const child = asDict(await resolved(doc, kid));
-    if (!child) continue;
-
-    const typeName = nameOf(get(child, 'Type'));
-
-    if (typeName === 'MCR') {
-      const mcid = numberOf(await resolved(doc, get(child, 'MCID')));
-      const mcrPg = asRef(get(child, 'Pg')) ?? pg;
-      if (mcid !== null && mcrPg) {
-        element.contentRefs.push({ pageObjNum: mcrPg.objectNumber, mcid });
-      }
-      continue;
-    }
-
-    // OBJR points at an annotation or form field, which carries no page text.
-    if (typeName === 'OBJR') continue;
-
-    // Anything with an /S is a child structure element. Checking /S rather than
-    // Type == StructElem on purpose: Type is optional in practice and plenty of
-    // producers omit it.
-    if (get(child, 'S') !== undefined) {
-      if (kidRef && ancestors.has(kidRef.objectNumber)) continue; // 循環（§14.7.2 は木を求める）
-      const next = kidRef ? new Set(ancestors).add(kidRef.objectNumber) : ancestors;
-      const walked = await walkElement(doc, lockedOut, child, pg, classMap, next, depth + 1);
-      if (walked) element.children.push(walked);
-    }
-  }
-
-  return element;
-}
-
 /**
  * Walk the document's structure tree from the catalog.
  *
@@ -349,8 +250,9 @@ async function walkElement(
  * catalog has no `StructTreeRoot` (an untagged document, or one whose structure
  * tree is unreachable).
  *
- * Note this reads only `StructTreeRoot`; it needs neither `/ParentTree` nor
- * `/StructParents`, which pdfjs's per-page `getStructTree()` does require.
+ * 同じファイルを続けて読むあいだは、歩いて作った木を取り置いて返す
+ * （SPEC-READER-STRUCT-TREE-003）。**返す木は凍っている** —— 書き換えない。ファイルから
+ * 開いたのでない文書（`read_url`）と、`PDF_READER_STRUCT_CACHE=off` のときは毎回読む。
  *
  * @param lockedOut 暗号化されていて鍵が導けなかった（`lockedOut(scope)`）。
  *                  木の形は歩けるが、その中の文字列は返さない（`textEntry`）。
@@ -358,26 +260,79 @@ async function walkElement(
 export async function walkStructTree(
   doc: PdfDocument,
   lockedOut: boolean,
+): Promise<readonly StructElement[] | null> {
+  const origin = structCacheEnabled() ? documentOrigin(doc) : undefined;
+  if (!origin) return readStructElements(doc, lockedOut);
+
+  const cached = structTreeCache.get(origin, lockedOut);
+  if (cached) return cached.roots;
+
+  const roots = await readStructElements(doc, lockedOut);
+  // 読んでいるあいだにファイルが書き換わっていたら、木がどの時点のものか言えないので
+  // 取り置かない。開く前に採った値と、読み終えた後の値が同じときだけ取り置く。
+  const now = await fileIdentityOf(origin.realPath);
+  if (now && now.size === origin.size && now.mtimeMs === origin.mtimeMs) {
+    structTreeCache.set(origin, lockedOut, roots);
+  }
+  return roots;
+}
+
+/**
+ * 構造木を文書全体まで読み、reader の要素の木を作る（SPEC-READER-STRUCT-TREE-001・002）。
+ *
+ * 読むのは normativepdf の `readStructTree`（§14.7.2 の `/K` の 4 つの形を下向きに 1 度
+ * 歩く。同じ参照の要素が 2 度現れたら最初の 1 か所だけ読むので、`/K` が祖先に戻る文書でも
+ * 止まる）。その結果に、reader の読み方を当てる:
+ *
+ *  - `/Pg` を持たない要素の内容項目は、最も近い祖先の `/Pg` のページに当てる
+ *    （`readStructTree` は当てない。条文に沿うかの判定は verify の仕事）
+ *  - `/S` が名前でない辞書と、その下の要素は読まない
+ *  - 深さ `MAX_STRUCT_DEPTH` より下の要素は読まない
+ *  - オブジェクト参照（OBJR）は文字を持たないので、内容項目に数えない
+ *
+ * `readStructTree` は要素を文書の順（親が子より先）に並べて返すので、1 度の走査で木になる。
+ */
+export async function readStructElements(
+  doc: PdfDocument,
+  lockedOut: boolean,
 ): Promise<StructElement[] | null> {
   const catalog = asDict(await doc.getCatalog().catch(() => null));
-  const root = asDict(await resolved(doc, get(catalog, 'StructTreeRoot')));
+  const rootValue = get(catalog, 'StructTreeRoot');
+  const root = asDict(await resolved(doc, rootValue));
   if (!root) return null;
-
-  // §14.7.6.2: attribute classes named by an element's /C are resolved through
-  // the structure tree root's /ClassMap, so it has to be read before the walk.
   const classMap = asDict(await resolved(doc, get(root, 'ClassMap')));
 
-  const elements: StructElement[] = [];
-  for (const kid of await kidsOf(doc, root)) {
-    const kidRef = asRef(kid);
-    const child = asDict(await resolved(doc, kid));
-    if (child && get(child, 'S') !== undefined) {
-      const seed = new Set<number>(kidRef ? [kidRef.objectNumber] : []);
-      const element = await walkElement(doc, lockedOut, child, undefined, classMap, seed, 0);
-      if (element) elements.push(element);
+  const tree = await readStructTree(doc, rootValue);
+  const built: (StructElement | null)[] = new Array(tree.elements.length).fill(null);
+  const effectivePage: (CosRef | undefined)[] = new Array(tree.elements.length);
+  const roots: StructElement[] = [];
+
+  for (const node of tree.elements) {
+    const parent = node.parent;
+    if (parent !== null && built[parent] === null) continue;
+    if (node.depth > MAX_STRUCT_DEPTH) continue;
+    if (node.structureType === null) continue;
+    const pg = node.page ?? (parent === null ? undefined : effectivePage[parent]);
+    effectivePage[node.index] = pg;
+    const element: StructElement = {
+      role: node.structureType,
+      actualText: await textEntry(doc, lockedOut, node.dict, 'ActualText'),
+      alt: await textEntry(doc, lockedOut, node.dict, 'Alt'),
+      lang: await textEntry(doc, lockedOut, node.dict, 'Lang'),
+      contentRefs: [],
+      children: [],
+      layoutBBox: await layoutBBoxOf(doc, node.dict, classMap),
+    };
+    for (const kid of node.kids) {
+      if (kid.kind !== 'mcid' || kid.mcid === null) continue;
+      const page = kid.pageFrom === 'mcr' ? (kid.page ?? pg) : pg;
+      if (page) element.contentRefs.push({ pageObjNum: page.objectNumber, mcid: kid.mcid });
     }
+    built[node.index] = element;
+    if (parent === null) roots.push(element);
+    else built[parent]?.children.push(element);
   }
-  return elements;
+  return roots;
 }
 
 /** Collect every content reference under an element, in document order. */
