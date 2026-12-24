@@ -105,7 +105,7 @@ export function toPageRange(pages: number[]): string {
  * `JSON.parse` した結果は `JSON.stringify(value, null, 2)` と同じで、ページ番号の列
  * （`pages: [1, 2, …, 3407]`）のように 1 要素 1 行だと上限の大半を使う配列が短くなる。
  */
-function serialize(value: unknown, indent = ''): string {
+export function serialize(value: unknown, indent = ''): string {
   if (value === null || typeof value !== 'object') {
     // undefined・関数は JSON.stringify と同じく、配列の中では null、オブジェクトでは省く（呼び出し側）
     return JSON.stringify(value) ?? 'null';
@@ -127,6 +127,53 @@ function serialize(value: unknown, indent = ''): string {
     .join(',\n')}\n${indent}}`;
 }
 
+/** 値（数・文字列・真偽値・null・undefined・関数）を `serialize` が書く長さ。 */
+function scalarLength(value: unknown): number {
+  return (JSON.stringify(value) ?? 'null').length;
+}
+
+/**
+ * `serialize(value, ' '.repeat(indent)).length` と同じ数を、文字列を作らずに数える（#145）。
+ *
+ * `budget` を渡すと、数えている長さがそれを超えた時点で数えるのをやめ、`budget` より大きい数
+ * （`Infinity`）を返す。上限に収まるかだけを知りたい呼び出しが、上限の何百倍もある値を
+ * 最後まで辿らずに済む。
+ */
+export function serializedLength(value: unknown, indent = 0, budget = Infinity): number {
+  if (value === null || typeof value !== 'object') return scalarLength(value);
+  const inner = indent + 2;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return 2;
+    if (value.every((v) => v === null || typeof v !== 'object')) {
+      // `[a, b, c]`
+      let total = 2 + 2 * (value.length - 1);
+      for (const v of value) {
+        total += scalarLength(v);
+        if (total > budget) return Infinity;
+      }
+      return total;
+    }
+    // `[\n` + 要素（字下げ付き）を `,\n` でつなぐ + `\n` + 字下げ + `]`
+    let total = 2 + 2 * (value.length - 1) + 1 + indent + 1;
+    for (const v of value) {
+      total += inner + serializedLength(v, inner, budget);
+      if (total > budget) return Infinity;
+    }
+    return total;
+  }
+  let count = 0;
+  let total = 0;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v === undefined || typeof v === 'function') continue;
+    count++;
+    // 字下げ + `"key"` + `: ` + 値
+    total += inner + JSON.stringify(k).length + 2 + serializedLength(v, inner, budget);
+    if (total > budget) return Infinity;
+  }
+  if (count === 0) return 2;
+  return total + 2 + 2 * (count - 1) + 1 + indent + 1;
+}
+
 /**
  * キーがすべて整数（`/^\d+$/`）で 2 つ以上のキーを持つオブジェクトか。
  *
@@ -141,36 +188,79 @@ function isIntegerKeyed(value: Json): value is { [key: string]: Json } {
 }
 
 /** 切れる入れ物（配列と、キーがすべて整数のオブジェクト）。 */
-interface Cuttable {
+export interface Cuttable {
   path: string[];
   size: number;
   length: number;
   keyed: boolean;
 }
 
+/** 字下げ 0 で書いたときの長さと、その中の改行の数。字下げ d での長さは `length + d * newlines`。 */
+export interface Measure {
+  length: number;
+  newlines: number;
+}
+
 /**
  * 値の中の切れる入れ物を、直列化した長さとともに集める（要素の中も辿る）。
  * 配列と、キーがすべて整数のオブジェクト（#79）。
+ *
+ * 木を 1 回だけ歩き、子の長さから親の長さを出す（#145）。入れ物ごとに `serialize` を呼ぶと、
+ * 入れ子の配列を祖先の数だけ繰り返し文字列にすることになる。`out` に入る順は行きがけ順
+ * （親が子より先）で、大きさが同じ入れ物のうちどれを切るかはこの順で決まる。
  */
-function findCuttables(value: Json, path: string[], out: Cuttable[]): void {
+export function findCuttables(value: Json, path: string[], out: Cuttable[]): Measure {
+  if (value === null || typeof value !== 'object') {
+    return { length: scalarLength(value), newlines: 0 };
+  }
   if (Array.isArray(value)) {
-    out.push({ path, size: serialize(value).length, length: value.length, keyed: false });
+    const own: Cuttable = { path, size: 0, length: value.length, keyed: false };
+    out.push(own);
+    let inline = value.length > 0;
+    let childLength = 0;
+    let childNewlines = 0;
     value.forEach((v, i) => {
-      findCuttables(v, [...path, String(i)], out);
+      if (v !== null && typeof v === 'object') inline = false;
+      const m = findCuttables(v, [...path, String(i)], out);
+      // 子は字下げ 2 で書かれる
+      childLength += m.length + 2 * m.newlines;
+      childNewlines += m.newlines;
     });
-    return;
+    const measure: Measure =
+      value.length === 0
+        ? { length: 2, newlines: 0 }
+        : inline
+          ? { length: 2 + childLength + 2 * (value.length - 1), newlines: 0 }
+          : {
+              // `[\n` + (`  ` + 子) を `,\n` でつなぐ + `\n]`
+              length: 2 + 2 * value.length + childLength + 2 * (value.length - 1) + 2,
+              newlines: value.length + 1 + childNewlines,
+            };
+    own.size = measure.length;
+    return measure;
   }
-  if (value !== null && typeof value === 'object') {
-    if (isIntegerKeyed(value)) {
-      out.push({
-        path,
-        size: serialize(value).length,
-        length: Object.keys(value).length,
-        keyed: true,
-      });
-    }
-    for (const [k, v] of Object.entries(value)) findCuttables(v, [...path, k], out);
+  const entries = Object.entries(value);
+  const own: Cuttable | undefined = isIntegerKeyed(value)
+    ? { path, size: 0, length: entries.length, keyed: true }
+    : undefined;
+  if (own) out.push(own);
+  let childLength = 0;
+  let childNewlines = 0;
+  for (const [k, v] of entries) {
+    const m = findCuttables(v, [...path, k], out);
+    // `  ` + `"key"` + `: ` + 子（字下げ 2）
+    childLength += 2 + JSON.stringify(k).length + 2 + m.length + 2 * m.newlines;
+    childNewlines += m.newlines;
   }
+  const measure: Measure =
+    entries.length === 0
+      ? { length: 2, newlines: 0 }
+      : {
+          length: 2 + childLength + 2 * (entries.length - 1) + 2,
+          newlines: entries.length + 1 + childNewlines,
+        };
+  if (own) own.size = measure.length;
+  return measure;
 }
 
 function getAt(value: Json, path: string[]): Json {
@@ -303,11 +393,14 @@ export function formatJsonWithinLimit(
   if (whole.length <= limit) return whole;
   // 値だけの配列を 1 行に書けば収まるなら、何も切らずに返す（中身は同じ）
   const root = JSON.parse(whole) as Json;
-  const compact = serialize(root);
-  if (compact.length <= limit) return compact;
+  if (serializedLength(root, 0, limit) <= limit) return serialize(root);
 
-  const render = (v: Json, t: Omit<ResponseTruncation, 'hint'>): string =>
-    serialize(withTruncation(adjust ? adjust(v, t) : v, { ...t, hint: hint(t) }));
+  const shaped = (v: Json, t: Omit<ResponseTruncation, 'hint'>): Json =>
+    withTruncation(adjust ? adjust(v, t) : v, { ...t, hint: hint(t) });
+  const render = (v: Json, t: Omit<ResponseTruncation, 'hint'>): string => serialize(shaped(v, t));
+  // 収まるかだけを知りたいときは、文字列を作らずに数え、上限を超えたら数えるのをやめる（#145）
+  const fits = (v: Json, t: Omit<ResponseTruncation, 'hint'>): boolean =>
+    serializedLength(shaped(v, t), 0, limit) <= limit;
 
   let current: Json = root;
 
@@ -370,11 +463,7 @@ export function formatJsonWithinLimit(
     };
     const snapshot = current;
     const candidate = (n: number) => setAt(snapshot, target.path, slice(n));
-    const n = largestFitting(
-      1,
-      list.length - 1,
-      (k) => render(candidate(k), describe(k)).length <= limit,
-    );
+    const n = largestFitting(1, list.length - 1, (k) => fits(candidate(k), describe(k)));
     if (n >= 1) return render(candidate(n), describe(n));
     omittedPages = pagesFor(1);
     current = candidate(1);
@@ -404,11 +493,7 @@ export function formatJsonWithinLimit(
       ],
     });
     const candidate = (len: number) => setAt(current, longest.path, original.slice(0, len));
-    const len = largestFitting(
-      0,
-      original.length - 1,
-      (k) => render(candidate(k), describe(k)).length <= limit,
-    );
+    const len = largestFitting(0, original.length - 1, (k) => fits(candidate(k), describe(k)));
     if (len >= 0) return render(candidate(len), describe(len));
     // この文字列を空にしても収まらない。空にして次の文字列へ
     current = candidate(0);

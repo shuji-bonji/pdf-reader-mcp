@@ -3,9 +3,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  type Cuttable,
+  findCuttables,
   formatJsonWithinLimit,
+  type Json,
   noNarrowingHint,
   pagesHint,
+  serialize,
+  serializedLength,
   toPageRange,
   truncateMarkdown,
 } from '../../src/utils/response-limit.js';
@@ -282,5 +287,166 @@ describe('formatJsonWithinLimit — キーが整数のオブジェクトと、�
     });
     expect(hint).toContain('narrower pages range');
     expect(hint).not.toContain('items above');
+  });
+});
+
+/** 種を決めた乱数（mulberry32）。テストの値が実行ごとに変わらないようにする。 */
+function seeded(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 入れ子の配列・オブジェクト・値を取り混ぜた値を作る。 */
+function randomValue(next: () => number, depth: number): unknown {
+  const pick = next();
+  if (depth === 0 || pick < 0.3) {
+    const scalars = [
+      null,
+      true,
+      0,
+      -12.5,
+      1e21,
+      '',
+      'a"b\\c',
+      '改行\nと\tタブ',
+      '\u2028',
+      'x'.repeat(40),
+    ];
+    return scalars[Math.floor(next() * scalars.length)];
+  }
+  const size = Math.floor(next() * 5);
+  if (pick < 0.65) {
+    return Array.from({ length: size }, () => randomValue(next, depth - 1));
+  }
+  const keys = ['role', 'children', '1', '2', '10', 'a"b', '日本語', ''];
+  return Object.fromEntries(
+    Array.from({ length: size }, () => [
+      keys[Math.floor(next() * keys.length)],
+      randomValue(next, depth - 1),
+    ]),
+  );
+}
+
+describe('serializedLength（#145）', () => {
+  it('serialize が書く文字列の長さと同じ数を返す（字下げ 0・2・7）', () => {
+    const next = seeded(20261224);
+    const values: unknown[] = [
+      null,
+      'text',
+      [],
+      {},
+      [1, 'a', null, true],
+      [[1, 2], [3]],
+      [{}, []],
+      { a: [], b: {}, c: [[]] },
+      { a: undefined, b: () => 0, c: 1 },
+      [undefined, () => 0],
+      { '1': { page: 1 }, '2': { page: 2 } },
+    ];
+    for (let i = 0; i < 400; i++) values.push(randomValue(next, 5));
+    for (const value of values) {
+      for (const indent of [0, 2, 7]) {
+        expect(serializedLength(value, indent)).toBe(serialize(value, ' '.repeat(indent)).length);
+      }
+    }
+  });
+
+  it('budget を超える値では budget より大きい数を返し、収まる値では長さをそのまま返す', () => {
+    const next = seeded(77);
+    for (let i = 0; i < 400; i++) {
+      const value = randomValue(next, 5);
+      const length = serialize(value).length;
+      for (const budget of [0, 1, length - 1, length, length + 1, 10 * length]) {
+        const counted = serializedLength(value, 0, budget);
+        if (length <= budget) expect(counted).toBe(length);
+        else expect(counted).toBeGreaterThan(budget);
+      }
+    }
+  });
+
+  it('budget を超えたら、残りの要素を辿らない', () => {
+    let visited = 0;
+    const element = () =>
+      new Proxy(
+        { text: 'x'.repeat(50) },
+        {
+          ownKeys(target) {
+            visited++;
+            return Reflect.ownKeys(target);
+          },
+        },
+      );
+    const list = Array.from({ length: 10_000 }, element);
+    expect(serializedLength(list, 0, 1_000)).toBeGreaterThan(1_000);
+    expect(visited).toBeLessThan(50);
+  });
+});
+
+describe('findCuttables（#145）', () => {
+  it('入れ物ごとの大きさは、その入れ物を serialize した長さと同じ', () => {
+    const next = seeded(145);
+    let checked = 0;
+    for (let i = 0; i < 300; i++) {
+      const value = JSON.parse(JSON.stringify(randomValue(next, 6) ?? null)) as Json;
+      const found: Cuttable[] = [];
+      const whole = findCuttables(value, [], found);
+      expect(whole.length).toBe(serialize(value).length);
+      for (const c of found) {
+        const at = c.path.reduce<Json>((v, k) => (v as Record<string, Json>)[k], value);
+        expect(c.size).toBe(serialize(at).length);
+        expect(c.keyed).toBe(!Array.isArray(at));
+        expect(c.length).toBe(Array.isArray(at) ? at.length : Object.keys(at as object).length);
+        checked++;
+      }
+      // 行きがけ順（親が子より先）
+      for (let j = 1; j < found.length; j++) {
+        const prev = found[j - 1].path.join('/');
+        const cur = found[j].path.join('/');
+        expect(prev.startsWith(`${cur}/`)).toBe(false);
+      }
+    }
+    expect(checked).toBeGreaterThan(1_000);
+  });
+});
+
+describe('formatJsonWithinLimit: 大きな入れ子の木（#145）', () => {
+  /** 幅 `width`・深さ `depth` の木。inspect_tags の tree と同じ形。 */
+  const tree = (width: number, depth: number, page: { n: number }): unknown => ({
+    role: depth === 0 ? 'P' : 'Sect',
+    page: depth === 0 ? page.n++ : undefined,
+    children: depth === 0 ? [] : Array.from({ length: width }, () => tree(width, depth - 1, page)),
+  });
+
+  it('切った結果は、上限に収まる最大の要素数である（1 つ増やすと上限を超える）', () => {
+    const value = { isTagged: true, tree: [tree(6, 4, { n: 1 })] };
+    for (const limit of [2_000, 5_000, 20_000]) {
+      const out = formatJsonWithinLimit(value, { hint: noNarrowingHint('inspect_tags'), limit });
+      expect(out.length).toBeLessThanOrEqual(limit);
+      const parsed = JSON.parse(out);
+      expect(parsed.truncation.truncated).toBe(true);
+      // 最後に切った配列に 1 要素を足した応答は、上限を超える
+      const cuts = [
+        { path: parsed.truncation.path, returned: parsed.truncation.returned },
+        ...(parsed.truncation.nestedCuts ?? []),
+      ];
+      const last = cuts[cuts.length - 1];
+      if (last.path === undefined || last.returned === 0) continue;
+      const at = (root: unknown, path: string): unknown =>
+        path
+          .split(/[.[\]]+/)
+          .filter((k) => k !== '')
+          .reduce((v, k) => (v as Record<string, unknown>)[k], root);
+      const full = at(JSON.parse(JSON.stringify(value)), last.path) as unknown[];
+      const kept = at(parsed, last.path) as unknown[];
+      expect(kept).toHaveLength(last.returned);
+      kept.push(full[last.returned]);
+      parsed.truncation.returned = last.returned + 1;
+      expect(serialize(parsed).length).toBeGreaterThan(limit);
+    }
   });
 });
