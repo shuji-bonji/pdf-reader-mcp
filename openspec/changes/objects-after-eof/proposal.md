@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-26
+pr: 152
 implementation: required
 targets: [common-errors, inspect-signatures]
 ---
