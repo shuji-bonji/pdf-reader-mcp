@@ -445,7 +445,11 @@ export interface TagsAnalysis {
    * 構造木を読めたか（SPEC-READER-INSPECT-TAGS-004）。鍵を導けない・catalog を読めない文書では
    * `failed` と理由。
    */
-  scope?: { structureTree: PartOutcome };
+  scope?: {
+    structureTree:
+      | PartOutcome
+      | (Extract<PartOutcome, { status: 'failed' }> & { missingObjects: number[] });
+  };
   /**
    * 🔴 `null` は false ではない。false は「タグが無いと観測した」、`null` は
    * 「構造木を読めなかった」（鍵を導けない暗号化文書。#39）で、理由は `note` にある。

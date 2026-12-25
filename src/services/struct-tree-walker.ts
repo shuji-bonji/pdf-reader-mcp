@@ -28,7 +28,18 @@
  * are the same list. Walking the document tree keeps them whole.
  */
 
-import { asArray, asDict, get, nameOf, numberOf, resolved, textOf } from '@normativepdf/recover';
+import {
+  asArray,
+  asDict,
+  asRef,
+  get,
+  nameOf,
+  numberOf,
+  refKey,
+  resolved,
+  textOf,
+  tryResolve,
+} from '@normativepdf/recover';
 import {
   type CosDict,
   type CosObject,
@@ -340,4 +351,53 @@ export function collectContentRefs(element: StructElement, into: ContentRef[] = 
   into.push(...element.contentRefs);
   for (const child of element.children) collectContentRefs(child, into);
   return into;
+}
+
+/**
+ * 構造木を `/StructTreeRoot` から `/K` で辿り、参照先がファイルに無い参照のオブジェクト番号を
+ * 昇順で返す（SPEC-READER-INSPECT-TAGS-005・EXTRACT-TABLES-004・EXTRACT-STRUCTURED-TEXT-007）。
+ *
+ * 相互参照表を作り直して読んだファイル（途中で切れたファイル）のときだけ呼ぶ。そういうファイルでは、
+ * 欠けた参照先は「無い」と同じ顔で返り、`walkStructTree` は欠けた枝を黙って落とす —— 根が欠ければ
+ * 「構造木が無い」、枝が欠ければ「要素が少ない木」になる。読めなかったことを、無いことと分けて
+ * 言うために、先にこれで確かめる。
+ *
+ * 辿るのは `/K` だけ。マーク付き内容の参照（`/Type /MCR`）とオブジェクト参照（`/Type /OBJR`）の
+ * 先（ページ・注釈）は構造木ではないので辿らない。
+ */
+export async function missingStructObjects(doc: PdfDocument): Promise<number[]> {
+  const missing = new Set<number>();
+  const seen = new Set<string>();
+  const catalog = asDict(await doc.getCatalog().catch(() => null));
+  const stack: CosObject[] = [];
+  const rootValue = get(catalog, 'StructTreeRoot');
+  if (rootValue !== undefined && rootValue !== null) stack.push(rootValue);
+  while (stack.length > 0) {
+    const value = stack.pop() as CosObject;
+    const ref = asRef(value);
+    let node: CosObject | null = value;
+    if (ref) {
+      const key = refKey(ref);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const lookup = await tryResolve(doc, value);
+      if (lookup.unreadable || lookup.value === null || lookup.value.kind === 'null') {
+        missing.add(ref.objectNumber);
+        continue;
+      }
+      node = lookup.value;
+    }
+    const list = asArray(node);
+    if (list) {
+      for (const item of list.items) stack.push(item);
+      continue;
+    }
+    const dict = asDict(node);
+    if (!dict) continue;
+    const type = nameOf(get(dict, 'Type'));
+    if (type === 'MCR' || type === 'OBJR') continue;
+    const kids = get(dict, 'K');
+    if (kids !== undefined && kids !== null) stack.push(kids);
+  }
+  return [...missing].sort((a, b) => a - b);
 }

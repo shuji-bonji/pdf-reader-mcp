@@ -25,14 +25,14 @@ describe('toPageRange', () => {
 });
 
 describe('formatJsonWithinLimit', () => {
-  it('SPEC-READER-RESPONSE-LIMIT-001: 上限に収まる応答は切らず truncation を書かない', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 上限に収まる応答は切らず truncation を書かない', () => {
     const value = { scope: { a: 1 }, pages: [{ page: 1, text: 'hello' }] };
     const out = formatJsonWithinLimit(value, { hint: pagesHint('read_text'), limit: LIMIT });
     expect(out).toBe(JSON.stringify(value, null, 2));
     expect(JSON.parse(out).truncation).toBeUndefined();
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 値だけの配列を 1 行に書けば収まる応答は切らない', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 値だけの配列を 1 行に書けば収まる応答は切らない', () => {
     const value = {
       elements: [{ role: 'Document', pages: Array.from({ length: 300 }, (_, i) => i + 1) }],
     };
@@ -46,7 +46,7 @@ describe('formatJsonWithinLimit', () => {
     expect(out).toContain('"pages": [1, 2, 3,');
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 上限を超える JSON は要素の境目で切り、JSON として読める', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 上限を超える JSON は要素の境目で切り、JSON として読める', () => {
     const pages = Array.from({ length: 40 }, (_, i) => ({ page: i + 1, text: 'x'.repeat(100) }));
     const out = formatJsonWithinLimit(
       { scope: { textExtraction: { status: 'read' } }, pages },
@@ -65,7 +65,7 @@ describe('formatJsonWithinLimit', () => {
     for (const p of body.pages) expect(p.text).toHaveLength(100);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く', () => {
     const pages = Array.from({ length: 40 }, (_, i) => ({ page: i + 1, text: 'x'.repeat(100) }));
     const body = JSON.parse(
       formatJsonWithinLimit(
@@ -80,21 +80,86 @@ describe('formatJsonWithinLimit', () => {
     expect(body.truncation.hint).toContain(`pages: "${n + 1}-40"`);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 返した要素にも含まれるページは omittedPages に入れない', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 返した要素と返さなかった要素の両方があるページは omittedPages と partlyReturnedPages に入る', () => {
     const elements = [
-      { role: 'P', text: 'a'.repeat(600), pages: [1, 2] },
-      { role: 'P', text: 'b'.repeat(600), pages: [2, 3] },
-      { role: 'P', text: 'c'.repeat(600), pages: [3, 4] },
-      { role: 'P', text: 'd'.repeat(600), pages: [4] },
+      { role: 'P', text: 'a'.repeat(600), pages: [1] },
+      { role: 'P', text: 'b'.repeat(600), pages: [2] },
+      { role: 'P', text: 'c'.repeat(600), pages: [2] },
+      { role: 'P', text: 'd'.repeat(600), pages: [3] },
+    ];
+    const body = JSON.parse(
+      formatJsonWithinLimit(
+        { scope: {}, elements },
+        { hint: pagesHint('extract_structured_text'), pageKeyed: true, limit: LIMIT },
+      ),
+    );
+    // 2 ページの途中で切れる。0.48.x までは omittedPages が "3" で、2 ページの残りを取りこぼした
+    expect(body.elements).toHaveLength(2);
+    expect(body.truncation.omittedPages).toBe('2-3');
+    expect(body.truncation.partlyReturnedPages).toBe('2');
+    expect(body.scope.notReturnedPages).toBe('2-3');
+    expect(body.truncation.hint).toContain('pages: "2-3"');
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-009: ページの境目で切ったときは partlyReturnedPages を書かない', () => {
+    const pages = Array.from({ length: 40 }, (_, i) => ({ page: i + 1, text: 'x'.repeat(100) }));
+    const body = JSON.parse(
+      formatJsonWithinLimit(
+        { pages },
+        { hint: pagesHint('read_text'), pageKeyed: true, limit: LIMIT },
+      ),
+    );
+    expect(body.truncation.omittedPages).toBe(`${body.pages.length + 1}-40`);
+    expect(body.truncation.partlyReturnedPages).toBeUndefined();
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-006: 読んだページの全体が omittedPages になるときは、同じ範囲を渡す手を案内しない', () => {
+    // 1 ページ目の途中で切れる
+    const elements = [
+      { role: 'P', text: 'a'.repeat(600), pages: [1] },
+      { role: 'P', text: 'b'.repeat(600), pages: [1] },
+      { role: 'P', text: 'c'.repeat(600), pages: [1] },
+      { role: 'P', text: 'd'.repeat(600), pages: [2] },
     ];
     const body = JSON.parse(
       formatJsonWithinLimit(
         { elements },
-        { hint: pagesHint('extract_structured_text'), pageKeyed: true, limit: LIMIT },
+        { hint: pagesHint('extract_tables'), pageKeyed: true, limit: LIMIT },
       ),
     );
-    expect(body.elements).toHaveLength(2);
-    expect(body.truncation.omittedPages).toBe('4');
+    expect(body.truncation.omittedPages).toBe('1-2');
+    expect(body.truncation.hint).toContain('one page at a time');
+    expect(body.truncation.hint).toContain('starting with pages: "1"');
+    expect(body.truncation.hint).not.toMatch(/^Call extract_tables again with pages: "1-2"/);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-006: 1 ページの要素だけで上限を超えるときは、pages では残りを取れないと書く', () => {
+    const elements = Array.from({ length: 4 }, (_, i) => ({
+      role: 'P',
+      text: String(i).repeat(600),
+      pages: [7],
+    }));
+    const withRoles = JSON.parse(
+      formatJsonWithinLimit(
+        { elements },
+        {
+          hint: pagesHint('extract_structured_text', 'pass roles to return fewer elements'),
+          pageKeyed: true,
+          limit: LIMIT,
+        },
+      ),
+    );
+    expect(withRoles.truncation.omittedPages).toBe('7');
+    expect(withRoles.truncation.hint).toContain('Page 7 alone does not fit');
+    expect(withRoles.truncation.hint).toContain('pass roles');
+    expect(withRoles.truncation.hint).not.toContain('pages: "7"');
+    const noOther = JSON.parse(
+      formatJsonWithinLimit(
+        { elements },
+        { hint: pagesHint('extract_tables'), pageKeyed: true, limit: LIMIT },
+      ),
+    );
+    expect(noOther.truncation.hint).toContain('no other argument');
   });
 
   it('SPEC-READER-RESPONSE-LIMIT-005: 深さで平らに並べた木では、入れ物の pages を返した側に数えない', () => {
@@ -119,7 +184,7 @@ describe('formatJsonWithinLimit', () => {
     expect(body.scope.notReturnedPages).toBe('3-4');
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: ページを読んだことを言わない要素では omittedPages を書かない', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: ページを読んだことを言わない要素では omittedPages を書かない', () => {
     const items = Array.from({ length: 60 }, (_, i) => ({ title: `Item ${i}`, page: i + 1 }));
     const body = JSON.parse(
       formatJsonWithinLimit(
@@ -132,7 +197,7 @@ describe('formatJsonWithinLimit', () => {
     expect(body.outlines.count).toBe(60);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く', () => {
     const text = 'y'.repeat(10_000);
     const out = formatJsonWithinLimit(
       {
@@ -155,7 +220,7 @@ describe('formatJsonWithinLimit', () => {
     expect(body.pages[0].text.length).toBeGreaterThan(0);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 入れ子の木は、外側を 1 要素まで減らしたうえで内側の配列を切る', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 入れ子の木は、外側を 1 要素まで減らしたうえで内側の配列を切る', () => {
     const leaf = (i: number) => ({ type: 'P', id: i, children: [] as unknown[] });
     const tree = {
       root: [

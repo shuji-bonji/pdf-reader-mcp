@@ -38,12 +38,22 @@ const SENTENCE = 'The quick brown fox jumps over the lazy dog';
  */
 export function taggedPdf(options: {
   pages: number;
-  paragraphsPerPage: number;
+  /** 各ページの段落の数。関数なら、ページの番号（0 から）ごとの数 */
+  paragraphsPerPage: number | ((page: number) => number);
   tableRowsPerPage: number;
+  /** 各ページの表の数。既定は 1 */
+  tablesPerPage?: number | ((page: number) => number);
+  /** 各ページの先頭に置く見出し（H2）の数。既定は 0 */
+  headingsPerPage?: number | ((page: number) => number);
   /** 真なら、各ページに画像を 1 つ（Artifact として）描く。画像は全ページで同じオブジェクト */
   image?: boolean;
 }): Uint8Array {
-  const { pages, paragraphsPerPage, tableRowsPerPage, image = false } = options;
+  const { pages, tableRowsPerPage, image = false } = options;
+  const per = (
+    v: number | ((page: number) => number) | undefined,
+    page: number,
+    fallback: number,
+  ) => (v === undefined ? fallback : typeof v === 'number' ? v : v(page));
   const objects: Objects = new Map();
   let next = 7;
   const pageRefs: number[] = [];
@@ -65,14 +75,21 @@ export function taggedPdf(options: {
       return mcid++;
     };
 
-    for (let i = 0; i < paragraphsPerPage; i++) {
+    for (let i = 0; i < per(options.headingsPerPage, p, 0); i++) {
+      const elem = next++;
+      const k = mark('H2', `p${p + 1} heading ${i + 1}`, elem);
+      objects.set(elem, `<< /Type /StructElem /S /H2 /P 4 0 R /Pg ${pageNum} 0 R /K ${k} >>`);
+      documentKids.push(elem);
+    }
+
+    for (let i = 0; i < per(options.paragraphsPerPage, p, 0); i++) {
       const elem = next++;
       const k = mark('P', `p${p + 1} para ${i + 1} ${SENTENCE}`, elem);
       objects.set(elem, `<< /Type /StructElem /S /P /P 4 0 R /Pg ${pageNum} 0 R /K ${k} >>`);
       documentKids.push(elem);
     }
 
-    if (tableRowsPerPage > 0) {
+    for (let t = 0; tableRowsPerPage > 0 && t < per(options.tablesPerPage, p, 1); t++) {
       const table = next++;
       const rows: number[] = [];
       for (let r = 0; r < tableRowsPerPage; r++) {
@@ -80,7 +97,7 @@ export function taggedPdf(options: {
         const cells: number[] = [];
         for (let c = 0; c < 3; c++) {
           const td = next++;
-          const k = mark('TD', `p${p + 1} r${r + 1} c${c + 1} ${SENTENCE}`, td);
+          const k = mark('TD', `p${p + 1} t${t + 1} r${r + 1} c${c + 1} ${SENTENCE}`, td);
           objects.set(td, `<< /Type /StructElem /S /TD /P ${tr} 0 R /Pg ${pageNum} 0 R /K ${k} >>`);
           cells.push(td);
         }

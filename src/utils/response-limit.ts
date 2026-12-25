@@ -56,10 +56,16 @@ export interface ResponseTruncation {
   /** その配列の元の要素の数。 */
   total?: number;
   /**
-   * 読んだが応答に入れていないページ（`"3-5,9"` の形）。切った要素が
-   * 読んだページごとの中身のときだけ書く。返した要素にも含まれるページは入れない。
+   * 返さなかった要素が持つページのすべて（`"3-5,9"` の形）。切った要素が読んだページごとの
+   * 中身のときだけ書く。返した要素と返さなかった要素の両方があるページも入る
+   * （SPEC-READER-RESPONSE-LIMIT-009。0.48.x までは入れず、そのページの残りを取りこぼした）。
    */
   omittedPages?: string;
+  /**
+   * `omittedPages` のうち、返した要素もあるページ。そのページを呼び直すと、返した要素が
+   * もう一度返る。無ければ書かない。
+   */
+  partlyReturnedPages?: string;
   /**
    * 最初に切った配列を 1 要素まで減らしても収まらず、続けて切ったほかの配列
    * （多くは残した 1 要素の中の配列。入れ子の木など）。切った順に並べる。
@@ -77,7 +83,13 @@ export interface ResponseTruncation {
 }
 
 /** 切ったときの案内を組む。ツールごとに、そのツールで取れる手を書く。 */
-export type TruncationHint = (t: Omit<ResponseTruncation, 'hint'>) => string;
+export type TruncationHint = (t: Omit<ResponseTruncation, 'hint'>, context?: CutContext) => string;
+
+/** 案内を組むための、切った一覧についての事実。応答には書かない。 */
+export interface CutContext {
+  /** 切った一覧の要素が持つページの全体（その呼び出しで読んだページ）。昇順。 */
+  listPages: number[];
+}
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -341,13 +353,14 @@ function largestFitting(lo: number, hi: number, fits: (n: number) => boolean): n
   return best;
 }
 
-function withTruncation(value: Json, truncation: ResponseTruncation): Json {
+function withTruncation(value: Json, truncation: ResponseTruncation, scopePages = true): Json {
   // 先頭に置く。読み手が最初に「切った」と知るため。
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     // 射程（scope）を持つ応答では、読んだが返していないページを射程にも書く。
     // 射程が「読んだ」と言うページの文字が応答に無い、という食い違いを残さない。
     const scope = value.scope;
     if (
+      scopePages &&
       truncation.omittedPages &&
       scope !== null &&
       typeof scope === 'object' &&
@@ -362,6 +375,26 @@ function withTruncation(value: Json, truncation: ResponseTruncation): Json {
     return { truncation, ...value } as unknown as Json;
   }
   return { truncation, value } as unknown as Json;
+}
+
+/** 値が、何も切らずに上限に収まるか（`formatJsonWithinLimit` が切らずに返すか）。 */
+export function fitsWithinLimit(value: unknown, limit: number = CHARACTER_LIMIT): boolean {
+  const whole = JSON.stringify(value, null, 2);
+  if (whole.length <= limit) return true;
+  return serializedLength(JSON.parse(whole) as Json, 0, limit) <= limit;
+}
+
+/**
+ * 深さ（`depth`）で木を平らに並べた一覧の先頭 `count` 個のうち、子孫を持たない要素が持つページ。
+ * 入れ物かどうかは、切る前の一覧で見る（切った後の最後の要素は、子を切られた入れ物でありうる）。
+ */
+export function leafPagesOfFirst(list: unknown[], count: number): Set<number> {
+  const out = new Set<number>();
+  const items = list as Json[];
+  for (let i = 0; i < Math.min(count, items.length); i++) {
+    if (!isContainerAt(items, i)) for (const p of pagesOf(items[i])) out.add(p);
+  }
+  return out;
 }
 
 /**
@@ -385,9 +418,34 @@ export function formatJsonWithinLimit(
      * `inspect_catalog` が `outlines.truncated` を切った記録に揃えるのに使う（SPEC-READER-INSPECT-CATALOG-004）。
      */
     adjust?: (value: Json, truncation: Omit<ResponseTruncation, 'hint'>) => Json;
+    /**
+     * 最初に切る一覧の位置（根の項目の名前）。その一覧が 2 要素以上あるときだけ効く。
+     * 無ければ、いちばん大きな一覧から切る。`extract_structured_text` が、要素（`elements`）と
+     * ページごとの観測（`extractability`）のどちらを切るかを決めるのに使う
+     * （SPEC-READER-RESPONSE-LIMIT-007・008）。
+     */
+    first?: string;
+    /**
+     * 切った記録に合わせて、値と記録の両方を直す。`adjust` と違い、記録（`nestedCuts` など）も
+     * 書き換えられる。収まるかの判定もこの関数を通した値で行う。
+     */
+    amend?: (
+      value: Json,
+      truncation: Omit<ResponseTruncation, 'hint'>,
+    ) => { value: Json; truncation: Omit<ResponseTruncation, 'hint'> };
+    /** `omittedPages` を `scope.notReturnedPages` にも書くか。既定は書く。 */
+    scopePages?: (truncation: Omit<ResponseTruncation, 'hint'>) => boolean;
   },
 ): string {
-  const { hint, pageKeyed = false, limit = CHARACTER_LIMIT, adjust } = options;
+  const {
+    hint,
+    pageKeyed = false,
+    limit = CHARACTER_LIMIT,
+    adjust,
+    first,
+    amend,
+    scopePages,
+  } = options;
   // 上限に収まる応答は、これまでどおりの形（JSON.stringify の字下げ 2）のまま返す
   const whole = JSON.stringify(value, null, 2);
   if (whole.length <= limit) return whole;
@@ -395,8 +453,15 @@ export function formatJsonWithinLimit(
   const root = JSON.parse(whole) as Json;
   if (serializedLength(root, 0, limit) <= limit) return serialize(root);
 
-  const shaped = (v: Json, t: Omit<ResponseTruncation, 'hint'>): Json =>
-    withTruncation(adjust ? adjust(v, t) : v, { ...t, hint: hint(t) });
+  let context: CutContext | undefined;
+  const shaped = (v0: Json, t0: Omit<ResponseTruncation, 'hint'>): Json => {
+    const { value: v, truncation: t } = amend ? amend(v0, t0) : { value: v0, truncation: t0 };
+    return withTruncation(
+      adjust ? adjust(v, t) : v,
+      { ...t, hint: hint(t, context) },
+      scopePages ? scopePages(t) : true,
+    );
+  };
   const render = (v: Json, t: Omit<ResponseTruncation, 'hint'>): string => serialize(shaped(v, t));
   // 収まるかだけを知りたいときは、文字列を作らずに数え、上限を超えたら数えるのをやめる（#145）
   const fits = (v: Json, t: Omit<ResponseTruncation, 'hint'>): boolean =>
@@ -407,7 +472,7 @@ export function formatJsonWithinLimit(
   // 1. いちばん大きな配列を要素の境目で切る。1 要素まで減らしても収まらないときは、
   //    その 1 要素を残し、その中でいちばん大きな配列に移る（入れ子の木）。
   const lists: ListCut[] = [];
-  let omittedPages: string | undefined;
+  let omittedPages: { omittedPages?: string; partlyReturnedPages?: string } = {};
   const describeLists = (extra?: ListCut): Omit<ResponseTruncation, 'hint'> => {
     const all = extra ? [...lists, extra] : lists;
     if (all.length === 0) return { truncated: true, limitChars: limit };
@@ -424,7 +489,11 @@ export function formatJsonWithinLimit(
   for (let round = 0; round < 64; round++) {
     const cuttables: Cuttable[] = [];
     findCuttables(current, [], cuttables);
-    const target = cuttables.filter((a) => a.length > 1).sort((x, y) => y.size - x.size)[0];
+    const candidates = cuttables.filter((a) => a.length > 1).sort((x, y) => y.size - x.size);
+    const target =
+      (round === 0 && first !== undefined
+        ? candidates.find((a) => a.path.length === 1 && a.path[0] === first)
+        : undefined) ?? candidates[0];
     if (!target) break;
     const container = getAt(current, target.path);
     // キーが整数のオブジェクトは、[キー, 値] の列として配列と同じに切る
@@ -437,30 +506,35 @@ export function formatJsonWithinLimit(
     // 要素が言っているページ。キーが整数のオブジェクトでは、キーがページ番号である
     const pagesAt = (i: number): number[] => (entries ? [Number(entries[i][0])] : pagesOf(list[i]));
     const listPath = formatPath(target.path);
-    const pagesFor = (n: number): string | undefined => {
+    // その呼び出しで読んだページ（案内が、同じ応答になる呼び直しを避けるのに使う）
+    if (pageKeyed && lists.length === 0) {
+      context = {
+        listPages: [...new Set(list.flatMap((_, i) => pagesAt(i)))].sort((a, b) => a - b),
+      };
+    }
+    const pagesFor = (n: number): { omittedPages?: string; partlyReturnedPages?: string } => {
       // ページを言うのは、いちばん外側で切った配列だけ。
       if (!pageKeyed || lists.length > 0) return omittedPages;
-      // SPEC-READER-RESPONSE-LIMIT-005（#85）: 要素が深さ（`depth`）で木を平らに並べた一覧
-      // （extract_structured_text の roles なし）では、入れ物の要素の `pages` は子孫のページを
-      // 束ねたもので、入れ物そのものの文字ではない。返した入れ物のページを「返した」に数えると、
-      // 子孫を返していないページまで返したことになる（根の Document は全ページを持つので、
-      // 何を切っても omittedPages が出なかった）。返した側には、子孫を持たない要素のページだけを数える
+      // SPEC-READER-RESPONSE-LIMIT-009・005: 返さなかった要素が持つページは、返した要素もある
+      // ページを含めてすべて書く。0.48.x までは返した要素のページを引いていて、ページの途中で
+      // 切ると、そのページの残りの要素がどの応答にも現れなかった。
+      // 返した側に数えるのは、子孫を持たない要素のページだけ（#85）。入れ物の `pages` は子孫の
+      // ページを束ねたもので、入れ物を返しても、そのページの文字を返したことにならない
       const keptPages = new Set(
         list.slice(0, n).flatMap((_, i) => (entries || !isContainerAt(list, i) ? pagesAt(i) : [])),
       );
-      const omitted = list
-        .slice(n)
-        .flatMap((_, i) => pagesAt(n + i))
-        .filter((p) => !keptPages.has(p));
-      return omitted.length > 0 ? toPageRange(omitted) : undefined;
-    };
-    const describe = (n: number): Omit<ResponseTruncation, 'hint'> => {
-      const pages = pagesFor(n);
+      const omitted = list.slice(n).flatMap((_, i) => pagesAt(n + i));
+      if (omitted.length === 0) return {};
+      const partly = omitted.filter((p) => keptPages.has(p));
       return {
-        ...describeLists({ path: listPath, returned: n, total: list.length }),
-        ...(pages ? { omittedPages: pages } : {}),
+        omittedPages: toPageRange(omitted),
+        ...(partly.length > 0 ? { partlyReturnedPages: toPageRange(partly) } : {}),
       };
     };
+    const describe = (n: number): Omit<ResponseTruncation, 'hint'> => ({
+      ...describeLists({ path: listPath, returned: n, total: list.length }),
+      ...pagesFor(n),
+    });
     const snapshot = current;
     const candidate = (n: number) => setAt(snapshot, target.path, slice(n));
     const n = largestFitting(1, list.length - 1, (k) => fits(candidate(k), describe(k)));
@@ -471,7 +545,7 @@ export function formatJsonWithinLimit(
   }
   const base: Omit<ResponseTruncation, 'hint'> = {
     ...describeLists(),
-    ...(omittedPages ? { omittedPages } : {}),
+    ...omittedPages,
   };
 
   // 2. いちばん長い文字列から順に、上限に収まる長さで切る
@@ -548,9 +622,21 @@ export function truncateMarkdown(
 
 /** `pages` の引数を持つツール。返していないページをそのまま渡す手を案内する。 */
 export function pagesHint(tool: string, narrowing?: string): TruncationHint {
-  return (t) => {
+  return (t, context) => {
     if (t.omittedPages) {
-      return `Call ${tool} again with pages: "${t.omittedPages}" to read the pages not returned here.`;
+      // SPEC-READER-RESPONSE-LIMIT-006: 読んだページの全体が omittedPages と同じなら、
+      // そのまま渡し直しても同じ応答になる。その手を案内しない
+      const read = context?.listPages ?? [];
+      if (read.length > 0 && toPageRange(read) === t.omittedPages) {
+        if (read.length === 1) {
+          return `Page ${read[0]} alone does not fit within the limit, so pages cannot reach the items not returned${narrowing ? `; ${narrowing}` : `; ${tool} has no other argument that narrows its output`}.`;
+        }
+        return `The response was cut inside page ${read[0]}, the first page read, so calling again with pages: "${t.omittedPages}" would return this response again. Call ${tool} with one page at a time instead, starting with pages: "${read[0]}"${narrowing ? `, or ${narrowing}` : ''}.`;
+      }
+      const again = t.partlyReturnedPages
+        ? ` Items returned above that are on pages: "${t.partlyReturnedPages}" will be returned again.`
+        : '';
+      return `Call ${tool} again with pages: "${t.omittedPages}" to read the pages not returned here.${again}`;
     }
     // 要素を 1 つも返せなかったとき、「上の項目」は無い。狭い pages が取れる手である（#79）
     if (t.returned === 0 || t.droppedKeys) {

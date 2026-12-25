@@ -180,6 +180,9 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 | --- | --- | --- |
 | `inspect_signatures` | `totalFields`・`signedCount`・`unsignedCount`・`fields` | 表を作り直して読み、`/AcroForm` の `/Fields` か `/Kids` が指すオブジェクトがファイルに無い。`scope.signatureFields` は `failed` で、`missingObjects` に番号を書く |
 | `inspect_form` | `totalFields`・`fields` | `inspect_signatures` と同じ条件と、鍵を導けない・カタログを読めないとき。`scope.formFields` は `failed` |
+| `inspect_tags` | `rootTag`・`maxDepth`・`totalElements`・`roleCounts` | 表を作り直して読み、`/StructTreeRoot` か、そこから `/K` で辿るオブジェクトがファイルに無い。`scope.structureTree` は `failed` で、`missingObjects` に番号を書く。`isTagged` はカタログから読めた値のまま（0.49.0、#148） |
+| `extract_tables` | `tables`・`totalTables` | `inspect_tags` と同じ条件。`note` に、構造木を読み切れなかったことを書く（0.49.0） |
+| `extract_structured_text` | `isTagged`・`elements` | `inspect_tags` と同じ条件。`scope.textExtraction` は `failed`（0.49.0） |
 | `inspect_structure` | `pageTree.totalPages` | どちらの読み手でもページの木を辿れなかった |
 | `inspect_fonts` | `fonts`・`totalFontCount`・`embeddedCount`・`subsetCount`・`pagesScanned` | ページの木を辿れなかった |
 
@@ -324,7 +327,7 @@ claude mcp add pdf-reader-mcp -e PDF_INPUT_DIRS=/absolute/folder -e PDF_OUTPUT_D
 
 ### 長い応答
 
-応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`maxOutlineItems` を減らす・`objectNumbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`responseFormat: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。0.32.0 から、ページ番号をキーに持つオブジェクト（`inspect_annotations` の `byPage`）も列と同じくキーの境目で切ります。それでも収まらない応答は短い項目を残し、外した項目の名前を `truncation.droppedKeys` に書きます。`inspect_catalog` の `hint` は、しおりの続きを取る `outlineStart` の値を書きます。`truncation` が無い応答は切っていません。この規則はツールの間で揃えています（#85）。`roles` を渡さない `extract_structured_text` も返していないページを書きます（`Document` のような入れ物の要素は、子孫のページを返したことに数えません）。`inspect_annotations` と `inspect_tags` は `scope` を返します（`scope.annotations` と `scope.pagesRead`、`scope.structureTree`）。`inspect_catalog` は、`maxOutlineItems` でも応答の上限でも、しおりの項目を残したときは `outlines.truncated` を `true` にし、`outlines.nextOutlineStart` に続きの `outlineStart` を書きます。
+応答は最大 25,000 文字です。Markdown の応答がそれより長いときは、その長さで切り、末尾の注記に、そのツールで取れる手（`pages` を渡す・`maxOutlineItems` を減らす・`objectNumbers` を減らす、または絞る引数が無いこと）を書きます。0.31.0 から、JSON の応答（`responseFormat: "json"`）は値の途中で切りません。いちばん長い列を要素の境目で切り、先頭の `truncation` に、どの列を（`path`）、何件中何件返したか（`returned`・`total`）、次に取れる手（`hint`）を書きます。ページごとの中身を返すツールは、読んだが返していないページを `truncation.omittedPages` と `scope.notReturnedPages` に `pages` の形で書きます。0.32.0 から、ページ番号をキーに持つオブジェクト（`inspect_annotations` の `byPage`）も列と同じくキーの境目で切ります。それでも収まらない応答は短い項目を残し、外した項目の名前を `truncation.droppedKeys` に書きます。`inspect_catalog` の `hint` は、しおりの続きを取る `outlineStart` の値を書きます。0.49.0 から、`omittedPages` には、返さなかった要素があるページをすべて書きます。一部の要素を返したページも入り（そのページは `truncation.partlyReturnedPages` にも書きます。呼び直すと、返した要素がもう一度返ります）、`omittedPages` をたどれば残りの表・要素をすべて取れます。読んだページの全体が `omittedPages` と同じときは、`hint` は同じ範囲ではなく、もっと狭い呼び方を書きます。`extract_structured_text` は `elements` を先に切り、`extractability` は返した要素のページの分だけを返します。要素が全部収まり `extractability` だけを切ったときは、`hint` にそう書き、`scope.notReturnedPages` を書きません。`truncation` が無い応答は切っていません。この規則はツールの間で揃えています（#85）。`roles` を渡さない `extract_structured_text` も返していないページを書きます（`Document` のような入れ物の要素は、子孫のページを返したことに数えません）。`inspect_annotations` と `inspect_tags` は `scope` を返します（`scope.annotations` と `scope.pagesRead`、`scope.structureTree`）。`inspect_catalog` は、`maxOutlineItems` でも応答の上限でも、しおりの項目を残したときは `outlines.truncated` を `true` にし、`outlines.nextOutlineStart` に続きの `outlineStart` を書きます。
 
 ### ソースから
 

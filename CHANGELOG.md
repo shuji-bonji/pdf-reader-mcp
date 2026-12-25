@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.49.0] - 2026-12-25
 
+Removed `SPEC-READER-RESPONSE-LIMIT-001` (replaced by `009`); modified `005` and
+`SPEC-READER-COMMON-ERRORS-003`; added `SPEC-READER-RESPONSE-LIMIT-006` to `009`,
+`SPEC-READER-INSPECT-TAGS-005`, `SPEC-READER-EXTRACT-TABLES-004` and
+`SPEC-READER-EXTRACT-STRUCTURED-TEXT-007`. OpenSpec changes `truncation-follow-up-pages` and
+`cut-file-reads` (#148).
+
+### Fixed
+
+- **Following `truncation.omittedPages` no longer loses tables or elements** (`extract_tables`,
+  `extract_structured_text`, JSON). When a response was cut in the middle of a page, that page was
+  left out of `omittedPages` because some of its items had been returned, so the rest of the page
+  appeared in no response. On a 17-page file with 60 tables, following the hint collected 56
+  tables; on pages 1-12 of a 138-page file, 111 of 120 text elements. 0.47.1 behaved the same.
+  `omittedPages` (and `scope.notReturnedPages`) now list every page that has an item not returned.
+  A page that is partly returned is also listed in the new `truncation.partlyReturnedPages`:
+  calling again with `omittedPages` returns the items of those pages a second time.
+  `read_text`, `read_url` and `inspect_annotations` return one item per page, so their values do
+  not change.
+- **The hint no longer names a call that returns the same response.** When `omittedPages` is the
+  whole range that was read (the response was cut inside the first page), the hint says to call
+  with one page at a time. When a single page does not fit, it says that `pages` cannot reach the
+  rest and names the other narrowing argument, if the tool has one (`roles`).
+- **`extract_structured_text` (JSON) no longer returns one element for a long document.** The
+  per-page `extractability` list took most of the 25,000 characters, so on a 138-page file with
+  1,502 elements only the root `Document` was returned and the hint repeated the same call.
+  `elements` is now cut first, and `extractability` is returned only for the pages of the returned
+  leaf elements (recorded in `truncation.nestedCuts`). When all elements fit and only
+  `extractability` is cut (for example with `roles`), the hint says that all elements are
+  returned and `scope.notReturnedPages` is not written.
+- **A file cut short is no longer reported as having no structure elements or no tags** (#148).
+  When the cross-reference table had to be rebuilt and `/StructTreeRoot`, or an object reached
+  from it through `/K`, is not in the file:
+  - `inspect_tags` returned `scope.structureTree.status: "read"` with `totalElements: 0` (or a
+    tree missing its later branches). It now returns `rootTag`, `maxDepth`, `totalElements` and
+    `roleCounts` as `null`, and `scope.structureTree` as
+    `{ status: "failed", code: "INVALID_PDF", reason, missingObjects }`.
+  - `extract_tables` returned `isTagged: false` and "Document is not tagged." for a tagged file.
+    It now returns `tables` and `totalTables` as `null` with a `note`; `isTagged` is what the
+    catalog says.
+  - `extract_structured_text` now reports the structure tree as not read
+    (`scope.textExtraction` is `failed`, `elements` is `null`).
+  A cut file whose structure tree is all in the file is read as before.
+
+### Changed
+
+- `SPEC-READER-COMMON-ERRORS-003` now says what the tools do: a file cut short is refused with
+  `INVALID_PDF` when the catalog cannot be read even after the cross-reference table is rebuilt.
+  When the catalog can be read, a tool may return a result, and must not answer `0`, `false` or
+  an empty list for what it could not read. How `inspect_structure`, `inspect_catalog`,
+  `inspect_fonts`, `locate_objects`, `read_text`, `search_text` and `summarize` say that they read
+  a rebuilt table is not decided yet.
+
 ### Documentation
 
 - README: the `PDF_READER_STRUCT_CACHE` row now says when a kept structure tree is used again

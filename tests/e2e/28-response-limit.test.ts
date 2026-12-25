@@ -37,7 +37,7 @@ beforeAll(async () => {
 });
 
 describe('28 - response limit', () => {
-  it('SPEC-READER-RESPONSE-LIMIT-001: 上限を超える JSON は要素の境目で切り、JSON として読める', async () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 上限を超える JSON は要素の境目で切り、JSON として読める', async () => {
     const { isError, text } = await call('read_text', {
       filePath: specimens.manyPages,
       responseFormat: 'json',
@@ -53,7 +53,7 @@ describe('28 - response limit', () => {
     expect(body.pages.length).toBeLessThan(30);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く', async () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 読んだが返していないページを omittedPages と射程に書き、案内に同じ範囲を書く', async () => {
     const body = JSON.parse(
       (await call('read_text', { filePath: specimens.manyPages, responseFormat: 'json' })).text,
     );
@@ -74,7 +74,7 @@ describe('28 - response limit', () => {
     expect(rest.pages[0].page).toBe(n + 1);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く', async () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: 要素 1 つでも収まらないときは、その 1 つを残し文字列を短くした長さを書く', async () => {
     const { text } = await call('read_text', {
       filePath: specimens.onePageHuge,
       responseFormat: 'json',
@@ -87,7 +87,7 @@ describe('28 - response limit', () => {
     expect(body.truncation.cutStrings[0].totalChars).toBeGreaterThan(CHARACTER_LIMIT);
   });
 
-  it('SPEC-READER-RESPONSE-LIMIT-001: ページを読んだことを言わない要素では omittedPages を書かない', async () => {
+  it('SPEC-READER-RESPONSE-LIMIT-009: ページを読んだことを言わない要素では omittedPages を書かない', async () => {
     const { text } = await call('inspect_catalog', {
       filePath: specimens.manyBookmarks,
       maxOutlineItems: 500,

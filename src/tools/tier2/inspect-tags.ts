@@ -29,6 +29,7 @@ Returns:
   Whether the PDF is tagged, the structure tree hierarchy with roles, max nesting depth, total element count, and role distribution (e.g., Document, P, H1, Table, Figure).
   For an encrypted PDF whose key cannot be derived from the empty user password, isTagged and the counts are null and a note says why: the structure tree could not be read, which is not the same answer as "not tagged".
   scope.structureTree is { status: "read" }, or { status: "failed", code, reason } when the structure tree could not be read.
+  When the file is cut short (no readable cross-reference table) and an object the structure tree refers to is not in the file, rootTag and the counts are null and scope.structureTree is { status: "failed", code: "INVALID_PDF", reason, missingObjects }: this is not a document without structure elements.
 
 Examples:
   - Check if a PDF is tagged for accessibility (PDF/UA)

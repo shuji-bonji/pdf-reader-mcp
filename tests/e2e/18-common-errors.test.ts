@@ -125,6 +125,8 @@ beforeAll(async () => {
   writeFileSync(files.notPdf, 'This is a text file, not a PDF.\n');
   const good = readFileSync(FIXTURES.simple);
   // 先頭 3 分の 1: %PDF- はあるが、%%EOF も startxref も無い（§7.5.5）
+  // カタログの辞書を含まない位置で切れている（SPEC-READER-COMMON-ERRORS-003。カタログを読める
+  // 切れ方は 49-cut-file-reads.test.ts）
   writeFileSync(files.truncated, good.subarray(0, Math.floor(good.length / 3)));
   // カタログ・ページツリー・ページの後で切れたファイル（相互参照表・トレーラー・startxref が無い）
   files.cutAfterCatalog = join(dir, 'cut-after-catalog.pdf');

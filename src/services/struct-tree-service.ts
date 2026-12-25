@@ -75,6 +75,7 @@ import {
 import {
   type ContentRef,
   collectContentRefs,
+  missingStructObjects,
   pdfjsMarkedContentId,
   type StructElement,
   walkStructTree,
@@ -832,6 +833,26 @@ function catalogUnreadableError(): PdfReaderError {
   );
 }
 
+/** 途中で切れたファイルで、構造木の参照先が欠けていたときの note と reason。 */
+function structTreeCutShort(missingObjects: number[]): { reason: string; note: string } {
+  const one = missingObjects.length === 1;
+  const reason =
+    `The file has no readable cross-reference table (it is cut short), and ${one ? 'object' : 'objects'} ` +
+    `${missingObjects.join(', ')} that the structure tree refers to ${one ? 'is' : 'are'} not in the file.`;
+  return {
+    reason,
+    note: `${reason} The structure tree could not be read to the end. This is not a document without structure elements or tables: what it has is unknown.`,
+  };
+}
+
+/** `extract_structured_text` が投げる、構造木の参照先が欠けていた失敗。 */
+function structTreeCutShortError(missingObjects: number[]): PdfReaderError {
+  const { reason, note } = structTreeCutShort(missingObjects);
+  return new PdfReaderError(reason, 'INVALID_PDF', INVALID_PDF_HINT, 'INVALID_PDF', undefined, {
+    cause: note,
+  });
+}
+
 export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
   const { doc, scope } = await openPdf(filePath);
   // 🔴 鍵を導けないと catalog を読めず、`/MarkInfo` は「無い」と同じ顔で返る。
@@ -862,6 +883,29 @@ export async function analyzeTags(filePath: string): Promise<TagsAnalysis> {
     };
   }
   const isTagged = await isMarked(doc, catalog);
+  // 🔴 途中で切れたファイルで、構造木の参照先が欠けているときは、欠けた木を全体として返さない
+  // （SPEC-READER-INSPECT-TAGS-005・#148）。0.48.x までは `status: "read"`・要素 0 個と答えていた
+  const missingObjects = scope.reconstructed ? await missingStructObjects(doc) : [];
+  if (missingObjects.length > 0) {
+    const { reason, note } = structTreeCutShort(missingObjects);
+    return {
+      scope: {
+        structureTree: {
+          status: 'failed',
+          code: 'INVALID_PDF',
+          reason,
+          hint: INVALID_PDF_HINT,
+          missingObjects,
+        },
+      },
+      isTagged,
+      rootTag: null,
+      maxDepth: null,
+      totalElements: null,
+      roleCounts: null,
+      note,
+    };
+  }
   const analysis: TagsAnalysis = {
     scope: { structureTree: { status: 'read' } },
     ...analyzeTagsFromStructTree(await walkStructTree(doc, lockedOut(scope)), isTagged),
@@ -902,6 +946,10 @@ export async function extractStructuredText(
   const { catalog, unreadable } = await readCatalog(libDoc);
   if (unreadable) throw catalogUnreadableError();
   const isTagged = await isMarked(libDoc, catalog);
+  // 🔴 途中で切れたファイルで構造木の参照先が欠けているときも、読み取りの失敗として申告する
+  // （SPEC-READER-EXTRACT-STRUCTURED-TEXT-007・#148）
+  const missingObjects = scope.reconstructed ? await missingStructObjects(libDoc) : [];
+  if (missingObjects.length > 0) throw structTreeCutShortError(missingObjects);
 
   const roots = await walkStructTree(libDoc, lockedOut(scope));
 
@@ -1127,6 +1175,18 @@ export async function extractTables(
     };
   }
   const isTagged = await isMarked(libDoc, catalog);
+  // 🔴 途中で切れたファイルで構造木の参照先が欠けているときは、「タグが無い」「表が 0 個」と
+  // 答えない（SPEC-READER-EXTRACT-TABLES-004・#148）
+  const missingObjects = scope.reconstructed ? await missingStructObjects(libDoc) : [];
+  if (missingObjects.length > 0) {
+    return {
+      isTagged,
+      tables: null,
+      totalTables: null,
+      pagesScanned: 0,
+      note: structTreeCutShort(missingObjects).note,
+    };
+  }
 
   const roots = await walkStructTree(libDoc, lockedOut(scope));
 

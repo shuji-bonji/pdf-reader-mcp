@@ -56,6 +56,12 @@ Limitations:
   - An encrypted PDF whose key cannot be derived from the empty user password returns
     \`isTagged\`, \`tables\` and \`totalTables\` as \`null\` with a \`note\`: the structure
     tree could not be read, which is not the same answer as "not tagged".
+  - A file that is cut short (no readable cross-reference table) and lacks an object the
+    structure tree refers to returns \`tables\` and \`totalTables\` as \`null\` with a \`note\`:
+    this is not a document without tables.
+  - A JSON response cut at the length limit lists every page that has a table not returned in
+    \`truncation.omittedPages\`, including a page that is partly returned
+    (\`truncation.partlyReturnedPages\`); passing it as \`pages\` reaches all remaining tables.
   - colspan/rowspan are not honoured (cells are listed in source order).
   - Nested tables are not emitted separately (their text appears in the outer cell).
 

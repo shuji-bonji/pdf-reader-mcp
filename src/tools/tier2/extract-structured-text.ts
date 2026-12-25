@@ -16,7 +16,9 @@ import {
 import type { StructuredTextResult } from '../../types.js';
 import { formatStructuredTextMarkdown } from '../../utils/formatter.js';
 import {
+  fitsWithinLimit,
   formatJsonWithinLimit,
+  leafPagesOfFirst,
   pagesHint,
   pagesMarkdownHint,
   truncateMarkdown,
@@ -46,7 +48,7 @@ Returns:
   Each element has: role, depth (nesting; top level is 0), text, pages, and optionally
   alt / label / rows / boxes / boxNote.
 
-  \`scope\` says which of the two readings behind that answer were done — reading the structure tree, and observing whether the characters under it have a route to Unicode (ISO 32000-2 §9.10.1). When the structure tree could not be read, \`isTagged\` and \`elements\` are \`null\` rather than \`false\` and \`[]\`: "not read" and "read and found no tags" are different answers.
+  \`scope\` says which of the two readings behind that answer were done — reading the structure tree, and observing whether the characters under it have a route to Unicode (ISO 32000-2 §9.10.1). When the structure tree could not be read, \`isTagged\` and \`elements\` are \`null\` rather than \`false\` and \`[]\`: "not read" and "read and found no tags" are different answers. The same holds for a file that is cut short (no readable cross-reference table) and lacks an object the structure tree refers to. A JSON response cut at the length limit lists every page that has an element not returned in \`truncation.omittedPages\`, including a page that is partly returned (\`truncation.partlyReturnedPages\`), and returns \`extractability\` only for the pages of the returned elements.
 
   The list is flat with a depth field rather than nested — a depth-first pre-order plus
   depth encodes the tree exactly, so nothing is lost. Table is the exception and carries
@@ -165,13 +167,7 @@ Examples:
 
       const text =
         params.responseFormat === ResponseFormat.JSON
-          ? formatJsonWithinLimit(result, {
-              hint: pagesHint(
-                'extract_structured_text',
-                'pass roles (for example ["P", "H1"]) to return fewer elements',
-              ),
-              pageKeyed: true,
-            })
+          ? formatStructuredJson(result)
           : truncateMarkdown(
               [
                 ...formatReadingScope(scope),
@@ -185,4 +181,57 @@ Examples:
       return { content: [{ type: 'text' as const, text }] };
     },
   );
+}
+
+const ROLES_NARROWING = 'pass roles (for example ["P", "H1"]) to return fewer elements';
+
+/**
+ * JSON の応答を上限に収める。切れる一覧は 2 つある —— 構造要素の `elements` と、ページごとの
+ * 観測の `extractability`。0.48.x まではいちばん大きな一覧から切っていて、138 ページの文書では
+ * `extractability` が上限の大半を使い、要素は根の 1 個しか返らなかった。
+ *
+ * - `extractability` を外しても収まらないとき: `elements` を切り、`extractability` は返す要素の
+ *   うち子孫を持たない要素が載っているページの分だけにする（SPEC-READER-RESPONSE-LIMIT-007）
+ * - 外せば収まるとき: 要素は全部返し、`extractability` だけを切る。ページの文字は返しているので
+ *   `scope.notReturnedPages` を書かない（SPEC-READER-RESPONSE-LIMIT-008）
+ */
+function formatStructuredJson(result: StructuredTextResult): string {
+  const elements = result.elements;
+  const observations = result.extractability ?? [];
+  const base = pagesHint('extract_structured_text', ROLES_NARROWING);
+  if (elements === null || fitsWithinLimit(result)) {
+    return formatJsonWithinLimit(result, { hint: base, pageKeyed: true });
+  }
+  if (fitsWithinLimit({ ...result, extractability: [] })) {
+    return formatJsonWithinLimit(result, {
+      first: 'extractability',
+      pageKeyed: true,
+      scopePages: (t) => t.path !== 'extractability',
+      hint: (t, context) =>
+        t.path === 'extractability' && t.omittedPages
+          ? `All ${elements.length} elements are returned. Only the per-page extractability list was cut: it does not have pages ${t.omittedPages}. Call extract_structured_text again with pages: "${t.omittedPages}" to get extractability for those pages.`
+          : base(t, context),
+    });
+  }
+  return formatJsonWithinLimit(result, {
+    first: 'elements',
+    pageKeyed: true,
+    hint: base,
+    amend: (value, t) => {
+      if (t.path !== 'elements' || t.returned === undefined) return { value, truncation: t };
+      const pages = leafPagesOfFirst(elements, t.returned);
+      const kept = observations.filter((o) => pages.has(o.page));
+      if (kept.length === observations.length) return { value, truncation: t };
+      return {
+        value: { ...(value as object), extractability: kept } as unknown as typeof value,
+        truncation: {
+          ...t,
+          nestedCuts: [
+            ...(t.nestedCuts ?? []).filter((c) => c.path !== 'extractability'),
+            { path: 'extractability', returned: kept.length, total: observations.length },
+          ],
+        },
+      };
+    },
+  });
 }
