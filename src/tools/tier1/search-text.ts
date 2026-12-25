@@ -7,7 +7,7 @@ import { ResponseFormat } from '../../constants.js';
 import { type SearchTextInput, SearchTextSchema } from '../../schemas/tier1.js';
 import { searchText } from '../../services/pdfjs-service.js';
 import { bothFailedError, bothHalves, formatReadingScope } from '../../services/reading-scope.js';
-import { crossReferenceOfFile } from '../../services/recover-service.js';
+import { afterEofOfFile, crossReferenceOfFile } from '../../services/recover-service.js';
 import { observeExtractability } from '../../services/text-extractability-service.js';
 import type { SearchResult } from '../../types.js';
 import { formatSearchResultMarkdown } from '../../utils/formatter.js';
@@ -34,7 +34,7 @@ The search runs over the same text \`read_text\` returns, so \`/ActualText\` rep
 
 Returns:
   Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers. \`scope.actualText\` says how structure-element /ActualText was looked up, as in read_text.
-  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason } and the Markdown says so in one line: objects of 1 or more (N G obj found there) means an incremental update was probably cut short and this result is the revision before it. The item is absent when only white space follows.
 
 Examples:
   - Search entire PDF: { filePath: "/path/to/doc.pdf", query: "digital signature" }
@@ -86,6 +86,9 @@ Examples:
       // SPEC-READER-COMMON-ERRORS-018: 相互参照表を作り直して読んだことを書く
       const crossReference = await crossReferenceOfFile(params.filePath);
       if (crossReference) scope.crossReference = crossReference;
+      // SPEC-READER-COMMON-ERRORS-020: 最後の %%EOF の後ろにバイトがあることを書く
+      const afterEof = await afterEofOfFile(params.filePath);
+      if (afterEof) scope.afterEof = afterEof;
       const allMatches = search.ok ? search.value.matches : null;
       const unresolvedPages = search.ok ? search.value.unresolvedPages : [];
       const unresolvedReason = search.ok ? search.value.unresolvedReason : undefined;

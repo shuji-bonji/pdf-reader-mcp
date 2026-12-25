@@ -190,6 +190,8 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 
 0.50.0 から、`inspect_structure`・`inspect_catalog`・`inspect_fonts`・`locate_objects`・`read_text`・`search_text`・`summarize` は、作り直した表で読んだことを応答に書きます。`scope.crossReference` が `{ status: "rebuilt", reason }` になり（Markdown では 1 行）、結果はファイルにあったオブジェクトだけのものです。たとえば `inspect_structure` の `objectStats` は、ファイルにあったオブジェクトの数です。書かれたとおりに読めたファイルでは、この項目はありません。`locate_objects` は、このようなファイルで見つからない番号の理由に、後の版で解放されたとは書かず、ファイルが途中で切れているかもしれないことを書きます。最後の増分更新の途中で切れ、前の版の `startxref` が残っているファイルは、前の版として読み、この印は付きません（#151）。
 
+増分更新の途中で切れたファイルは、`scope.afterEof` で分かります（#151）。最後の `startxref` が前の版のものになるので、前の版としてエラーなく読め、相互参照表は書かれたとおりに読めています。そのため `scope.crossReference` はありません。上の 7 ツールと `inspect_signatures` は、最後の `startxref` の後ろにある `%%EOF` より後ろに空白でないバイトがあるとき、`scope.afterEof: { bytes, objects, reason }` を返します（Markdown では 1 行）。`bytes` は最初の空白でないバイトからファイルの末尾までの長さ、`objects` はそこにある `N G obj` の数です。`objects` が 1 以上なら、増分更新が途中で切れた見込みがあり、結果はその前の版を読んだものです。返す数と内容は変えません。`inspect_signatures` は読んだ版の数をそのまま返し、後ろの分にある署名フィールドを数えていないことを `note` に書きます。後ろが空白だけのファイルでは、この項目はありません。ISO 32000-2 §7.5.5 は、ファイルの最後の行が `%%EOF` だけであることを求めています。これは観測で、合否ではありません。前の版の末尾ちょうどで切れたファイルは、`%%EOF` の後ろに何も無いので、完全なファイルと見分けられません。
+
 参照先が無いことを「欠けた」と読むのは、表を作り直したときだけです。正しく書かれたファイルでは、定義されていないオブジェクトへの参照は null オブジェクトです（ISO 32000-2 §7.3.10）。読めたカタログから読んだ値は変えません。`isTagged: false` は、カタログに `/MarkInfo`・`/StructTreeRoot` が無いという意味です。
 
 ## フォームのフィールドを読む（`inspect_form`、#83）

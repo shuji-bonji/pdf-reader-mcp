@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2026-12-26
+
+Added `SPEC-READER-COMMON-ERRORS-020` and `SPEC-READER-INSPECT-SIGNATURES-006`. OpenSpec change
+`objects-after-eof` (#151).
+
+### Added
+
+- **`scope.afterEof: { bytes, objects, reason }`** in `inspect_structure`, `inspect_catalog`,
+  `inspect_fonts`, `locate_objects`, `read_text`, `search_text`, `summarize` and
+  `inspect_signatures`, with one line in Markdown, when bytes other than white space follow the
+  `%%EOF` after the last `startxref`. `bytes` is the length from the first such byte to the end
+  of the file and `objects` the number of `N G obj` found there, as returned by
+  `@normativepdf/recover` 0.3.0. The item is absent when only white space follows.
+- **`inspect_signatures` says in `note` that it read an earlier revision** when
+  `scope.afterEof.objects` is 1 or more. The counts are unchanged.
+
+### Why
+
+- A file cut off in the middle of an incremental update reads without error as the revision
+  before that update, because the last `startxref` left in it belongs to that revision. For a
+  document whose signature field was added by the update, `inspect_signatures` answered
+  `totalFields: 0`, `scope.signatureFields: { status: "read" }` and
+  `No AcroForm found in the document.` — correct for the revision it read, with nothing saying
+  which revision that was. `scope.crossReference` (0.50.0) does not apply: the table was read as
+  written.
+- ISO 32000-2 §7.5.5 requires the last line of a file to contain only `%%EOF`. The item is an
+  observation; "an incremental update was probably cut short" is a reading of it, stated in
+  `reason`, and no verdict is given.
+
+### Changed
+
+- `@normativepdf/recover` ^0.2.3 → ^0.3.0.
+
+### Not covered
+
+- The other tools (`inspect_form`, `inspect_annotations`, `inspect_tags`, `extract_tables`, …)
+  do not return `scope.afterEof` yet.
+- A file cut exactly at the end of an earlier revision has nothing after `%%EOF` and cannot be
+  told from a complete one. The objects after the marker are counted, not read.
+
 ## [0.50.0] - 2026-12-25
 
 Added `SPEC-READER-COMMON-ERRORS-018` and `019`, `SPEC-READER-INSPECT-FONTS-002` and
