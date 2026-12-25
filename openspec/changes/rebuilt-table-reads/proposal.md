@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-25
+pr: 150
 implementation: required
 targets: [common-errors, inspect-fonts, inspect-catalog]
 ---
