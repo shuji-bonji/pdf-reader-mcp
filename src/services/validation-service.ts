@@ -13,6 +13,7 @@ import { formatFileSize } from '../utils/formatter.js';
 import { analyzeFonts } from './font-service.js';
 import { getMetadata } from './pdfjs-service.js';
 import { half } from './reading-scope.js';
+import { afterEofOfFile } from './recover-service.js';
 import { analyzeStructure } from './structure-service.js';
 
 // ─── compare_structure ───────────────────────────────────
@@ -163,9 +164,24 @@ export async function compareStructure(
       ? `All ${matchCount} properties match between the two PDFs.`
       : `${diffCount} difference(s) found out of ${diffs.length} properties compared.`;
 
+  // SPEC-READER-COMMON-ERRORS-021: 最後の %%EOF の後ろにバイトがあるファイルは、読んだのが
+  // その前の版である。比べた値は変えず、当たるファイルの分だけを scope に書く。
+  const [afterEof1, afterEof2] = await Promise.all([
+    afterEofOfFile(filePath1),
+    afterEofOfFile(filePath2),
+  ]);
+  const scope: StructureComparison['scope'] =
+    afterEof1 || afterEof2
+      ? {
+          ...(afterEof1 ? { file1: { afterEof: afterEof1 } } : {}),
+          ...(afterEof2 ? { file2: { afterEof: afterEof2 } } : {}),
+        }
+      : undefined;
+
   return {
     file1: basename(filePath1),
     file2: basename(filePath2),
+    ...(scope ? { scope } : {}),
     diffs,
     fontComparison: { onlyInFile1, onlyInFile2, inBoth },
     summary,

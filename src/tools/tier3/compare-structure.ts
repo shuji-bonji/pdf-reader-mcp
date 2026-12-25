@@ -29,6 +29,8 @@ Args:
 Returns:
   Structural comparison including: property-by-property diff (page count, PDF version, encryption, tagged status, object counts, page dimensions, file size, catalog entries, signatures), font comparison (fonts unique to each file and shared fonts), and a summary.
 
+  When non-white-space bytes follow the last %%EOF marker of a file, scope.file1.afterEof / scope.file2.afterEof ({ bytes, objects, reason }, the same values the single-file tools return) is set for that file only, and the Markdown has one line per such file. objects >= 1 means an incremental update was probably cut short: the compared values for that file (for example "Has Signatures") are those of the revision before it, and are not changed by this. Neither key is present when nothing follows the marker.
+
   The comparison needs both files, so an unreadable file is an error — but the error names which of the two could not be read, and says that the other one was fine.
 
 Examples:

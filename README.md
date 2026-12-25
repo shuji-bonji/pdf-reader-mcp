@@ -233,6 +233,10 @@ last line of a file to contain only `%%EOF`; this is an observation, not a verdi
 exactly at the end of an earlier revision has nothing after `%%EOF` and cannot be told from a
 complete one.
 
+`compare_structure` reads two files, so it puts the same item under `scope.file1.afterEof` /
+`scope.file2.afterEof`, for the file it applies to only (one line per such file in Markdown). The
+compared values, such as `Has Signatures`, stay those of the revision that was read.
+
 A missing reference counts only when the table was rebuilt: in a correctly written file, a
 reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is
 not a loss. Values read from an intact catalog stay as they are: `isTagged: false` means the

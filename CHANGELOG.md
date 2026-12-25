@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.1] - 2026-12-26
+
+Added `SPEC-READER-COMMON-ERRORS-021`. OpenSpec change `compare-structure-after-eof` (#153).
+
+### Added
+
+- **`compare_structure` returns `scope.file1.afterEof` / `scope.file2.afterEof`**
+  (`{ bytes, objects, reason }`, the values `SPEC-READER-COMMON-ERRORS-020` gives for the same
+  file) for each file that has bytes other than white space after the `%%EOF` following the last
+  `startxref`, with one line per such file in Markdown. Only the file it applies to gets a key;
+  when it applies to neither, the response is byte-for-byte what 0.51.0 returns.
+
+### Why
+
+- Comparing a signed document with a copy cut short inside the signature's incremental update
+  returned `Has Signatures: true / false` and nothing else: the response did not say that the
+  second file had been read as its earlier revision. The eight tools of 0.51.0 say so in
+  `scope.afterEof`; `compare_structure` was not one of them. The compared values are unchanged —
+  they are still those of the revision that was read.
+
+### Not changed
+
+- `compare_structure` still says nothing when a file's cross-reference table was rebuilt
+  (`scope.crossReference`, #148). The tools outside the eight of 0.51.0 and `compare_structure`
+  still do not return `scope.afterEof`.
+
 ## [0.51.0] - 2026-12-26
 
 Added `SPEC-READER-COMMON-ERRORS-020` and `SPEC-READER-INSPECT-SIGNATURES-006`. OpenSpec change

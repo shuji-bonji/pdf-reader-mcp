@@ -815,6 +815,20 @@ export function formatCompareStructureMarkdown(result: StructureComparison): str
 
   lines.push(`Comparing **${result.file1}** vs **${result.file2}**`);
 
+  // SPEC-READER-COMMON-ERRORS-021: 当たるファイルごとに、ファイル名と同じことを 1 行書く
+  const afterEofLines: string[] = [];
+  if (result.scope?.file1) {
+    afterEofLines.push(
+      `- After the last %%EOF of **${result.file1}** (file 1): ${result.scope.file1.afterEof.reason}`,
+    );
+  }
+  if (result.scope?.file2) {
+    afterEofLines.push(
+      `- After the last %%EOF of **${result.file2}** (file 2): ${result.scope.file2.afterEof.reason}`,
+    );
+  }
+  if (afterEofLines.length > 0) lines.push('', ...afterEofLines);
+
   // Property diff table
   lines.push('', '## Property Comparison', '');
   lines.push('| Property | File 1 | File 2 | Status |', '|---|---|---|---|');
