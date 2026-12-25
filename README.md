@@ -317,7 +317,7 @@ claude mcp add pdf-reader-mcp -e PDF_INPUT_DIRS=/absolute/folder -e PDF_OUTPUT_D
 | `PDF_READER_CONCURRENCY` | How many `read_url` downloads run at once | `4` |
 | `PDF_READER_PRIVATE_HOSTS` | Hosts on a non-public address that `read_url` may connect to, comma-separated (see [Destinations read_url connects to](#destinations-read_url-connects-to-0330)). Also `privateHosts` in the config file | none: non-public addresses are refused |
 | `PDF_READER_RENDER_TIMEOUT_MS` | Time limit, in milliseconds, for rendering one page in `render_page` | `20000` |
-| `PDF_READER_STRUCT_CACHE` | `off` stops keeping the structure tree of the last files read (up to 2 files and 500,000 structure elements, about 350 bytes an element), so every call reads it again | kept |
+| `PDF_READER_STRUCT_CACHE` | `off` stops keeping the structure tree of the last files read (up to 2 files and 500,000 structure elements, about 350 bytes an element), so every call reads it again. A kept tree is used again only while the file's real path, size and modification time are all unchanged; a file rewritten in place with the same size and the same modification time is answered from the kept tree | kept |
 
 A value that is not a positive number (not a number, `0`, negative, empty) is ignored and the default is used. The size limits accept decimals (`53.6`).
 
