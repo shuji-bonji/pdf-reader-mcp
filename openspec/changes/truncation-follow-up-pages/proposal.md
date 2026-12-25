@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-25
+pr: 149
 implementation: required
 targets: [response-limit]
 ---
