@@ -842,6 +842,15 @@ export interface StructureDiffEntry {
 export interface StructureComparison {
   file1: string;
   file2: string;
+  /**
+   * 最後の `%%EOF` の後ろに空白でないバイトがあるファイルの分だけを置く
+   * （SPEC-READER-COMMON-ERRORS-021）。どちらのファイルにも無ければ、`scope` ごと置かない。
+   * `afterEof` の 3 つの値は、SPEC-READER-COMMON-ERRORS-020 が同じファイルに書く値と同じ。
+   */
+  scope?: {
+    file1?: { afterEof: AfterEofScope };
+    file2?: { afterEof: AfterEofScope };
+  };
   diffs: StructureDiffEntry[];
   fontComparison: {
     onlyInFile1: string[];
