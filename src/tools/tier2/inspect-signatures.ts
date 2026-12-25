@@ -4,6 +4,12 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectSignaturesInput, InspectSignaturesSchema } from '../../schemas/tier2.js';
+import {
+  afterEofOfFile,
+  markdownWithAfterEof,
+  SIGNATURES_AFTER_EOF_NOTE,
+  withAfterEof,
+} from '../../services/recover-service.js';
 import { analyzeSignatures } from '../../services/signature-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatSignaturesMarkdown } from '../../utils/formatter.js';
@@ -30,6 +36,8 @@ Returns:
 
 Note: This tool inspects signature field structure only. Cryptographic signature verification is not performed.
 
+  When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason }. objects of 1 or more (N G obj found there) means an incremental update was probably cut short: the counts are those of the revision before it, signature fields in the objects after the marker are not counted, and note says so — a count of 0 is then not "no signature".
+
 Examples:
   - Check if a PDF has been digitally signed
   - Inspect signer information and signing dates
@@ -44,13 +52,22 @@ Examples:
     },
     async (params: InspectSignaturesInput) => {
       try {
-        const analysis = await analyzeSignatures(params.filePath);
+        const counted = await analyzeSignatures(params.filePath);
+        // SPEC-READER-COMMON-ERRORS-020: 最後の %%EOF の後ろにバイトがあることを書く
+        const afterEof = await afterEofOfFile(params.filePath);
+        // SPEC-READER-INSPECT-SIGNATURES-006: 数は読んだ版のまま、読んでいない分があることを書く
+        const analysis = withAfterEof(
+          afterEof && afterEof.objects > 0
+            ? { ...counted, note: `${counted.note} ${SIGNATURES_AFTER_EOF_NOTE}`.trim() }
+            : counted,
+          afterEof,
+        );
 
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_signatures') })
             : truncateMarkdown(
-                formatSignaturesMarkdown(analysis),
+                markdownWithAfterEof(formatSignaturesMarkdown(analysis), afterEof),
                 noNarrowingMarkdownHint('inspect_signatures'),
               ).text;
         return { content: [{ type: 'text' as const, text }] };

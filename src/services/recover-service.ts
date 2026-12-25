@@ -38,6 +38,7 @@ import {
   readPageTree,
 } from 'normativepdf';
 import type {
+  AfterEofScope,
   AnnotationAppearance,
   AppearanceKind,
   CrossReferenceScope,
@@ -88,6 +89,79 @@ export function crossReferenceOf(scope: DocumentScope): CrossReferenceScope | un
     reason: scope.refusal ?? 'the cross-reference table could not be read',
   };
 }
+
+/**
+ * 最後の `%%EOF` の後ろに空白でないバイトがあるか（SPEC-READER-COMMON-ERRORS-020、#151）。
+ * 無ければ undefined。
+ *
+ * 増分更新（ISO 32000-2 §7.5.6）の途中で切れたファイルは、最後の `startxref` が前の版の
+ * ものになり、前の版としてエラーなく読める。相互参照表は書かれたとおりに読めているので、
+ * `scope.crossReference` には何も出ない。§7.5.5 はファイルの最後の行が `%%EOF` だけである
+ * ことを求める。ここで返すのは観測で、「途中で切れた」は見立て、合否は言わない。
+ */
+export function afterEofOf(scope: DocumentScope): AfterEofScope | undefined {
+  const measured = scope.afterEof;
+  if (!measured || measured.bytes === 0) return undefined;
+  const { bytes, objects } = measured;
+  return {
+    bytes,
+    objects,
+    reason:
+      objects > 0
+        ? `${objects} object definition(s) (${bytes} byte(s)) follow the last %%EOF marker. An ` +
+          'incremental update was probably cut short: this result is the revision before it, ' +
+          'and the objects after the marker were not read'
+        : `${bytes} byte(s) that are not white space follow the last %%EOF marker, with no ` +
+          'object definition among them',
+  };
+}
+
+/** ファイルを開いて `afterEofOf` を返す。開けないときは undefined（理由はほかの読みが返す）。 */
+export async function afterEofOfFile(filePath: string): Promise<AfterEofScope | undefined> {
+  try {
+    return afterEofOf((await openPdf(filePath)).scope);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Markdown の応答に書く 1 行（SPEC-READER-COMMON-ERRORS-020） */
+export function formatAfterEofLine(afterEof: AfterEofScope): string {
+  return `- After the last %%EOF: ${afterEof.reason}`;
+}
+
+/** 結果に `scope.afterEof` を足す。後ろが空白だけなら、結果をそのまま返す。 */
+export function withAfterEof<T extends { scope?: object }>(
+  value: T,
+  afterEof: AfterEofScope | undefined,
+): T {
+  if (!afterEof) return value;
+  return { ...value, scope: { ...value.scope, afterEof } };
+}
+
+/** Markdown の本文の最初の見出しの後ろに 1 行を足す。後ろが空白だけなら、本文をそのまま返す。 */
+export function markdownWithAfterEof(
+  markdown: string,
+  afterEof: AfterEofScope | undefined,
+): string {
+  if (!afterEof) return markdown;
+  const line = formatAfterEofLine(afterEof);
+  const lines = markdown.split('\n');
+  const heading = lines.findIndex((l) => l.startsWith('#'));
+  if (heading < 0) return `${line}\n\n${markdown}`;
+  lines.splice(heading + 1, 0, '', line);
+  return lines.join('\n');
+}
+
+/**
+ * `inspect_signatures` の `note` に足す文（SPEC-READER-INSPECT-SIGNATURES-006）。
+ * 数は読んだ版から数えたままにし、読んでいない分があることだけを書く。
+ */
+export const SIGNATURES_AFTER_EOF_NOTE =
+  'Object definitions follow the last %%EOF marker (scope.afterEof): an incremental update was ' +
+  'probably cut short, and the revision before it is what was read. Signature fields in the ' +
+  'objects after the marker are not counted, so this does not mean the document has no further ' +
+  'signature.';
 
 /** ファイルを開いて `crossReferenceOf` を返す。開けないときは undefined（理由はほかの読みが返す）。 */
 export async function crossReferenceOfFile(

@@ -73,7 +73,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
-    "@normativepdf/recover": "^0.2.3",
+    "@normativepdf/recover": "^0.3.0",
     "normativepdf": "0.15.0",
     "pdfjs-dist": "^4.9.155",
     "undici": "7.30.5",

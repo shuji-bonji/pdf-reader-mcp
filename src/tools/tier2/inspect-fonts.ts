@@ -5,7 +5,13 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectFontsInput, InspectFontsSchema } from '../../schemas/tier2.js';
 import { analyzeFonts } from '../../services/font-service.js';
-import { markdownWithCrossReference, withCrossReference } from '../../services/recover-service.js';
+import {
+  afterEofOfFile,
+  markdownWithAfterEof,
+  markdownWithCrossReference,
+  withAfterEof,
+  withCrossReference,
+} from '../../services/recover-service.js';
 import type { FontsAnalysis } from '../../types.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatFontsMarkdown } from '../../utils/formatter.js';
@@ -29,7 +35,7 @@ Args:
 
 Returns:
   Font name, type (TrueType, Type1, CIDFont, etc.), encoding, embedded/subset status, and pages where each font is used.
-  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. If an object the font resources refer to is not in such a file, fonts and the three counts are null and scope.fonts is { status: "failed", code: "INVALID_PDF", reason, missingObjects }: this is not a document without fonts.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. If an object the font resources refer to is not in such a file, fonts and the three counts are null and scope.fonts is { status: "failed", code: "INVALID_PDF", reason, missingObjects }: this is not a document without fonts. When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason } and the Markdown says so in one line: objects of 1 or more (N G obj found there) means an incremental update was probably cut short and this result is the revision before it. The item is absent when only white space follows.
 
 Examples:
   - Check if all fonts are embedded (required for PDF/A, PDF/X)
@@ -51,7 +57,7 @@ Examples:
         // 🔴 ページの木を辿れなかったときは 0 と言わない（SPEC-READER-INSPECT-FONTS-001・#79）
         const crossReference = result.crossReference;
         const missingObjects = result.missingObjects ?? [];
-        const analysis: FontsAnalysis =
+        const counted: FontsAnalysis =
           crossReference && missingObjects.length > 0
             ? // 🔴 参照先がファイルに無いフォントを飛ばして数えない（SPEC-READER-INSPECT-FONTS-002）
               {
@@ -96,12 +102,18 @@ Examples:
                     },
                 crossReference,
               );
+        // SPEC-READER-COMMON-ERRORS-020: 最後の %%EOF の後ろにバイトがあることを書く
+        const afterEof = await afterEofOfFile(params.filePath);
+        const analysis = withAfterEof(counted, afterEof);
 
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_fonts') })
             : truncateMarkdown(
-                markdownWithCrossReference(formatFontsMarkdown(analysis), crossReference),
+                markdownWithAfterEof(
+                  markdownWithCrossReference(formatFontsMarkdown(analysis), crossReference),
+                  afterEof,
+                ),
                 noNarrowingMarkdownHint('inspect_fonts'),
               ).text;
         return { content: [{ type: 'text' as const, text }] };

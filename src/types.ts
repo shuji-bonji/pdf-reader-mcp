@@ -304,7 +304,7 @@ export interface ObjectStats {
 /** inspect_structure output */
 export interface StructureAnalysis {
   /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
-  scope?: { crossReference: CrossReferenceScope };
+  scope?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
   catalog: CatalogEntry[];
   pageTree: PageTreeInfo;
   objectStats: ObjectStats;
@@ -557,6 +557,19 @@ export interface FontInfo {
  * 相互参照表を作り直して読んだこと（SPEC-READER-COMMON-ERRORS-018）。
  * 書かれたとおりに読めたファイルでは、この項目を置かない。
  */
+/**
+ * 最後の `startxref` の後ろにある `%%EOF` より後ろに、空白でないバイトがあること
+ * （SPEC-READER-COMMON-ERRORS-020）。後ろが空白だけのファイルでは、この項目を置かない。
+ */
+export interface AfterEofScope {
+  /** 最初の空白でないバイトから、ファイルの末尾までの長さ */
+  bytes: number;
+  /** そこにある `N G obj` の数。1 以上なら、増分更新が途中で切れた見込みがある */
+  objects: number;
+  /** 何が後ろにあり、結果が何を読んだものかの文 */
+  reason: string;
+}
+
 export interface CrossReferenceScope {
   status: 'rebuilt';
   /** 相互参照表を読めなかった理由の文 */
@@ -573,7 +586,11 @@ export interface MissingObjectsFailure {
 
 export interface FontsAnalysis {
   /** 作り直した相互参照表で読んだときだけ置く（COMMON-ERRORS-018・INSPECT-FONTS-002） */
-  scope?: { crossReference: CrossReferenceScope; fonts?: MissingObjectsFailure };
+  scope?: {
+    crossReference?: CrossReferenceScope;
+    fonts?: MissingObjectsFailure;
+    afterEof?: AfterEofScope;
+  };
   /** 🔴 `null` は 0 ではない。ページの木を辿れず、数えられなかった（SPEC-READER-INSPECT-FONTS-001） */
   fonts: FontInfo[] | null;
   totalFontCount: number | null;
@@ -747,7 +764,7 @@ export interface SignaturesAnalysis {
    * 届かないもの（SPEC-READER-INSPECT-SIGNATURES-002）。`totalFields` などには数えない。
    */
   signaturesOutsideForm: SignatureOutsideFormInfo[];
-  scope: { signatureFields: SignatureFieldsOutcome };
+  scope: { signatureFields: SignatureFieldsOutcome; afterEof?: AfterEofScope };
   note: string;
 }
 
@@ -891,7 +908,7 @@ export interface ObjectLocationResult {
   isEncrypted: boolean;
   notes: string[];
   /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
-  scope?: { crossReference: CrossReferenceScope };
+  scope?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
 }
 
 // ─── XMP metadata (ISO 32000-2 §14.3.2) — shared by inspect_catalog and summarize ───
@@ -1053,7 +1070,7 @@ export interface ActionInfo {
 
 export interface CatalogInventory {
   /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
-  scope?: { crossReference: CrossReferenceScope };
+  scope?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
   /**
    * `absent` = the catalog has no such key (an observed fact). `unreadable` = the key is
    * there but its value could not be resolved; nothing below it is known.

@@ -30,10 +30,10 @@
  */
 
 import { type LawErrorCode, type LawServiceError, makeError } from '../errors.js';
-import type { CrossReferenceScope } from '../types.js';
+import type { AfterEofScope, CrossReferenceScope } from '../types.js';
 import { handleStructuredError } from '../utils/error-handler.js';
 import type { ActualTextScope } from './actual-text-service.js';
-import { formatCrossReferenceLine } from './recover-service.js';
+import { formatAfterEofLine, formatCrossReferenceLine } from './recover-service.js';
 
 /** 片方の問いの結末。読めたか、読めなかったか。読めなかったなら理由を名指しする。 */
 export type PartOutcome =
@@ -58,6 +58,8 @@ export interface ReadingScope {
   actualText?: ActualTextScope;
   /** 相互参照表を作り直して読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
   crossReference?: CrossReferenceScope;
+  /** 最後の `%%EOF` の後ろに空白でないバイトがあるときだけ置く（SPEC-READER-COMMON-ERRORS-020） */
+  afterEof?: AfterEofScope;
 }
 
 /** 片方の結果。成功なら値、失敗なら申告できる形の理由。 */
@@ -164,6 +166,8 @@ export interface SummaryScope {
   xmpDeclarations: PartOutcome;
   /** 相互参照表を作り直して読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
   crossReference?: CrossReferenceScope;
+  /** 最後の `%%EOF` の後ろに空白でないバイトがあるときだけ置く（SPEC-READER-COMMON-ERRORS-020） */
+  afterEof?: AfterEofScope;
 }
 
 /**
@@ -192,6 +196,7 @@ export function formatReadingScope(scope: ReadingScope): string[] {
   ]);
   if (scope.actualText) lines.push(formatActualTextScope(scope.actualText));
   if (scope.crossReference) lines.push(formatCrossReferenceLine(scope.crossReference));
+  if (scope.afterEof) lines.push(formatAfterEofLine(scope.afterEof));
   return lines;
 }
 
@@ -219,5 +224,6 @@ export function formatSummaryScope(scope: SummaryScope): string[] {
     ['XMP declarations (ISO 32000-2 §14.3.2)', scope.xmpDeclarations],
   ]);
   if (scope.crossReference) lines.push(formatCrossReferenceLine(scope.crossReference));
+  if (scope.afterEof) lines.push(formatAfterEofLine(scope.afterEof));
   return lines;
 }

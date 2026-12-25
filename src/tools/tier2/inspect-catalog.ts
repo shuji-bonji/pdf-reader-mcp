@@ -5,7 +5,12 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectCatalogInput, InspectCatalogSchema } from '../../schemas/tier2.js';
 import { applyXmpPolicy, inspectCatalog } from '../../services/catalog-service.js';
-import { markdownWithCrossReference } from '../../services/recover-service.js';
+import {
+  afterEofOfFile,
+  markdownWithAfterEof,
+  markdownWithCrossReference,
+  withAfterEof,
+} from '../../services/recover-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatCatalogMarkdown } from '../../utils/formatter.js';
 import {
@@ -44,7 +49,7 @@ Returns, per entry:
 Each entry distinguishes { status: "absent" } (the catalog has no such key — an observed fact) from { status: "unreadable", reason } (the key is there but its value could not be reached). An encrypted document whose key cannot be derived reports every entry as unreadable, never as absent.
 
 This tool reports what is written. A pdfuaid:part declaration is a claim about the structure tree, not a verdict on it (that is pdf-verify-mcp validate_conformance); tdm:reservation is the rights holder's statement, and whether to honour it is the caller's decision; an action with /JS is reported, not judged.
-  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. An entry whose target object is not in such a file is { status: "unreadable", reason, missingObjects }, and names.dests / names.javaScript are null rather than 0.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. An entry whose target object is not in such a file is { status: "unreadable", reason, missingObjects }, and names.dests / names.javaScript are null rather than 0. When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason } and the Markdown says so in one line: objects of 1 or more (N G obj found there) means an incremental update was probably cut short and this result is the revision before it. The item is absent when only white space follows.
 
 Examples:
   - Use the bookmarks as a table of contents: take an item's page, then pass it as pages to read_text, extract_structured_text or render_page to read only that chapter
@@ -66,7 +71,9 @@ Examples:
           maxOutlineItems: params.maxOutlineItems,
           outlineStart: params.outlineStart,
         });
-        const output = applyXmpPolicy(inventory, params.includeXmp);
+        // SPEC-READER-COMMON-ERRORS-020: 最後の %%EOF の後ろにバイトがあることを書く
+        const afterEof = await afterEofOfFile(params.filePath);
+        const output = withAfterEof(applyXmpPolicy(inventory, params.includeXmp), afterEof);
 
         const text =
           params.responseFormat === ResponseFormat.JSON
@@ -75,9 +82,12 @@ Examples:
                 adjust: outlinesCutToo,
               })
             : truncateMarkdown(
-                markdownWithCrossReference(
-                  formatCatalogMarkdown(output),
-                  output.scope?.crossReference,
+                markdownWithAfterEof(
+                  markdownWithCrossReference(
+                    formatCatalogMarkdown(output),
+                    output.scope?.crossReference,
+                  ),
+                  afterEof,
                 ),
                 CATALOG_MARKDOWN_HINT,
               ).text;

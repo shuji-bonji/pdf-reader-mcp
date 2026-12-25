@@ -218,7 +218,20 @@ covers only the objects that are in the file — `inspect_structure`'s `objectSt
 counts those objects. The item is absent for a file read as written. `locate_objects` reports a
 number not found in such a file with a reason that says the file may be cut short, not that the
 object was freed by a later revision. A file whose last incremental update is cut short, but
-whose earlier `startxref` is intact, is read as its earlier revision and is not marked (#151).
+whose earlier `startxref` is intact, is read as its earlier revision; `scope.crossReference` is
+absent for it, because its table was read as written.
+
+That case shows in `scope.afterEof` instead (#151). The same seven tools and `inspect_signatures`
+return `scope.afterEof: { bytes, objects, reason }` (one line in Markdown) when bytes other than
+white space follow the `%%EOF` after the last `startxref`: `bytes` is the length from the first
+such byte to the end of the file, `objects` the number of `N G obj` found there. `objects` of 1 or
+more means an incremental update was probably cut short, and the result is the revision before
+it. Counts and content are not changed: `inspect_signatures` still returns the counts of the
+revision it read, and its `note` says that signature fields in the objects after the marker are
+not counted. The item is absent when only white space follows. ISO 32000-2 §7.5.5 requires the
+last line of a file to contain only `%%EOF`; this is an observation, not a verdict. A file cut
+exactly at the end of an earlier revision has nothing after `%%EOF` and cannot be told from a
+complete one.
 
 A missing reference counts only when the table was rebuilt: in a correctly written file, a
 reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is
