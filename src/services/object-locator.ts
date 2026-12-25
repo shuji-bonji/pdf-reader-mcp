@@ -42,7 +42,7 @@ import {
   readPageTree,
 } from 'normativepdf';
 import type { LocatedObject, ObjectLocation, ObjectLocationResult, ObjectRect } from '../types.js';
-import { lockedOut, numberArray, openPdf, pageBox } from './recover-service.js';
+import { crossReferenceOf, lockedOut, numberArray, openPdf, pageBox } from './recover-service.js';
 
 /** Resource categories whose entries are reachable from a page. */
 const RESOURCE_CATEGORIES = [
@@ -294,7 +294,13 @@ export async function locateObjects(
     );
   }
 
-  return { objects, isEncrypted: scope.encrypted, notes };
+  const crossReference = crossReferenceOf(scope);
+  return {
+    objects,
+    isEncrypted: scope.encrypted,
+    notes,
+    ...(crossReference ? { scope: { crossReference } } : {}),
+  };
 }
 
 /**
@@ -308,7 +314,7 @@ export async function locateObjects(
  * 2 は「パスワードを渡す」、3 は「ファイルが壊れている・生成側の問題」。
  */
 function notFoundReason(
-  scope: { encrypted: boolean },
+  scope: { encrypted: boolean; reconstructed: boolean },
   why: string | undefined,
   nullValued: boolean,
 ): string {
@@ -321,6 +327,16 @@ function notFoundReason(
       'The cross-reference table names this object, but its value is the null object ' +
       '(ISO 32000-2 §7.3.9), which is equivalent to no object at all. The table has not been ' +
       'updated, or a later revision emptied the object without freeing its slot.'
+    );
+  }
+  // SPEC-READER-COMMON-ERRORS-019: 途中で切れたファイルでは、解放されたのではなく、
+  // 切れた位置より後ろにあったのかもしれない。どちらかは、このファイルからは分からない
+  if (why === undefined && scope.reconstructed) {
+    return (
+      'No object with this number was found in the file. The cross-reference table could not ' +
+      'be read and was rebuilt from the objects found in the file, so the file may be cut ' +
+      'short and the object may have been defined after the point where it ends. This does ' +
+      'not say that the document has no such object.'
     );
   }
   if (why === undefined) {
@@ -351,7 +367,7 @@ function notFoundReason(
 
 async function locateOne(
   doc: PdfDocument,
-  scope: { encrypted: boolean },
+  scope: { encrypted: boolean; reconstructed: boolean },
   index: PageIndex,
   byNumber: Map<number, { ref: CosRef; object: CosObject }>,
   unreadable: Map<number, string>,

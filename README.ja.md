@@ -185,6 +185,10 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 | `extract_structured_text` | `isTagged`・`elements` | `inspect_tags` と同じ条件。`scope.textExtraction` は `failed`（0.49.0） |
 | `inspect_structure` | `pageTree.totalPages` | どちらの読み手でもページの木を辿れなかった |
 | `inspect_fonts` | `fonts`・`totalFontCount`・`embeddedCount`・`subsetCount`・`pagesScanned` | ページの木を辿れなかった |
+| `inspect_fonts` | `fonts`・`totalFontCount`・`embeddedCount`・`subsetCount` | 表を作り直して読み、フォントの資源から辿るオブジェクト（`/Resources`、`/Font` と各フォント、`/DescendantFonts`、`/FontDescriptor`、`/FontFile*`）がファイルに無い。`scope.fonts` は `failed` で、`missingObjects` に番号を書く（0.50.0、#148） |
+| `inspect_catalog` | `names.dests`・`names.javaScript` | 表を作り直して読み、名前の木の節がファイルに無い。参照先がファイルに無い項目（`outlines`・`metadata`・`embeddedFiles` など）は `{ status: "unreadable", reason, missingObjects }` になる（0.50.0） |
+
+0.50.0 から、`inspect_structure`・`inspect_catalog`・`inspect_fonts`・`locate_objects`・`read_text`・`search_text`・`summarize` は、作り直した表で読んだことを応答に書きます。`scope.crossReference` が `{ status: "rebuilt", reason }` になり（Markdown では 1 行）、結果はファイルにあったオブジェクトだけのものです。たとえば `inspect_structure` の `objectStats` は、ファイルにあったオブジェクトの数です。書かれたとおりに読めたファイルでは、この項目はありません。`locate_objects` は、このようなファイルで見つからない番号の理由に、後の版で解放されたとは書かず、ファイルが途中で切れているかもしれないことを書きます。最後の増分更新の途中で切れ、前の版の `startxref` が残っているファイルは、前の版として読み、この印は付きません（#151）。
 
 参照先が無いことを「欠けた」と読むのは、表を作り直したときだけです。正しく書かれたファイルでは、定義されていないオブジェクトへの参照は null オブジェクトです（ISO 32000-2 §7.3.10）。読めたカタログから読んだ値は変えません。`isTagged: false` は、カタログに `/MarkInfo`・`/StructTreeRoot` が無いという意味です。
 

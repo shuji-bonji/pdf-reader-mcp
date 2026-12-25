@@ -30,8 +30,10 @@
  */
 
 import { type LawErrorCode, type LawServiceError, makeError } from '../errors.js';
+import type { CrossReferenceScope } from '../types.js';
 import { handleStructuredError } from '../utils/error-handler.js';
 import type { ActualTextScope } from './actual-text-service.js';
+import { formatCrossReferenceLine } from './recover-service.js';
 
 /** 片方の問いの結末。読めたか、読めなかったか。読めなかったなら理由を名指しする。 */
 export type PartOutcome =
@@ -54,6 +56,8 @@ export interface ReadingScope {
    * 文字を取り出せたときだけ置く。
    */
   actualText?: ActualTextScope;
+  /** 相互参照表を作り直して読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
+  crossReference?: CrossReferenceScope;
 }
 
 /** 片方の結果。成功なら値、失敗なら申告できる形の理由。 */
@@ -158,6 +162,8 @@ export interface SummaryScope {
    * `/Metadata` が無いことは読めた上での観測なので `read`。
    */
   xmpDeclarations: PartOutcome;
+  /** 相互参照表を作り直して読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
+  crossReference?: CrossReferenceScope;
 }
 
 /**
@@ -185,6 +191,7 @@ export function formatReadingScope(scope: ReadingScope): string[] {
     ['Extractability observation (ISO 32000-2 §9.10.1)', scope.extractabilityObservation],
   ]);
   if (scope.actualText) lines.push(formatActualTextScope(scope.actualText));
+  if (scope.crossReference) lines.push(formatCrossReferenceLine(scope.crossReference));
   return lines;
 }
 
@@ -204,11 +211,13 @@ export function formatActualTextScope(scope: ActualTextScope): string {
 }
 
 export function formatSummaryScope(scope: SummaryScope): string[] {
-  return formatScopeLines([
+  const lines = formatScopeLines([
     ['Document information', scope.metadata],
     ['Text of page 1', scope.textPreview],
     ['Image count', scope.imageCount],
     ['Extractability observation (ISO 32000-2 §9.10.1)', scope.extractabilityObservation],
     ['XMP declarations (ISO 32000-2 §14.3.2)', scope.xmpDeclarations],
   ]);
+  if (scope.crossReference) lines.push(formatCrossReferenceLine(scope.crossReference));
+  return lines;
 }

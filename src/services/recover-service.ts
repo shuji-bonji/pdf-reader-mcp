@@ -37,7 +37,12 @@ import {
   type PdfDocument,
   readPageTree,
 } from 'normativepdf';
-import type { AnnotationAppearance, AppearanceKind, ObjectRect } from '../types.js';
+import type {
+  AnnotationAppearance,
+  AppearanceKind,
+  CrossReferenceScope,
+  ObjectRect,
+} from '../types.js';
 import { readPdfFileShared } from '../utils/pdf-helpers.js';
 import { sharedFileByteSource } from './file-byte-source.js';
 import { fileIdentityOf, noteDocumentOrigin } from './struct-tree-cache.js';
@@ -68,6 +73,86 @@ export async function openPdf(filePath: string): Promise<OpenedDocument> {
 /** バイト列から開く（`read_url` はパスを持たない）。 */
 export async function openPdfFromData(data: Uint8Array): Promise<OpenedDocument> {
   return openDocument(data);
+}
+
+/**
+ * 相互参照表を作り直して読んだか（SPEC-READER-COMMON-ERRORS-018）。作り直していなければ undefined。
+ *
+ * 🔴 `recovered` ではなく `reconstructed` を見る。古い `startxref` から読めた文書は、
+ * ファイルの相互参照表で読んでいる（作り直していない）。
+ */
+export function crossReferenceOf(scope: DocumentScope): CrossReferenceScope | undefined {
+  if (!scope.reconstructed) return undefined;
+  return {
+    status: 'rebuilt',
+    reason: scope.refusal ?? 'the cross-reference table could not be read',
+  };
+}
+
+/** ファイルを開いて `crossReferenceOf` を返す。開けないときは undefined（理由はほかの読みが返す）。 */
+export async function crossReferenceOfFile(
+  filePath: string,
+): Promise<CrossReferenceScope | undefined> {
+  try {
+    return crossReferenceOf((await openPdf(filePath)).scope);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Markdown の応答に書く 1 行（SPEC-READER-COMMON-ERRORS-018） */
+export function formatCrossReferenceLine(crossReference: CrossReferenceScope): string {
+  return (
+    '- Cross-reference table: rebuilt from the objects found in the file, because the one in ' +
+    `the file could not be read (${crossReference.reason}). This result covers only the ` +
+    'objects that are in the file (status: rebuilt)'
+  );
+}
+
+/** 結果に `scope.crossReference` を足す。作り直していなければ、結果をそのまま返す。 */
+export function withCrossReference<T extends { scope?: object }>(
+  value: T,
+  crossReference: CrossReferenceScope | undefined,
+): T {
+  if (!crossReference) return value;
+  return { ...value, scope: { ...value.scope, crossReference } };
+}
+
+/** Markdown の本文の最初の見出しの後ろに 1 行を足す。作り直していなければ、本文をそのまま返す。 */
+export function markdownWithCrossReference(
+  markdown: string,
+  crossReference: CrossReferenceScope | undefined,
+): string {
+  if (!crossReference) return markdown;
+  const line = formatCrossReferenceLine(crossReference);
+  const lines = markdown.split('\n');
+  const heading = lines.findIndex((l) => l.startsWith('#'));
+  if (heading < 0) return `${line}\n\n${markdown}`;
+  lines.splice(heading + 1, 0, '', line);
+  return lines.join('\n');
+}
+
+/**
+ * 作り直した相互参照表で読んだ文書で、`value` が参照で、その参照先がファイルに無いときに、
+ * そのオブジェクト番号を返す。参照でない・参照先がある・表を作り直していないときは null。
+ *
+ * 存在しないオブジェクトへの参照は null オブジェクトと同じに読める（§7.3.10）ので、
+ * 途中で切れたファイルでは「null と書かれている」のと「切れた位置より後ろにあった」のが
+ * 同じ値になる。ここで分ける。
+ */
+export async function missingTarget(
+  doc: PdfDocument,
+  scope: DocumentScope,
+  value: CosObject | undefined,
+): Promise<number | null> {
+  if (!scope.reconstructed) return null;
+  const ref = asRef(value);
+  if (!ref) return null;
+  const lookup = await tryResolve(doc, value);
+  if (lookup.unreadable || lookup.value === null || lookup.value.kind === 'null') {
+    return ref.objectNumber;
+  }
+  return null;
 }
 
 /**

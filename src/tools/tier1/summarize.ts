@@ -1,6 +1,7 @@
 /**
  * summarize - Quick overview report of a PDF document.
  */
+
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type SummarizeInput, SummarizeSchema } from '../../schemas/tier1.js';
@@ -17,6 +18,7 @@ import {
   type PartOutcome,
   type SummaryScope,
 } from '../../services/reading-scope.js';
+import { crossReferenceOfFile } from '../../services/recover-service.js';
 import {
   foldExtractability,
   observeExtractability,
@@ -171,6 +173,7 @@ Returns:
   Summary including: page count, PDF version, file size, tagged/encrypted/signature flags, text presence, per-document text extractability, the pages that are not fully extractable, image count, a text preview from page 1, and the \`next\` suggestions.
 
   Five separate readings produce that summary — the document information, the text of page 1, the image count, the extractability observation, and the XMP declarations — and any of them can fail on its own. \`scope\` says which were done. A field whose reading did not happen is \`null\`, never \`0\`, \`false\` or \`""\`: "not read" and "read and found nothing" are different answers, and \`next\` stays silent about any premise that was not observed.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written.
 
 Examples:
   - Quick overview: { filePath: "/path/to/doc.pdf" }
@@ -247,6 +250,10 @@ Examples:
           isError: true,
         };
       }
+
+      // SPEC-READER-COMMON-ERRORS-018: 相互参照表を作り直して読んだことを書く
+      const crossReference = await crossReferenceOfFile(params.filePath);
+      if (crossReference) scope.crossReference = crossReference;
 
       const observations = obs.ok ? obs.value : null;
       const textExtractability = observations ? foldExtractability(observations) : null;

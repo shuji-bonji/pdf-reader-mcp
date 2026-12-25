@@ -208,6 +208,17 @@ read, and the counts that depended on the missing objects are `null`, not `0`:
 | `extract_structured_text` | `isTagged`, `elements` | Same condition as `inspect_tags`. `scope.textExtraction` is `failed` (0.49.0) |
 | `inspect_structure` | `pageTree.totalPages` | The page tree could not be walked by either reader |
 | `inspect_fonts` | `fonts`, `totalFontCount`, `embeddedCount`, `subsetCount`, `pagesScanned` | The page tree could not be walked |
+| `inspect_fonts` | `fonts`, `totalFontCount`, `embeddedCount`, `subsetCount` | The table was rebuilt and an object the font resources refer to (`/Resources`, `/Font` and each font, `/DescendantFonts`, `/FontDescriptor`, `/FontFile*`) is not in the file. `scope.fonts` is `failed` with `missingObjects` (0.50.0, #148) |
+| `inspect_catalog` | `names.dests`, `names.javaScript` | The table was rebuilt and a node of the name tree is not in the file. An entry whose target is not in the file (`outlines`, `metadata`, `embeddedFiles`, …) is `{ status: "unreadable", reason, missingObjects }` (0.50.0) |
+
+Since 0.50.0, `inspect_structure`, `inspect_catalog`, `inspect_fonts`, `locate_objects`,
+`read_text`, `search_text` and `summarize` say when they read a rebuilt table:
+`scope.crossReference` is `{ status: "rebuilt", reason }` (one line in Markdown), and the result
+covers only the objects that are in the file — `inspect_structure`'s `objectStats`, for example,
+counts those objects. The item is absent for a file read as written. `locate_objects` reports a
+number not found in such a file with a reason that says the file may be cut short, not that the
+object was freed by a later revision. A file whose last incremental update is cut short, but
+whose earlier `startxref` is intact, is read as its earlier revision and is not marked (#151).
 
 A missing reference counts only when the table was rebuilt: in a correctly written file, a
 reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is

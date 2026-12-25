@@ -4,6 +4,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectStructureInput, InspectStructureSchema } from '../../schemas/tier2.js';
+import { markdownWithCrossReference } from '../../services/recover-service.js';
 import { analyzeStructure } from '../../services/structure-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatStructureMarkdown } from '../../utils/formatter.js';
@@ -34,6 +35,7 @@ Object statistics report three separate counts:
   - byDocType: the /Type of each dictionary (Catalog, Pages, Page, Font, ObjStm, XRef, ...)
   - unreadable: objects the cross-reference table names but that could not be read.
     This is counted apart from totalObjects: 0 means "every object was read", not "nothing was checked".
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written.
 
 Examples:
   - Examine document catalog for structural features
@@ -55,7 +57,10 @@ Examples:
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_structure') })
             : truncateMarkdown(
-                formatStructureMarkdown(analysis),
+                markdownWithCrossReference(
+                  formatStructureMarkdown(analysis),
+                  analysis.scope?.crossReference,
+                ),
                 noNarrowingMarkdownHint('inspect_structure'),
               ).text;
         return { content: [{ type: 'text' as const, text }] };

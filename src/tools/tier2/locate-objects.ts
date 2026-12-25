@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type LocateObjectsInput, LocateObjectsSchema } from '../../schemas/tier2.js';
 import { locateObjects } from '../../services/object-locator.js';
+import { markdownWithCrossReference } from '../../services/recover-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatObjectLocationsMarkdown } from '../../utils/formatter.js';
 import {
@@ -39,6 +40,7 @@ Limits (observations, not judgements):
   - Narrowing a content stream to the paragraph that moved needs a content-stream walk with graphics state; this tool does not do it and says so rather than inventing a rectangle.
   - An object that does not exist (freed by a later revision) is returned with found: false — not as "no coordinates".
   - In an encrypted document, coordinates and types are still reliable (numbers and names are not encrypted, ISO 32000-1 §7.6.2) but field names are reported as null instead of mojibake.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. An object number not found in such a file is reported with found: false and a reason that says the file may be cut short, not that the object was freed.
 
 Examples:
   - Turn verify_integrity's "obj 27 was added after signing" into a page and rectangle
@@ -58,8 +60,13 @@ Examples:
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(result, { hint: locateObjectsHint })
-            : truncateMarkdown(formatObjectLocationsMarkdown(result), LOCATE_OBJECTS_MARKDOWN_HINT)
-                .text;
+            : truncateMarkdown(
+                markdownWithCrossReference(
+                  formatObjectLocationsMarkdown(result),
+                  result.scope?.crossReference,
+                ),
+                LOCATE_OBJECTS_MARKDOWN_HINT,
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

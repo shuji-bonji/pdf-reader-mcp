@@ -39,7 +39,7 @@ import { type CosObject, decodeTextString, inheritedAttribute, readPageTree } fr
 import type { CatalogEntry, ObjectStats, PageTreeInfo, StructureAnalysis } from '../types.js';
 import { validatePdfPath } from '../utils/error-handler.js';
 import { assertWithinFileSizeLimit, getFileSize } from '../utils/pdf-helpers.js';
-import { lockedOut, openPdf } from './recover-service.js';
+import { crossReferenceOf, lockedOut, openPdf } from './recover-service.js';
 
 /**
  * 鍵が導けなかったときに出す 1 文。
@@ -139,6 +139,9 @@ export async function analyzeStructure(filePath: string): Promise<StructureAnaly
     pdfVersion: resolvePdfVersion(headerVersion, catalogVersion),
   };
   if (note) result.note = note;
+  // SPEC-READER-COMMON-ERRORS-018: 数は、ファイルにあったオブジェクトだけのものである
+  const crossReference = crossReferenceOf(scope);
+  if (crossReference) result.scope = { crossReference };
   return result;
 }
 
