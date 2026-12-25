@@ -194,6 +194,8 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 
 `compare_structure` はファイルを 2 つ読むので、同じ項目を `scope.file1.afterEof`・`scope.file2.afterEof` に、当たるファイルの分だけ書きます（Markdown では当たるファイルごとに 1 行）。`Has Signatures` などの比べた値は、読んだ版の値のままです。
 
+ファイルを受け取るツールは、結果を返すときに、この 2 つの項目をどれも書きます（#148）。残りの 11 ツール（`get_page_count`・`get_metadata`・`read_images`・`render_page`・`inspect_annotations`・`inspect_tags`・`inspect_struct_parents`・`inspect_form`・`inspect_signatures`・`extract_tables`・`extract_structured_text`）は、同じ値の `scope.crossReference` と `scope.afterEof` を返し、`compare_structure` は `scope.file1.crossReference`・`scope.file2.crossReference` を返します。`read_images` と `render_page` は JSON を返さないので、本文の文字の部分に 1 行を書きます。`get_page_count` は JSON のときだけ書き、既定の応答は数値だけのままです。ツールが返す値は、この項目によって変わりません。書かれたとおりに読めたファイルには、どちらの項目も付きません。
+
 参照先が無いことを「欠けた」と読むのは、表を作り直したときだけです。正しく書かれたファイルでは、定義されていないオブジェクトへの参照は null オブジェクトです（ISO 32000-2 §7.3.10）。読めたカタログから読んだ値は変えません。`isTagged: false` は、カタログに `/MarkInfo`・`/StructTreeRoot` が無いという意味です。
 
 ## フォームのフィールドを読む（`inspect_form`、#83）

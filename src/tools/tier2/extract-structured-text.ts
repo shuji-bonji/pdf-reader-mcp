@@ -8,6 +8,7 @@ import {
   ExtractStructuredTextSchema,
 } from '../../schemas/tier2.js';
 import { bothFailedError, bothHalves, formatReadingScope } from '../../services/reading-scope.js';
+import { fileNotesOf } from '../../services/recover-service.js';
 import { extractStructuredText } from '../../services/struct-tree-service.js';
 import {
   observeExtractability,
@@ -42,6 +43,8 @@ Args:
 
 This answers "what is the text of the H1?" — which read_text (flat, coordinate order),
 inspect_tags (structure, no text) and extract_tables (text, tables only) each cannot.
+
+Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. The Markdown response has one line for each.
 
 Returns:
   isTagged, the document language, and a flat list of elements in logical content order.
@@ -157,6 +160,11 @@ Examples:
           isError: true,
         };
       }
+
+      // 切れたファイルを読んだこと（SPEC-READER-COMMON-ERRORS-022・023）。read_text と同じ欄に書く
+      const notes = await fileNotesOf(params.filePath);
+      if (notes.crossReference) scope.crossReference = notes.crossReference;
+      if (notes.afterEof) scope.afterEof = notes.afterEof;
 
       const observations = observation.ok ? observation.value : [];
       // 構造木が読めなかったときは null を置く。false は「タグが無いと観測した」であり、

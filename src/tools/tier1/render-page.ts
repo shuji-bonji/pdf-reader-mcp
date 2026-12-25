@@ -10,6 +10,7 @@ import {
   rendererNotAvailableError,
   renderPages,
 } from '../../services/page-renderer.js';
+import { fileNoteLines, fileNotesOf } from '../../services/recover-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatPageList } from '../../utils/formatter.js';
 
@@ -33,6 +34,8 @@ This is the tool for documents whose text cannot be read as text: pages \`read_t
 Rendering uses PDFium compiled to WebAssembly (optional dependency \`@hyzyla/pdfium\`). Note this is a different engine from the pdf.js this server reads text with; where their behaviour on a damaged file differs, neither output is evidence about the other. If the dependency is not installed, this tool says so and every other tool works normally.
 
 \`pages\` is required — rendering is the most expensive operation here, and "all pages" of a large scan should be a decision, not a default. The response carries at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded images; pages past the budget are named with the reason, not dropped.
+
+Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. This tool has no JSON response: each is one line in the "Scope of this reading" section.
 
 Returns:
   A text block that starts with "## Scope of this reading" (the pages requested, the pages rendered, and each page not rendered with the reason — present even when every page was rendered), then per-page metadata (point size, pixel size, effective dpi, bytes) and any omissions, then one image content block per rendered page.
@@ -81,6 +84,8 @@ Examples:
           ...(result.omitted.length > 0
             ? result.omitted.map((o) => `- Page ${o.page}: NOT DONE — ${o.reason}`)
             : ['- Pages not rendered: none']),
+          // 切れたファイルを読んだことは、射程の節の中に書く（SPEC-READER-COMMON-ERRORS-022・023）
+          ...fileNoteLines(await fileNotesOf(params.filePath)),
           '',
         ];
         if (result.pages.length === 0) {

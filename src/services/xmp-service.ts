@@ -19,7 +19,8 @@
 import { asDict, decodedBytes, get, nameOf, tryGet } from '@normativepdf/recover';
 import type { CosDict, PdfDocument } from 'normativepdf';
 import type { DocumentMetadataField, XmpDeclarations, XmpMetadataInfo } from '../types.js';
-import { lockedOut, openPdf } from './recover-service.js';
+import { INVALID_PDF_HINT, PdfReaderError } from '../utils/error-handler.js';
+import { lockedOut, missingTarget, openPdf } from './recover-service.js';
 
 /**
  * 名前空間 URI。XMP は prefix ではなく URI で名前空間を識別する（prefix は書き手が選べる）。
@@ -158,6 +159,25 @@ function escapeRegExp(s: string): string {
  * - 読めなかった → 例外。呼び出し側の `half` が `failed` として射程に残す
  *   （`null` で返すと「宣言が無い」と区別できなくなる）
  */
+/**
+ * 相互参照表を作り直して読んだファイルで、catalog の `/Metadata` の参照先がファイルに無かった
+ * （SPEC-READER-COMMON-ERRORS-025）。サーバーの不具合ではなくファイルについての所見なので
+ * `INVALID_PDF` で返し、欠けたオブジェクト番号を持たせる。
+ */
+export class MetadataMissingError extends PdfReaderError {
+  constructor(public readonly missingObjects: number[]) {
+    super(
+      'The cross-reference table was rebuilt, and object ' +
+        `${missingObjects.join(', ')} that the catalog refers to as /Metadata is not in the ` +
+        'file (the file may be cut short). This is not a document without a metadata stream: ' +
+        'what it declares is unknown.',
+      'INVALID_PDF',
+      INVALID_PDF_HINT,
+      'INVALID_PDF',
+    );
+  }
+}
+
 export async function readXmpDeclarations(filePath: string): Promise<XmpDeclarations> {
   const { doc, scope } = await openPdf(filePath);
   if (lockedOut(scope)) {
@@ -168,6 +188,8 @@ export async function readXmpDeclarations(filePath: string): Promise<XmpDeclarat
   }
   const catalog = asDict(await doc.getCatalog().catch(() => null));
   if (!catalog) throw new Error('The catalog dictionary could not be read (ISO 32000-2 §7.7.2).');
+  const missing = await missingTarget(doc, scope, get(catalog, 'Metadata'));
+  if (missing !== null) throw new MetadataMissingError([missing]);
   const info = await readXmpMetadata(doc, catalog);
   if (info === null) return { pdfaid: null, pdfuaid: null, tdm: null };
   if (info.status === 'unreadable') throw new Error(`/Metadata could not be read: ${info.reason}`);

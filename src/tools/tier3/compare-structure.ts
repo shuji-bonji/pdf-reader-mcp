@@ -31,6 +31,8 @@ Returns:
 
   When non-white-space bytes follow the last %%EOF marker of a file, scope.file1.afterEof / scope.file2.afterEof ({ bytes, objects, reason }, the same values the single-file tools return) is set for that file only, and the Markdown has one line per such file. objects >= 1 means an incremental update was probably cut short: the compared values for that file (for example "Has Signatures") are those of the revision before it, and are not changed by this. Neither key is present when nothing follows the marker.
 
+  When the cross-reference table of a file could not be read and was rebuilt from the objects found in the file, scope.file1.crossReference / scope.file2.crossReference ({ status: "rebuilt", reason }) is set for that file only, with one line per such file in Markdown: the compared values for that file cover only the objects that are in the file.
+
   The comparison needs both files, so an unreadable file is an error — but the error names which of the two could not be read, and says that the other one was fine.
 
 Examples:

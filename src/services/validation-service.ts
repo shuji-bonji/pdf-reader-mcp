@@ -13,7 +13,7 @@ import { formatFileSize } from '../utils/formatter.js';
 import { analyzeFonts } from './font-service.js';
 import { getMetadata } from './pdfjs-service.js';
 import { half } from './reading-scope.js';
-import { afterEofOfFile } from './recover-service.js';
+import { type FileNotes, fileNotesOf } from './recover-service.js';
 import { analyzeStructure } from './structure-service.js';
 
 // ─── compare_structure ───────────────────────────────────
@@ -166,15 +166,14 @@ export async function compareStructure(
 
   // SPEC-READER-COMMON-ERRORS-021: 最後の %%EOF の後ろにバイトがあるファイルは、読んだのが
   // その前の版である。比べた値は変えず、当たるファイルの分だけを scope に書く。
-  const [afterEof1, afterEof2] = await Promise.all([
-    afterEofOfFile(filePath1),
-    afterEofOfFile(filePath2),
-  ]);
+  // SPEC-READER-COMMON-ERRORS-024: 相互参照表を作り直して読んだファイルも、同じ置き場に書く。
+  const [notes1, notes2] = await Promise.all([fileNotesOf(filePath1), fileNotesOf(filePath2)]);
+  const applies = (notes: FileNotes) => Object.keys(notes).length > 0;
   const scope: StructureComparison['scope'] =
-    afterEof1 || afterEof2
+    applies(notes1) || applies(notes2)
       ? {
-          ...(afterEof1 ? { file1: { afterEof: afterEof1 } } : {}),
-          ...(afterEof2 ? { file2: { afterEof: afterEof2 } } : {}),
+          ...(applies(notes1) ? { file1: notes1 } : {}),
+          ...(applies(notes2) ? { file2: notes2 } : {}),
         }
       : undefined;
 

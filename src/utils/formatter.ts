@@ -816,18 +816,27 @@ export function formatCompareStructureMarkdown(result: StructureComparison): str
   lines.push(`Comparing **${result.file1}** vs **${result.file2}**`);
 
   // SPEC-READER-COMMON-ERRORS-021: 当たるファイルごとに、ファイル名と同じことを 1 行書く
-  const afterEofLines: string[] = [];
-  if (result.scope?.file1) {
-    afterEofLines.push(
-      `- After the last %%EOF of **${result.file1}** (file 1): ${result.scope.file1.afterEof.reason}`,
-    );
+  // SPEC-READER-COMMON-ERRORS-024: 相互参照表を作り直して読んだファイルも、同じ形で 1 行書く
+  const noteLines: string[] = [];
+  const files = [
+    [result.file1, 'file 1', result.scope?.file1],
+    [result.file2, 'file 2', result.scope?.file2],
+  ] as const;
+  for (const [name, label, notes] of files) {
+    if (notes?.crossReference) {
+      noteLines.push(
+        `- Cross-reference table of **${name}** (${label}): rebuilt from the objects found in ` +
+          `the file, because the one in the file could not be read (${notes.crossReference.reason}). ` +
+          'The compared values cover only the objects that are in the file (status: rebuilt)',
+      );
+    }
   }
-  if (result.scope?.file2) {
-    afterEofLines.push(
-      `- After the last %%EOF of **${result.file2}** (file 2): ${result.scope.file2.afterEof.reason}`,
-    );
+  for (const [name, label, notes] of files) {
+    if (notes?.afterEof) {
+      noteLines.push(`- After the last %%EOF of **${name}** (${label}): ${notes.afterEof.reason}`);
+    }
   }
-  if (afterEofLines.length > 0) lines.push('', ...afterEofLines);
+  if (noteLines.length > 0) lines.push('', ...noteLines);
 
   // Property diff table
   lines.push('', '## Property Comparison', '');

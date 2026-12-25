@@ -237,6 +237,16 @@ complete one.
 `scope.file2.afterEof`, for the file it applies to only (one line per such file in Markdown). The
 compared values, such as `Has Signatures`, stay those of the revision that was read.
 
+Every tool that takes a file now writes both items whenever it returns a result (#148). The
+eleven remaining single-file tools (`get_page_count`, `get_metadata`, `read_images`,
+`render_page`, `inspect_annotations`, `inspect_tags`, `inspect_struct_parents`, `inspect_form`,
+`inspect_signatures`, `extract_tables`, `extract_structured_text`) return `scope.crossReference`
+and `scope.afterEof` with the same values, and `compare_structure` returns
+`scope.file1.crossReference` / `scope.file2.crossReference`. `read_images` and `render_page`
+have no JSON response, so they write one line in the text part. `get_page_count` writes them in
+JSON only: its default response stays the bare number. The values a tool returns are not changed
+by these items, and a file read as written gets neither.
+
 A missing reference counts only when the table was rebuilt: in a correctly written file, a
 reference to an object that is not defined is the null object (ISO 32000-2 §7.3.10), which is
 not a loss. Values read from an intact catalog stay as they are: `isTagged: false` means the

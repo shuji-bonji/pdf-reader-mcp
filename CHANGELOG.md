@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.53.0] - 2026-12-26
+
+Added `SPEC-READER-COMMON-ERRORS-022` to `025` and `SPEC-READER-INSPECT-STRUCT-PARENTS-009`.
+OpenSpec change `cut-file-notes-remaining-tools` (#148).
+
+### Added
+
+- **`scope.crossReference` in the eleven remaining single-file tools** (`get_page_count`,
+  `get_metadata`, `read_images`, `render_page`, `inspect_annotations`, `inspect_tags`,
+  `inspect_struct_parents`, `inspect_form`, `inspect_signatures`, `extract_tables`,
+  `extract_structured_text`), with the value `SPEC-READER-COMMON-ERRORS-018` gives for the same
+  file and one line in Markdown, when the result was read through a rebuilt cross-reference table.
+- **`scope.afterEof` in the ten of them that did not have it** (all but `inspect_signatures`),
+  with the value `SPEC-READER-COMMON-ERRORS-020` gives for the same file and one line in Markdown.
+- **`compare_structure` returns `scope.file1.crossReference` / `scope.file2.crossReference`**
+  for each file whose table was rebuilt, next to `afterEof`, with one line per such file in
+  Markdown.
+- `read_images` and `render_page` have no JSON response: they write the lines in the text part
+  (`render_page` inside `## Scope of this reading`). `get_page_count` writes the items in JSON
+  only; its default response is still the bare number.
+
+### Fixed
+
+- **`inspect_struct_parents` no longer answers "the catalog has no /StructTreeRoot" for a cut
+  file whose catalog does refer to one.** When the cross-reference table was rebuilt and the
+  object `/StructTreeRoot` refers to is not in the file, it returned `structTreeRoot: false` and
+  `scope.structParents: { status: "read" }`, while `inspect_tags` reported the same file as
+  `failed`. It now returns `structTreeRoot: null`, `null` counts, and
+  `scope.structParents: { status: "failed", code: "INVALID_PDF", reason, missingObjects }`.
+- **`summarize` no longer reports a missing `/Metadata` target as `INTERNAL_ERROR`.** In the same
+  kind of file, `scope.xmpDeclarations` was `{ code: "INTERNAL_ERROR", reason: "/Metadata is
+  null, not a stream" }`. The reference is there and its target is not in the file: it is now
+  `{ status: "failed", code: "INVALID_PDF", reason, missingObjects }`.
+
+### Why
+
+- The two items were returned by some tools only (seven and eight of the nineteen that take a
+  file), so the same file was reported as cut by one tool and as an ordinary file by the next.
+  A file whose `xref` keyword alone is damaged is read by all nineteen tools; twelve of them said
+  nothing about the rebuilt table.
+
+### Not changed
+
+- A file read as written, with only white space after the last `%%EOF`: all nineteen tools
+  return what 0.52.0 returns (972 responses over 27 files compared, none different).
+- The values returned. Both items describe what was read; they change no count.
+- Which files are refused. Tools that return `INVALID_PDF` for a cut file (the pdfjs readers,
+  `compare_structure`) still do; making them read such a file is a separate change.
+- `read_images` and `render_page` now open the file once more per call, through the
+  range reader, to read where the cross-reference table and the end of the file are.
+
 ## [0.52.0] - 2026-12-26
 
 Added `SPEC-READER-COMMON-ERRORS-021`. OpenSpec change `compare-structure-after-eof` (#153).

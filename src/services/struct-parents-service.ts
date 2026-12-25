@@ -23,7 +23,13 @@ import type {
   StructParentsOutcome,
   StructParentsReport,
 } from '../types.js';
-import { CATALOG_UNREADABLE_NOTE, lockedOut, openPdf, readCatalog } from './recover-service.js';
+import {
+  CATALOG_UNREADABLE_NOTE,
+  lockedOut,
+  missingTarget,
+  openPdf,
+  readCatalog,
+} from './recover-service.js';
 import { missingRecorder } from './signature-service.js';
 import { STRUCT_TREE_LOCKED_NOTE } from './struct-tree-service.js';
 
@@ -120,6 +126,25 @@ export async function inspectStructParents(filePath: string): Promise<StructPare
   }
 
   const rootRaw = get(catalog, 'StructTreeRoot');
+  // 009: 作り直した相互参照表で、構造木の根の参照先がファイルに無い。「根が無い」とは答えない。
+  const missingRoot = await missingTarget(doc, scope, rootRaw);
+  if (missingRoot !== null) {
+    return unread(
+      null,
+      'The catalog refers to a structure tree root (/StructTreeRoot), but the file has no ' +
+        `readable cross-reference table and object ${missingRoot} that it refers to is not in ` +
+        'the file (the file may be cut short), so the structure tree root could not be read. ' +
+        'This is not a document without a structural parent tree: what it has is unknown.',
+      {
+        status: 'failed',
+        code: 'INVALID_PDF',
+        reason:
+          'The file has no readable cross-reference table (ISO 32000-2 §7.5.4, §7.5.5), and ' +
+          `object ${missingRoot} that the catalog refers to as /StructTreeRoot is not in the file.`,
+        missingObjects: [missingRoot],
+      },
+    );
+  }
   const root = asDict(await resolved(doc, rootRaw));
   if (rootRaw === undefined || root === null) {
     return unread(

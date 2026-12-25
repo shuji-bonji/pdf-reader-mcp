@@ -154,6 +154,51 @@ export function markdownWithAfterEof(
 }
 
 /**
+ * 切れたファイルを読んだことを書く 2 つの項目（SPEC-READER-COMMON-ERRORS-018・020）を、
+ * ファイルを 1 回開いて取る。SPEC-READER-COMMON-ERRORS-022・023 のツールが使う。
+ * 開けないときは、どちらも無し（理由はほかの読みが返す）。
+ */
+export interface FileNotes {
+  crossReference?: CrossReferenceScope;
+  afterEof?: AfterEofScope;
+}
+
+export async function fileNotesOf(filePath: string): Promise<FileNotes> {
+  try {
+    const { scope } = await openPdf(filePath);
+    const crossReference = crossReferenceOf(scope);
+    const afterEof = afterEofOf(scope);
+    return {
+      ...(crossReference ? { crossReference } : {}),
+      ...(afterEof ? { afterEof } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** 結果の `scope` に 2 つの項目を足す。どちらも無ければ、結果をそのまま返す（`scope` も増やさない）。 */
+export function withFileNotes<T extends { scope?: object }>(value: T, notes: FileNotes): T {
+  return withAfterEof(withCrossReference(value, notes.crossReference), notes.afterEof);
+}
+
+/** Markdown の応答に書く行。相互参照表、`%%EOF` の後ろ、の順。どちらも無ければ空。 */
+export function fileNoteLines(notes: FileNotes): string[] {
+  return [
+    ...(notes.crossReference ? [formatCrossReferenceLine(notes.crossReference)] : []),
+    ...(notes.afterEof ? [formatAfterEofLine(notes.afterEof)] : []),
+  ];
+}
+
+/** Markdown の本文の最初の見出しの後ろに行を足す。どちらも無ければ、本文をそのまま返す。 */
+export function markdownWithFileNotes(markdown: string, notes: FileNotes): string {
+  return markdownWithCrossReference(
+    markdownWithAfterEof(markdown, notes.afterEof),
+    notes.crossReference,
+  );
+}
+
+/**
  * `inspect_signatures` の `note` に足す文（SPEC-READER-INSPECT-SIGNATURES-006）。
  * 数は読んだ版から数えたままにし、読んでいない分があることだけを書く。
  */

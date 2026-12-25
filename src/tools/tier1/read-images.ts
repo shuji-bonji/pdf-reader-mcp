@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { MAX_IMAGE_RESPONSE_BYTES } from '../../constants.js';
 import { type ReadImagesInput, ReadImagesSchema } from '../../schemas/tier1.js';
 import { extractImages } from '../../services/pdfjs-service.js';
+import { fileNoteLines, fileNotesOf } from '../../services/recover-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 
 export function registerReadImages(server: McpServer): void {
@@ -27,6 +28,8 @@ Each image is returned as an MCP image content block, so a vision-capable model 
 These are the image XObjects the page draws, not a picture of the page. A page whose content is vector drawing, or whose text is what you want to see, is not covered by this tool.
 
 Response size is bounded: at most ${(MAX_IMAGE_RESPONSE_BYTES / (1024 * 1024)).toFixed(0)} MB of encoded image data per call. Images beyond the budget are named in the text block with the reason and are not returned — nothing is dropped silently. A 200 dpi A4 scan is ~11.6 MB of pixels on its own, so pass \`pages\`, \`maxWidth\` or \`maxHeight\` when working with scans.
+
+Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. This tool has no JSON response: each is one line at the start of the text part.
 
 Returns:
   A text block with the metadata table and any omissions, then one image content block per returned image.
@@ -51,8 +54,12 @@ Examples:
           maxHeight: params.maxHeight,
         });
 
+        // 切れたファイルを読んだことは、文字の部分の最初に書く（SPEC-READER-COMMON-ERRORS-022・023）
+        const noteLines = fileNoteLines(await fileNotesOf(params.filePath));
+        const notes = noteLines.length > 0 ? [...noteLines, ''] : [];
+
         if (result.extractedCount === 0) {
-          const lines: string[] = [];
+          const lines: string[] = [...notes];
           if (result.detectedCount === 0) {
             lines.push('No images found in the specified pages.');
           } else {
@@ -80,6 +87,7 @@ Examples:
         }
 
         const lines: string[] = [
+          ...notes,
           `Returning ${result.extractedCount} image(s), ` +
             `${result.totalEncodedBytes.toLocaleString()} bytes encoded.`,
           '',

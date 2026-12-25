@@ -37,6 +37,11 @@ export interface PdfMetadata {
   metadataConflicts: MetadataConflict[];
   /** Whether the metadata stream was read, is absent, or is there but could not be read. */
   xmpMetadata: { status: 'read' } | { status: 'absent' } | { status: 'unreadable'; reason: string };
+  /**
+   * 切れたファイルを読んだときだけ置く（SPEC-READER-COMMON-ERRORS-022・023）。
+   * 相互参照表を書かれたとおりに読め、最後の `%%EOF` の後ろが空白だけなら、鍵そのものが無い。
+   */
+  scope?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
 }
 
 /** The eight document-level fields of `get_metadata`, in Table 349 order. */
@@ -659,6 +664,11 @@ export interface TablesExtractionResult {
    * the planned column-aware extraction).
    */
   note?: string;
+  /**
+   * 切れたファイルを読んだときだけ置く（SPEC-READER-COMMON-ERRORS-022・023）。
+   * 相互参照表を書かれたとおりに読め、最後の `%%EOF` の後ろが空白だけなら、鍵そのものが無い。
+   */
+  scope?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
 }
 
 /**
@@ -846,10 +856,12 @@ export interface StructureComparison {
    * 最後の `%%EOF` の後ろに空白でないバイトがあるファイルの分だけを置く
    * （SPEC-READER-COMMON-ERRORS-021）。どちらのファイルにも無ければ、`scope` ごと置かない。
    * `afterEof` の 3 つの値は、SPEC-READER-COMMON-ERRORS-020 が同じファイルに書く値と同じ。
+   * 相互参照表を作り直して読んだファイルには `crossReference` を置く（SPEC-READER-COMMON-ERRORS-024。
+   * 値は SPEC-READER-COMMON-ERRORS-018 と同じ）。
    */
   scope?: {
-    file1?: { afterEof: AfterEofScope };
-    file2?: { afterEof: AfterEofScope };
+    file1?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
+    file2?: { crossReference?: CrossReferenceScope; afterEof?: AfterEofScope };
   };
   diffs: StructureDiffEntry[];
   fontComparison: {

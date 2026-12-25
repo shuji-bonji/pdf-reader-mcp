@@ -38,7 +38,14 @@ import { formatAfterEofLine, formatCrossReferenceLine } from './recover-service.
 /** 片方の問いの結末。読めたか、読めなかったか。読めなかったなら理由を名指しする。 */
 export type PartOutcome =
   | { status: 'read' }
-  | { status: 'failed'; code: LawErrorCode; reason: string; hint?: string };
+  | {
+      status: 'failed';
+      code: LawErrorCode;
+      reason: string;
+      hint?: string;
+      /** 参照先がファイルに無くて読めなかったときの、オブジェクト番号（昇順）。 */
+      missingObjects?: number[];
+    };
 
 /**
  * この応答が「どこまで読んだか」。

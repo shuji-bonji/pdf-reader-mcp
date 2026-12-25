@@ -8,7 +8,7 @@ import { ResponseFormat } from '../../constants.js';
 import { type GetPageCountInput, GetPageCountSchema } from '../../schemas/tier1.js';
 import { loadDocument } from '../../services/pdfjs-service.js';
 import { type PartOutcome, toOutcome } from '../../services/reading-scope.js';
-import { lockedOut, openPdf } from '../../services/recover-service.js';
+import { fileNotesOf, lockedOut, openPdf, withFileNotes } from '../../services/recover-service.js';
 import {
   ENCRYPTED_PDF_HINT,
   handleStructuredError,
@@ -91,6 +91,8 @@ Args:
 
 This is a lightweight operation that only reads the PDF header, not the full content.
 
+Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. Both are written in the JSON response only; the default response stays the bare number.
+
 Returns:
   markdown (default) — the page count as a bare number, e.g. "126". This is the number the
   pages arguments of the other tools are checked against.
@@ -124,7 +126,10 @@ Examples:
         if (params.responseFormat !== ResponseFormat.JSON) {
           return { content: [{ type: 'text' as const, text: String(count) }] };
         }
-        const scope = await readPageCountScope(params.filePath);
+        const { scope } = withFileNotes(
+          { scope: await readPageCountScope(params.filePath) },
+          await fileNotesOf(params.filePath),
+        );
         return {
           content: [
             { type: 'text' as const, text: JSON.stringify({ pageCount: count, scope }, null, 2) },

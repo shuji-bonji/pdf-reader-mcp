@@ -126,15 +126,18 @@ describe('27 - 1 回の呼び出しでファイルを読む回数（#61）', () 
    */
   const expected: Array<[string, Record<string, unknown>, number, number]> = [
     ['get_page_count', { filePath: p }, 0, 1],
-    ['read_images', { filePath: p }, 1, 0],
-    ['read_images', { filePath: p, pages: '1' }, 0, 1],
+    // 切れたファイルを読んだことを書くために、recover の読み口を 1 回開く
+    // （SPEC-READER-COMMON-ERRORS-022・023。相互参照表とファイルの末尾の範囲だけを読む）
+    ['read_images', { filePath: p }, 1, 1],
+    ['read_images', { filePath: p, pages: '1' }, 0, 2],
     // 注釈の一覧は pdfjs で、rect はファイルの /Rect を recover の読み口で読む（#107）。
     // pdfjs に渡したバイト列は使えなくなるので、/Rect のために範囲ごとの読み口を 1 回開く
     ['inspect_annotations', { filePath: p }, 1, 1],
     ['inspect_annotations', { filePath: p, pages: '1' }, 0, 2],
     // 描画の部品は、開いたファイルから要る範囲だけを読む（#59 の段階 3）。
     // 読むのは worker なので、ここで数える `read` には現れない（読んだ量は下の節で確かめる）
-    ['render_page', { filePath: p, pages: '1' }, 0, 1],
+    // 2 回目は、切れたファイルを読んだことを書くための recover の読み口（同上）
+    ['render_page', { filePath: p, pages: '1' }, 0, 2],
     // 範囲の 1 回は、ヘッダーの版（§7.5.2）を読むために先頭の数バイトだけを読む分
     ['inspect_structure', { filePath: p }, 0, 2],
     ['inspect_catalog', { filePath: p }, 0, 1],

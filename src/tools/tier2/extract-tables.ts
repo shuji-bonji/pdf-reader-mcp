@@ -9,6 +9,11 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type ExtractTablesInput, ExtractTablesSchema } from '../../schemas/tier2.js';
+import {
+  fileNotesOf,
+  markdownWithFileNotes,
+  withFileNotes,
+} from '../../services/recover-service.js';
 import { extractTables } from '../../services/struct-tree-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatTablesMarkdown } from '../../utils/formatter.js';
@@ -42,6 +47,8 @@ multi-column tables (typical of 新旧対照表 PDFs).
 A Table that continues across a page break is ONE table (ISO 32000-2 §14.8.2.5
 NOTE 2) — \`pages\` is an array, and a table touching the requested page range is
 returned whole. Cell text honours \`/ActualText\` replacements (§14.9.4).
+
+Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. The Markdown response has one line for each.
 
 Returns:
   Markdown — \`# Extracted Tables\` summary block followed by one
@@ -82,12 +89,15 @@ Examples:
       const refused = await refuseIfWholeReadTooLarge(params.filePath);
       if (refused) return refused;
       try {
-        const result = await extractTables(params.filePath, params.pages);
+        const notes = await fileNotesOf(params.filePath);
+        const result = withFileNotes(await extractTables(params.filePath, params.pages), notes);
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(result, { hint: pagesHint('extract_tables'), pageKeyed: true })
-            : truncateMarkdown(formatTablesMarkdown(result), pagesMarkdownHint('extract_tables'))
-                .text;
+            : truncateMarkdown(
+                markdownWithFileNotes(formatTablesMarkdown(result), notes),
+                pagesMarkdownHint('extract_tables'),
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

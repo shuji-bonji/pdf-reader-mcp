@@ -23,7 +23,7 @@ import {
   foldExtractability,
   observeExtractability,
 } from '../../services/text-extractability-service.js';
-import { readXmpDeclarations } from '../../services/xmp-service.js';
+import { MetadataMissingError, readXmpDeclarations } from '../../services/xmp-service.js';
 import type {
   PageExtractability,
   PdfMetadata,
@@ -225,9 +225,18 @@ Examples:
       // first page's preview, so a document whose page 1 happens to carry a
       // title would otherwise report "has text" for 400 scanned pages behind it.
       // #29: the XMP declarations are a 5th reading, through recover rather than pdfjs.
+      let xmpMissing: number[] | undefined;
       const [obs, xmp] = await Promise.all([
         half(() => observeExtractability(params.filePath)),
-        half(() => readXmpDeclarations(params.filePath)),
+        half(async () => {
+          try {
+            return await readXmpDeclarations(params.filePath);
+          } catch (error) {
+            // SPEC-READER-COMMON-ERRORS-025: 欠けたオブジェクト番号を射程に残す
+            if (error instanceof MetadataMissingError) xmpMissing = error.missingObjects;
+            throw error;
+          }
+        }),
       ]);
 
       const scope: SummaryScope = {
@@ -235,7 +244,10 @@ Examples:
         textPreview: previewOutcome,
         imageCount: imagesOutcome,
         extractabilityObservation: obs.outcome,
-        xmpDeclarations: xmp.outcome,
+        xmpDeclarations:
+          xmpMissing && xmp.outcome.status === 'failed'
+            ? { ...xmp.outcome, missingObjects: xmpMissing }
+            : xmp.outcome,
       };
 
       // どれ 1 つ読めなかったときだけ、エラーにする。

@@ -5,10 +5,10 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectSignaturesInput, InspectSignaturesSchema } from '../../schemas/tier2.js';
 import {
-  afterEofOfFile,
-  markdownWithAfterEof,
+  fileNotesOf,
+  markdownWithFileNotes,
   SIGNATURES_AFTER_EOF_NOTE,
-  withAfterEof,
+  withFileNotes,
 } from '../../services/recover-service.js';
 import { analyzeSignatures } from '../../services/signature-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
@@ -38,6 +38,8 @@ Note: This tool inspects signature field structure only. Cryptographic signature
 
   When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason }. objects of 1 or more (N G obj found there) means an incremental update was probably cut short: the counts are those of the revision before it, signature fields in the objects after the marker are not counted, and note says so — a count of 0 is then not "no signature".
 
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, with one line in Markdown: the counts cover only the objects that are in the file.
+
 Examples:
   - Check if a PDF has been digitally signed
   - Inspect signer information and signing dates
@@ -54,20 +56,21 @@ Examples:
       try {
         const counted = await analyzeSignatures(params.filePath);
         // SPEC-READER-COMMON-ERRORS-020: 最後の %%EOF の後ろにバイトがあることを書く
-        const afterEof = await afterEofOfFile(params.filePath);
+        const notes = await fileNotesOf(params.filePath);
+        const afterEof = notes.afterEof;
         // SPEC-READER-INSPECT-SIGNATURES-006: 数は読んだ版のまま、読んでいない分があることを書く
-        const analysis = withAfterEof(
+        const analysis = withFileNotes(
           afterEof && afterEof.objects > 0
             ? { ...counted, note: `${counted.note} ${SIGNATURES_AFTER_EOF_NOTE}`.trim() }
             : counted,
-          afterEof,
+          notes,
         );
 
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? formatJsonWithinLimit(analysis, { hint: noNarrowingHint('inspect_signatures') })
             : truncateMarkdown(
-                markdownWithAfterEof(formatSignaturesMarkdown(analysis), afterEof),
+                markdownWithFileNotes(formatSignaturesMarkdown(analysis), notes),
                 noNarrowingMarkdownHint('inspect_signatures'),
               ).text;
         return { content: [{ type: 'text' as const, text }] };
