@@ -44,11 +44,32 @@ import type {
   OutlinesInfo,
 } from '../types.js';
 import { NamedDestinations } from './named-destinations.js';
-import { lockedOut, openPdf } from './recover-service.js';
+import { crossReferenceOf, lockedOut, missingTarget, openPdf } from './recover-service.js';
 import { readXmpMetadata, XMP_RETURN_LIMIT } from './xmp-service.js';
 
 type Absent = { status: 'absent' };
-type Unreadable = { status: 'unreadable'; reason: string };
+type Unreadable = { status: 'unreadable'; reason: string; missingObjects?: number[] };
+
+/**
+ * 参照先がファイルに無いかを確かめる関数（SPEC-READER-INSPECT-CATALOG-005）。
+ * 相互参照表を作り直して読んだ文書でだけ番号を返し、ほかの文書ではいつも null を返す。
+ */
+type Missing = (value: CosObject | undefined) => Promise<number | null>;
+
+/** 参照先がファイルに無い項目の形。「null と書かれている」とは書かない */
+function missingItem(what: string, numbers: Iterable<number>): Unreadable {
+  const missingObjects = [...new Set(numbers)].sort((a, b) => a - b);
+  return {
+    status: 'unreadable',
+    reason:
+      `${what} could not be read: ` +
+      `${missingObjects.length === 1 ? 'object' : 'objects'} ${missingObjects.join(', ')} ` +
+      `${missingObjects.length === 1 ? 'is' : 'are'} not in the file, whose cross-reference ` +
+      'table was rebuilt (the file may be cut short). This does not say that the document ' +
+      'has no such entry.',
+    missingObjects,
+  };
+}
 
 const ABSENT: Absent = { status: 'absent' };
 
@@ -77,6 +98,8 @@ export async function inspectCatalog(
   const { doc, scope } = await openPdf(filePath);
   const locked = lockedOut(scope);
   const catalog = locked ? null : asDict(await doc.getCatalog().catch(() => null));
+  const crossReference = crossReferenceOf(scope);
+  const missing: Missing = (value) => missingTarget(doc, scope, value);
 
   if (!catalog) {
     const reason = locked
@@ -94,6 +117,7 @@ export async function inspectCatalog(
       additionalActions: unreadable,
       collection: false,
       isEncrypted: scope.encrypted,
+      ...(crossReference ? { scope: { crossReference } } : {}),
       note: locked
         ? LOCKED_OUT_NOTE
         : 'The catalog dictionary could not be read (ISO 32000-2 §7.7.2).',
@@ -106,12 +130,19 @@ export async function inspectCatalog(
 
   const [outlines, optionalContent, namesDict, metadata, openAction, additionalActions] =
     await Promise.all([
-      readOutlines(doc, catalog, dests, options.maxOutlineItems, options.outlineStart ?? 1),
-      readOptionalContent(doc, catalog),
-      lookupDict(doc, catalog, 'Names'),
-      readXmpMetadata(doc, catalog),
-      readOpenAction(doc, catalog, dests),
-      readAdditionalActions(doc, catalog, dests),
+      readOutlines(
+        doc,
+        catalog,
+        dests,
+        options.maxOutlineItems,
+        options.outlineStart ?? 1,
+        missing,
+      ),
+      topLevel(catalog, 'OCProperties', missing, () => readOptionalContent(doc, catalog)),
+      lookupDict(doc, catalog, 'Names', missing),
+      topLevel(catalog, 'Metadata', missing, () => readXmpMetadata(doc, catalog)),
+      topLevel(catalog, 'OpenAction', missing, () => readOpenAction(doc, catalog, dests)),
+      topLevel(catalog, 'AA', missing, () => readAdditionalActions(doc, catalog, dests)),
     ]);
 
   let embeddedFiles: EmbeddedFilesInfo | Absent | Unreadable;
@@ -120,10 +151,10 @@ export async function inspectCatalog(
     embeddedFiles = namesDict;
     names = namesDict;
   } else {
-    embeddedFiles = await readEmbeddedFiles(doc, namesDict.value);
+    embeddedFiles = await readEmbeddedFiles(doc, namesDict.value, missing);
     names = {
-      dests: await countNameTree(doc, namesDict.value, 'Dests'),
-      javaScript: await countNameTree(doc, namesDict.value, 'JavaScript'),
+      dests: await countNameTree(doc, namesDict.value, 'Dests', missing),
+      javaScript: await countNameTree(doc, namesDict.value, 'JavaScript', missing),
     };
   }
 
@@ -140,7 +171,22 @@ export async function inspectCatalog(
     additionalActions,
     collection: catalog.entries.has('Collection'),
     isEncrypted: scope.encrypted,
+    ...(crossReference ? { scope: { crossReference } } : {}),
   };
+}
+
+/**
+ * catalog の `key` が参照で、その参照先がファイルに無いときは、読む関数を呼ばずに
+ * 「読めなかった」を返す（SPEC-READER-INSPECT-CATALOG-005）。それ以外は `read` の結果を返す。
+ */
+async function topLevel<T>(
+  catalog: CosDict,
+  key: string,
+  missing: Missing,
+  read: () => Promise<T>,
+): Promise<T | Unreadable> {
+  const lost = await missing(get(catalog, key));
+  return lost === null ? read() : missingItem(`/${key}`, [lost]);
 }
 
 /**
@@ -166,8 +212,11 @@ async function lookupDict(
   doc: PdfDocument,
   dict: CosDict,
   key: string,
+  missing?: Missing,
 ): Promise<{ value: CosDict } | Absent | Unreadable> {
   if (!dict.entries.has(key)) return ABSENT;
+  const lost = missing ? await missing(get(dict, key)) : null;
+  if (lost !== null) return missingItem(`/${key}`, [lost]);
   const lookup = await tryGet(doc, dict, key);
   if (lookup.unreadable) {
     return { status: 'unreadable', reason: `the /${key} reference could not be resolved` };
@@ -246,9 +295,16 @@ async function readOutlines(
   dests: Destinations,
   maxItems: number,
   start: number,
+  missing: Missing,
 ): Promise<OutlinesInfo | Absent | Unreadable> {
-  const root = await lookupDict(doc, catalog, 'Outlines');
+  const root = await lookupDict(doc, catalog, 'Outlines', missing);
   if ('status' in root) return root;
+  /** `/First`・`/Next` の参照先がファイルに無かった番号。1 つでもあれば、数は全体のものではない */
+  const lostItems = new Set<number>();
+  const note = async (value: CosObject | undefined): Promise<void> => {
+    const lost = await missing(value);
+    if (lost !== null) lostItems.add(lost);
+  };
 
   const items: OutlineItemInfo[] = [];
   let count = 0;
@@ -257,6 +313,7 @@ async function readOutlines(
 
   // 深さ優先・文書順。`/First` で降り、`/Next` で進む。環は `seen` で切る。
   const walk = async (first: CosObject | undefined, depth: number): Promise<void> => {
+    await note(first);
     let current = await tryResolve(doc, first);
     while (current.value && count < MAX_OUTLINE_WALK) {
       const ref = asRef(first);
@@ -275,10 +332,13 @@ async function readOutlines(
       }
       if (node.entries.has('First')) await walk(get(node, 'First'), depth + 1);
       first = get(node, 'Next');
+      await note(first);
       current = await tryResolve(doc, first);
     }
   };
   await walk(get(root.value, 'First'), 1);
+  // 🔴 途中までの数を、しおりの数として返さない（SPEC-READER-INSPECT-CATALOG-005）
+  if (lostItems.size > 0) return missingItem('The outline items (/Outlines)', lostItems);
 
   // truncated = 返した最後の項目より後ろに項目が残っている。start が count より大きいときは false
   const truncated = count > start - 1 + items.length;
@@ -361,9 +421,20 @@ async function collectNameTreeLeaves(
   doc: PdfDocument,
   root: CosDict,
   limit: number,
-): Promise<{ leaves: { key: string; value: CosObject | undefined }[]; unreadable: number }> {
+  missing?: Missing,
+): Promise<{
+  leaves: { key: string; value: CosObject | undefined }[];
+  unreadable: number;
+  /** `/Names`・`/Kids` とその要素の参照先がファイルに無かった番号 */
+  lost: number[];
+}> {
   const leaves: { key: string; value: CosObject | undefined }[] = [];
   let unreadable = 0;
+  const lost = new Set<number>();
+  const note = async (value: CosObject | undefined): Promise<void> => {
+    const number = missing ? await missing(value) : null;
+    if (number !== null) lost.add(number);
+  };
   const seen = new Set<string>();
 
   const visit = async (nodeRef: CosObject | undefined, node: CosDict | null): Promise<void> => {
@@ -374,6 +445,7 @@ async function collectNameTreeLeaves(
       if (seen.has(key)) return;
       seen.add(key);
     }
+    await note(get(node, 'Names'));
     const names = asArray(await resolved(doc, get(node, 'Names')));
     if (names) {
       for (let i = 0; i + 1 < names.items.length && leaves.length < limit; i += 2) {
@@ -385,8 +457,10 @@ async function collectNameTreeLeaves(
         leaves.push({ key, value: names.items[i + 1] });
       }
     }
+    await note(get(node, 'Kids'));
     const kids = asArray(await resolved(doc, get(node, 'Kids')));
     for (const kid of kids?.items ?? []) {
+      await note(kid);
       const lookup = await tryResolve(doc, kid);
       if (lookup.unreadable) {
         unreadable++;
@@ -396,17 +470,25 @@ async function collectNameTreeLeaves(
     }
   };
   await visit(undefined, root);
-  return { leaves, unreadable };
+  return { leaves, unreadable, lost: [...lost] };
 }
 
 async function readEmbeddedFiles(
   doc: PdfDocument,
   names: CosDict,
+  missing: Missing,
 ): Promise<EmbeddedFilesInfo | Absent | Unreadable> {
-  const tree = await lookupDict(doc, names, 'EmbeddedFiles');
+  const tree = await lookupDict(doc, names, 'EmbeddedFiles', missing);
   if ('status' in tree) return tree;
 
-  const { leaves, unreadable } = await collectNameTreeLeaves(doc, tree.value, MAX_EMBEDDED_FILES);
+  const { leaves, unreadable, lost } = await collectNameTreeLeaves(
+    doc,
+    tree.value,
+    MAX_EMBEDDED_FILES,
+    missing,
+  );
+  // 🔴 木の途中が無いときは、添付の数を言わない（SPEC-READER-INSPECT-CATALOG-005）
+  if (lost.length > 0) return missingItem('The embedded files name tree', lost);
   const files: EmbeddedFileInfo[] = [];
   let unreadableSpecs = unreadable;
 
@@ -456,11 +538,13 @@ async function countNameTree(
   doc: PdfDocument,
   names: CosDict,
   key: string,
+  missing: Missing,
 ): Promise<number | null> {
-  const tree = await lookupDict(doc, names, key);
+  const tree = await lookupDict(doc, names, key, missing);
   if ('status' in tree) return tree.status === 'absent' ? 0 : null;
-  const { leaves } = await collectNameTreeLeaves(doc, tree.value, MAX_OUTLINE_WALK);
-  return leaves.length;
+  const { leaves, lost } = await collectNameTreeLeaves(doc, tree.value, MAX_OUTLINE_WALK, missing);
+  // 木の途中が無いときは、途中までの数を返さない（SPEC-READER-INSPECT-CATALOG-005）
+  return lost.length > 0 ? null : leaves.length;
 }
 
 // ─── /OpenAction and /AA (§7.7.2, §12.6) ─────────────────────────────────────

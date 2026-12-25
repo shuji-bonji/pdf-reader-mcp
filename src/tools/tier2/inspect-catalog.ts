@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type InspectCatalogInput, InspectCatalogSchema } from '../../schemas/tier2.js';
 import { applyXmpPolicy, inspectCatalog } from '../../services/catalog-service.js';
+import { markdownWithCrossReference } from '../../services/recover-service.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatCatalogMarkdown } from '../../utils/formatter.js';
 import {
@@ -43,6 +44,7 @@ Returns, per entry:
 Each entry distinguishes { status: "absent" } (the catalog has no such key — an observed fact) from { status: "unreadable", reason } (the key is there but its value could not be reached). An encrypted document whose key cannot be derived reports every entry as unreadable, never as absent.
 
 This tool reports what is written. A pdfuaid:part declaration is a claim about the structure tree, not a verdict on it (that is pdf-verify-mcp validate_conformance); tdm:reservation is the rights holder's statement, and whether to honour it is the caller's decision; an action with /JS is reported, not judged.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. An entry whose target object is not in such a file is { status: "unreadable", reason, missingObjects }, and names.dests / names.javaScript are null rather than 0.
 
 Examples:
   - Use the bookmarks as a table of contents: take an item's page, then pass it as pages to read_text, extract_structured_text or render_page to read only that chapter
@@ -72,7 +74,13 @@ Examples:
                 hint: catalogHint(params.outlineStart),
                 adjust: outlinesCutToo,
               })
-            : truncateMarkdown(formatCatalogMarkdown(output), CATALOG_MARKDOWN_HINT).text;
+            : truncateMarkdown(
+                markdownWithCrossReference(
+                  formatCatalogMarkdown(output),
+                  output.scope?.crossReference,
+                ),
+                CATALOG_MARKDOWN_HINT,
+              ).text;
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const err = handleStructuredError(error);

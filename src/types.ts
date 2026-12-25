@@ -303,6 +303,8 @@ export interface ObjectStats {
 
 /** inspect_structure output */
 export interface StructureAnalysis {
+  /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
+  scope?: { crossReference: CrossReferenceScope };
   catalog: CatalogEntry[];
   pageTree: PageTreeInfo;
   objectStats: ObjectStats;
@@ -551,7 +553,27 @@ export interface FontInfo {
 }
 
 /** inspect_fonts output */
+/**
+ * 相互参照表を作り直して読んだこと（SPEC-READER-COMMON-ERRORS-018）。
+ * 書かれたとおりに読めたファイルでは、この項目を置かない。
+ */
+export interface CrossReferenceScope {
+  status: 'rebuilt';
+  /** 相互参照表を読めなかった理由の文 */
+  reason: string;
+}
+
+/** 参照先がファイルに無くて読めなかったこと（SPEC-READER-INSPECT-FONTS-002） */
+export interface MissingObjectsFailure {
+  status: 'failed';
+  code: 'INVALID_PDF';
+  reason: string;
+  missingObjects: number[];
+}
+
 export interface FontsAnalysis {
+  /** 作り直した相互参照表で読んだときだけ置く（COMMON-ERRORS-018・INSPECT-FONTS-002） */
+  scope?: { crossReference: CrossReferenceScope; fonts?: MissingObjectsFailure };
   /** 🔴 `null` は 0 ではない。ページの木を辿れず、数えられなかった（SPEC-READER-INSPECT-FONTS-001） */
   fonts: FontInfo[] | null;
   totalFontCount: number | null;
@@ -868,6 +890,8 @@ export interface ObjectLocationResult {
   objects: LocatedObject[];
   isEncrypted: boolean;
   notes: string[];
+  /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
+  scope?: { crossReference: CrossReferenceScope };
 }
 
 // ─── XMP metadata (ISO 32000-2 §14.3.2) — shared by inspect_catalog and summarize ───
@@ -1028,31 +1052,42 @@ export interface ActionInfo {
 }
 
 export interface CatalogInventory {
+  /** 作り直した相互参照表で読んだときだけ置く（SPEC-READER-COMMON-ERRORS-018） */
+  scope?: { crossReference: CrossReferenceScope };
   /**
    * `absent` = the catalog has no such key (an observed fact). `unreadable` = the key is
    * there but its value could not be resolved; nothing below it is known.
    */
-  outlines: OutlinesInfo | { status: 'absent' } | { status: 'unreadable'; reason: string };
+  outlines:
+    | OutlinesInfo
+    | { status: 'absent' }
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   optionalContent:
     | OptionalContentInfo
     | { status: 'absent' }
-    | { status: 'unreadable'; reason: string };
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   embeddedFiles:
     | EmbeddedFilesInfo
     | { status: 'absent' }
-    | { status: 'unreadable'; reason: string };
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   /** Associated files at document level (`/AF`, PDF 2.0 §14.13). */
   associatedFiles: number | null;
-  names: NameTreesInfo | { status: 'absent' } | { status: 'unreadable'; reason: string };
+  names:
+    | NameTreesInfo
+    | { status: 'absent' }
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   /** `/Metadata`. `absent` when the catalog has no such key. */
   metadata: XmpMetadataInfo | { status: 'absent' };
   /** `/OpenAction` — what happens when the document is opened (§7.7.2). */
-  openAction: ActionInfo | { status: 'absent' } | { status: 'unreadable'; reason: string };
+  openAction:
+    | ActionInfo
+    | { status: 'absent' }
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   /** `/AA` — document-level trigger events (§12.6.3, Table 200: WC, WS, DS, WP, DP). */
   additionalActions:
     | Record<string, ActionInfo>
     | { status: 'absent' }
-    | { status: 'unreadable'; reason: string };
+    | { status: 'unreadable'; reason: string; missingObjects?: number[] };
   /** `/Collection` — the document is a portfolio (§12.3.5). */
   collection: boolean;
   isEncrypted: boolean;

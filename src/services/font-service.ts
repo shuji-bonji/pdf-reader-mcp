@@ -16,9 +16,9 @@
  */
 
 import { asArray, asDict, get, has, nameOf, resolved } from '@normativepdf/recover';
-import { type CosDict, inheritedAttribute, type PdfDocument, readPageTree } from 'normativepdf';
-import type { FontInfo } from '../types.js';
-import { lockedOut, openPdf } from './recover-service.js';
+import { type CosDict, type CosObject, inheritedAttribute, readPageTree } from 'normativepdf';
+import type { CrossReferenceScope, FontInfo } from '../types.js';
+import { crossReferenceOf, lockedOut, missingTarget, openPdf } from './recover-service.js';
 
 /** Font analysis result including font map and total pages scanned */
 export interface FontAnalysisResult {
@@ -29,6 +29,13 @@ export interface FontAnalysisResult {
    * （SPEC-READER-INSPECT-FONTS-001）。`inspect_fonts` は数を `null` にする。
    */
   walked: boolean;
+  /** 相互参照表を作り直して読んだ（SPEC-READER-COMMON-ERRORS-018）。作り直していなければ無い */
+  crossReference?: CrossReferenceScope;
+  /**
+   * 作り直した相互参照表で読んだときに、辿った参照のうち参照先がファイルに無かった番号（昇順）。
+   * 1 つでもあれば、一覧と数は全体のものではない（SPEC-READER-INSPECT-FONTS-002）。
+   */
+  missingObjects?: number[];
   /**
    * Optional human-readable note describing partial / fallback results.
    * Set when the page tree could not be enumerated.
@@ -45,6 +52,14 @@ export interface FontAnalysisResult {
 export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult> {
   const { doc, scope } = await openPdf(filePath);
   const fontMap = new Map<string, FontInfo>();
+  const crossReference = crossReferenceOf(scope);
+  const missing = new Set<number>();
+  /** 辿る参照の参照先がファイルに無ければ記録する（表を作り直したときだけ） */
+  const follow = async (value: CosObject | undefined): Promise<CosObject | null> => {
+    const lost = await missingTarget(doc, scope, value);
+    if (lost !== null) missing.add(lost);
+    return resolved(doc, value);
+  };
 
   // 🔴 鍵が導けないと間接オブジェクトを 1 つも読めない（ADR-0008）。
   // 「フォントが 0 個」と「フォントを見に行けなかった」を同じ 0 で言わない。
@@ -68,6 +83,7 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
       fontMap,
       pagesScanned: 0,
       walked: false,
+      ...(crossReference ? { crossReference } : {}),
       note:
         'The page tree could not be walked from the catalogue (ISO 32000-2 §7.7.3); ' +
         'fonts could not be analyzed.',
@@ -77,12 +93,12 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
   for (const page of pages) {
     const pageNum = page.index + 1;
     // `/Resources` は継承する（Table 31・§7.7.3.4）。
-    const resources = asDict(await resolved(doc, inheritedAttribute(page, 'Resources')));
-    const fontDict = asDict(await resolved(doc, get(resources, 'Font')));
+    const resources = asDict(await follow(inheritedAttribute(page, 'Resources')));
+    const fontDict = asDict(await follow(get(resources, 'Font')));
     if (!fontDict) continue;
 
     for (const [fontKey, value] of fontDict.entries) {
-      const actualFont = asDict(await resolved(doc, value));
+      const actualFont = asDict(await follow(value));
       if (!actualFont) continue;
 
       const subtype = nameOf(await resolved(doc, get(actualFont, 'Subtype'))) ?? 'Unknown';
@@ -101,8 +117,8 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
       // describes DescendantFonts as "a one-element array", so element 0 is the
       // only descendant to inspect.
       const descriptorHost =
-        subtype === 'Type0' ? await resolveDescendantFont(doc, actualFont) : actualFont;
-      const isEmbedded = descriptorHost ? await hasEmbeddedFontFile(doc, descriptorHost) : false;
+        subtype === 'Type0' ? await resolveDescendantFont(follow, actualFont) : actualFont;
+      const isEmbedded = descriptorHost ? await hasEmbeddedFontFile(follow, descriptorHost) : false;
 
       // Check if subset (name starts with 6 uppercase + '+')
       const isSubset = /^[A-Z]{6}\+/.test(baseFontName);
@@ -123,8 +139,17 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
     }
   }
 
-  return { fontMap, pagesScanned: pages.length, walked: true };
+  return {
+    fontMap,
+    pagesScanned: pages.length,
+    walked: true,
+    ...(crossReference ? { crossReference } : {}),
+    ...(missing.size > 0 ? { missingObjects: [...missing].sort((a, b) => a - b) } : {}),
+  };
 }
+
+/** 参照を辿る関数。参照先がファイルに無いことを記録する（`analyzeFonts` の `follow`） */
+type Follow = (value: CosObject | undefined) => Promise<CosObject | null>;
 
 /**
  * Resolve the CIDFont dictionary of a Type 0 (composite) font.
@@ -138,13 +163,10 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
  * the caller reports as not embedded — the descriptor is unreachable, so
  * embedding cannot be asserted.
  */
-async function resolveDescendantFont(
-  doc: PdfDocument,
-  type0Font: CosDict,
-): Promise<CosDict | null> {
-  const descendants = asArray(await resolved(doc, get(type0Font, 'DescendantFonts')));
+async function resolveDescendantFont(follow: Follow, type0Font: CosDict): Promise<CosDict | null> {
+  const descendants = asArray(await follow(get(type0Font, 'DescendantFonts')));
   if (!descendants || descendants.items.length === 0) return null;
-  return asDict(await resolved(doc, descendants.items[0]));
+  return asDict(await follow(descendants.items[0]));
 }
 
 /**
@@ -152,9 +174,13 @@ async function resolveDescendantFont(
  * program. ISO 32000-2 §9.8.2 Table 121: FontFile (Type 1), FontFile2
  * (TrueType), FontFile3 (Type 1C / CIDFontType0C / OpenType).
  */
-async function hasEmbeddedFontFile(doc: PdfDocument, fontDict: CosDict): Promise<boolean> {
-  const descriptor = asDict(await resolved(doc, get(fontDict, 'FontDescriptor')));
+async function hasEmbeddedFontFile(follow: Follow, fontDict: CosDict): Promise<boolean> {
+  const descriptor = asDict(await follow(get(fontDict, 'FontDescriptor')));
   if (!descriptor) return false;
+  // フォントプログラムの参照先も確かめる（切れたファイルでは鍵だけが残る）
+  for (const key of ['FontFile', 'FontFile2', 'FontFile3']) {
+    if (has(descriptor, key)) await follow(get(descriptor, key));
+  }
   return (
     has(descriptor, 'FontFile') || has(descriptor, 'FontFile2') || has(descriptor, 'FontFile3')
   );

@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Added `SPEC-READER-COMMON-ERRORS-018` and `019`, `SPEC-READER-INSPECT-FONTS-002` and
+`SPEC-READER-INSPECT-CATALOG-005`. OpenSpec change `rebuilt-table-reads` (#148).
+
+### Added
+
+- **Seven tools say when they read a rebuilt cross-reference table** (`inspect_structure`,
+  `inspect_catalog`, `inspect_fonts`, `locate_objects`, `read_text`, `search_text`, `summarize`).
+  When the table in the file could not be read (for example the file is cut short and has no
+  `startxref`) and was rebuilt from the objects found in the file, the JSON response carries
+  `scope.crossReference: { status: "rebuilt", reason }` and the Markdown response one line.
+  `reason` is why the table could not be read. The result covers only the objects that are in the
+  file: `inspect_structure`'s `objectStats`, for example, counts those. A file read as written
+  gets no such item, and its responses are unchanged.
+
+### Fixed
+
+- **`inspect_fonts` no longer skips fonts whose dictionary is not in a cut file.** On a 4-page
+  file with 2 fonts cut at 30% and 60%, it answered `totalFontCount: 1` with no sign that a font
+  was left out. When the table was rebuilt and an object reached from the font resources
+  (`/Resources`, `/Font` and each font, `/DescendantFonts`, `/FontDescriptor`, `/FontFile*`) is
+  not in the file, `fonts`, `totalFontCount`, `embeddedCount` and `subsetCount` are now `null`,
+  and `scope.fonts` is `{ status: "failed", code: "INVALID_PDF", reason, missingObjects }`.
+- **`inspect_catalog` no longer says that a missing object "is null".** For `/Outlines` pointing
+  to an object after the cut, the reason was "/Outlines is null, not a dictionary". An entry
+  whose target is not in a rebuilt file is now `{ status: "unreadable", reason, missingObjects }`
+  (`outlines`, `optionalContent`, `embeddedFiles`, `names`, `metadata`, `openAction`,
+  `additionalActions`). When an outline item or a name tree node is missing, the count read up
+  to that point is not returned: `outlines` and `embeddedFiles` become `unreadable`, and
+  `names.dests` / `names.javaScript` become `null`.
+- **`locate_objects` no longer says "freed by a later revision" for an object after the cut.**
+  In a rebuilt file, a number that is not found is reported with `found: false` and a reason
+  that says the file may be cut short.
+
+What is still not reported: a file whose last incremental update is cut short while an earlier
+`startxref` and `%%EOF` are intact is read as its earlier revision, and nothing marks it (#151).
+A file read through an older `startxref` (the table was not rebuilt) gets no
+`scope.crossReference`. The six tools fixed up to 0.49.0 (`inspect_form`, `inspect_signatures`,
+`inspect_struct_parents`, `inspect_tags`, `extract_tables`, `extract_structured_text`) report
+missing objects but do not carry `scope.crossReference`.
+
 ## [0.49.0] - 2026-12-25
 
 Removed `SPEC-READER-RESPONSE-LIMIT-001` (replaced by `009`); modified `005` and

@@ -1,11 +1,13 @@
 /**
  * read_text - Text extraction with Y-coordinate-based reading order.
  */
+
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type ReadTextInput, ReadTextSchema } from '../../schemas/tier1.js';
 import { extractTextWithScope } from '../../services/pdfjs-service.js';
 import { bothFailedError, bothHalves, formatReadingScope } from '../../services/reading-scope.js';
+import { crossReferenceOfFile } from '../../services/recover-service.js';
 import {
   byPage,
   observeExtractability,
@@ -51,6 +53,7 @@ For Japanese form-style PDFs (帳票・様式) where U+3000 fullwidth spaces are
 
 Returns:
   \`{ scope, pages }\`. \`scope.actualText.method\` says how structure-element /ActualText was looked up: \`parentTree\` (only the pages asked for), \`fullWalk\` (whole structure tree; \`reason\` says why when \`pages\` was given) or \`none\`. \`pages\` is the extracted text organized by page number, preceded by the extractability tally. With \`splitColumns >= 2\`, columns are separated by a blank line so a downstream LLM can tell them apart.
+  When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written.
 
 Examples:
   - Extract all text: { filePath: "/path/to/doc.pdf" }
@@ -104,6 +107,9 @@ Examples:
       const observed = byPage(observations);
       // SPEC-READER-ACTUAL-TEXT-004: /ActualText の表をどう作ったか
       if (extraction.ok) scope.actualText = extraction.value.actualText;
+      // SPEC-READER-COMMON-ERRORS-018: 相互参照表を作り直して読んだことを書く
+      const crossReference = await crossReferenceOfFile(params.filePath);
+      if (crossReference) scope.crossReference = crossReference;
       const pages: PageText[] = extraction.ok
         ? extraction.value.pages.map((page) => ({
             ...page,
