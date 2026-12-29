@@ -81,6 +81,8 @@ describe('23 - get_page_count scope', () => {
       declaredCount: plain,
       pagesReached: plain,
       pageTree: { status: 'read' },
+      // SPEC-READER-GET-PAGE-COUNT-003: pdf.js が開けたときは "pdfjs"
+      pageCountSource: 'pdfjs',
     });
   });
 

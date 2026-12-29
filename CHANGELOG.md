@@ -17,6 +17,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types are reliable" and "no indirect object could be read" (#156). The first is now written only
   when the key was derived.
 
+- `inspect_signatures` returned `totalFields: 0`, `signedCount: 0`, `unsignedCount: 0` and
+  `fields: []` for a file whose key cannot be derived, and for a file whose catalog cannot be read
+  (#156). The four are now `null` in both cases: the fields were not looked for, which is not the
+  same as "there are none". A file with no `/AcroForm` still returns `0` and `[]`.
+- The messages that cite the clause for deriving the key said ISO 32000-2 §7.6.4.3.2. That
+  subclause covers revision 4 and earlier only; revision 6 is §7.6.4.3.3. They now cite §7.6.4.3
+  (13 places).
+
+### Added
+
+- `search_text` (JSON): when the result was cut at `maxResults`, `hint` says how to get the rest
+  (#156). The Markdown response already said so.
+- `get_page_count` and `get_metadata` answer for a file that pdf.js cannot open when the catalog
+  can still be read without it (#155). Until now both refused with `INVALID_PDF`.
+  `get_page_count` walks the page tree and returns the number of leaves reached, with
+  `scope.pageCountSource: "page-tree"` (`"pdfjs"` when pdf.js opened the file); `pageCount` is
+  `null` when the tree cannot be walked to the end. `get_metadata` reads the document information
+  dictionary, the catalog and the XMP stream directly, sets `scope.documentOpen` to
+  `{ status: "failed", code, reason }`, and returns `isLinearized` and `hasSignatures` as `null`.
+  Still refused: a file whose catalog cannot be read, and `read_images`, `inspect_annotations`,
+  `extract_tables` and `compare_structure` on a file pdf.js cannot open.
+
 ### Changed
 
 - README (English and Japanese): the section "A file cut short is not reported as empty" read as

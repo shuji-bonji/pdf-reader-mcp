@@ -213,14 +213,23 @@ read, and the counts that depended on the missing objects are `null`, not `0`:
 
 The table above is about the tools that read the file with the rebuilt table. A tool that needs
 pdf.js to open the file does not read a file that pdf.js cannot open, even when the catalog was
-reached (#155). `get_page_count`, `get_metadata`, `read_images`, `inspect_annotations`,
-`extract_tables` and `compare_structure` can refuse such a file with `INVALID_PDF`, and
-`detail.cause` then carries the pdf.js message (for example `Invalid Root reference.`).
-`read_text`, `search_text`, `summarize` and `extract_structured_text` return a success response
-whose `scope.textExtraction` is `failed`. This was seen with files cut at 60% and at 99%, and with a
-complete file whose last `startxref` value is wrong. The exact condition under which pdf.js gives up
-has not been pinned down. `inspect_structure` on the same file tells whether the catalog was reached
-and how many pages the page tree has.
+reached (#155). `read_images`, `inspect_annotations`, `extract_tables` and `compare_structure` can
+refuse such a file with `INVALID_PDF`, and `detail.cause` then carries the pdf.js message (for
+example `Invalid Root reference.`). `read_text`, `search_text`, `summarize` and
+`extract_structured_text` return a success response whose `scope.textExtraction` is `failed`.
+
+`get_page_count` and `get_metadata` no longer refuse such a file when the catalog can be read
+without pdf.js. `get_page_count` walks the page tree and returns the number of leaves it reached,
+with `scope.pageCountSource: "page-tree"` (`"pdfjs"` otherwise); when the tree cannot be walked to
+the end, `pageCount` is `null`. `get_metadata` reads the document information dictionary, the
+catalog and the XMP stream directly, sets `scope.documentOpen` to `{ status: "failed", code,
+reason }`, and returns `isLinearized` and `hasSignatures` as `null` because it did not read them.
+
+pdf.js was seen to give up on files whose catalog is inside an object stream and whose last
+`startxref` cannot be used (the value is wrong, or the end of the file is cut off). A file with a
+classic cross-reference table and the same damage was opened by pdf.js. Other conditions may exist.
+`inspect_structure` on the same file tells whether the catalog was reached and how many pages the
+page tree has.
 
 Since 0.50.0, `inspect_structure`, `inspect_catalog`, `inspect_fonts`, `locate_objects`,
 `read_text`, `search_text` and `summarize` say when they read a rebuilt table:

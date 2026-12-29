@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { McpServer } from '@modelcontextprotocol/server';
+import { PDFDocument, PDFRef } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerAllTools } from '../../src/tools/index.js';
 import { HALVES_SPECIMENS } from './halves-specimens.js';
@@ -71,6 +72,9 @@ const files = {
   unreadable: '',
   locked: '',
   threeHits: '',
+  startxrefZero: '',
+  startxrefZeroNoPages: '',
+  cutEarly: '',
 };
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 
@@ -118,6 +122,38 @@ beforeAll(async () => {
     ),
   );
   // 読み取り権限の無いファイル
+  // 最後の startxref が 0（§7.5.5）で、カタログがオブジェクトストリームの中にある。
+  // pdf.js は開けず（Invalid Root reference）、recover は相互参照ストリームを探して読める（#155）
+  const zeroStartxref = (bytes: Uint8Array): Buffer => {
+    const text = Buffer.from(bytes).toString('latin1');
+    const at = text.lastIndexOf('startxref');
+    return Buffer.from(text.slice(0, at) + text.slice(at).replace(/\d+/, '0'), 'latin1');
+  };
+  const onePage = await PDFDocument.create();
+  onePage.addPage([612, 792]);
+  onePage.setTitle('Cut contract');
+  files.startxrefZero = put('startxref-zero.pdf', zeroStartxref(await onePage.save()));
+  // 同じ壊れ方で、ページの木の子の 1 つが無いオブジェクトを指す（最後までたどれない）
+  const lostKid = await PDFDocument.create();
+  lostKid.addPage([612, 792]);
+  lostKid.setTitle('Cut contract');
+  lostKid.catalog.Pages().Kids().push(PDFRef.of(9999));
+  files.startxrefZeroNoPages = put(
+    'startxref-zero-no-pages.pdf',
+    zeroStartxref(await lostKid.save()),
+  );
+  // 先頭 3 分の 1 だけ。カタログの辞書を含まない
+  const whole = pdf(
+    [
+      [3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>'],
+      [4, `<< /Title (${'x'.repeat(400)}) >>`],
+      [2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
+      [1, '<< /Type /Catalog /Pages 2 0 R >>'],
+    ],
+    '<< /Size 5 /Root 1 0 R /Info 4 0 R >>',
+  );
+  files.cutEarly = put('cut-early.pdf', whole.subarray(0, Math.floor(whole.length / 3)));
+
   files.unreadable = join(dir, 'no-permission.pdf');
   writeFileSync(files.unreadable, Buffer.from('%PDF-1.7\n'));
   chmodSync(files.unreadable, 0o000);
@@ -276,5 +312,97 @@ describe('SPEC-READER-RESPONSE-LIMIT-010 search_text は maxResults で切った
     });
     expect(body.truncated).toBe(false);
     expect(body.hint).toBeUndefined();
+  });
+});
+
+describe('SPEC-READER-GET-PAGE-COUNT-003 pdf.js が開けないファイルは、ページの木をたどった数を返す', () => {
+  it('SPEC-READER-GET-PAGE-COUNT-003 pdf.js が開けず、ページの木はたどれる', async () => {
+    const { isError, body } = await call('get_page_count', {
+      filePath: files.startxrefZero,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(false);
+    expect(body.pageCount).toBe(1);
+    expect(body.scope.pageCountSource).toBe('page-tree');
+    expect(body.scope.pagesReached).toBe(1);
+  });
+
+  it('SPEC-READER-GET-PAGE-COUNT-003 既定の応答は数値だけ', async () => {
+    const { isError, text } = await call('get_page_count', { filePath: files.startxrefZero });
+    expect(isError).toBe(false);
+    expect(text).toBe('1');
+  });
+
+  it('SPEC-READER-GET-PAGE-COUNT-003 ページの木を最後までたどれないときは null', async () => {
+    const { isError, body } = await call('get_page_count', {
+      filePath: files.startxrefZeroNoPages,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(false);
+    expect(body.pageCount).toBeNull();
+    expect(body.scope.pageCountSource).toBe('page-tree');
+  });
+
+  it('SPEC-READER-GET-PAGE-COUNT-003 pdf.js が開けるファイルは今までどおり', async () => {
+    const { body } = await call('get_page_count', {
+      filePath: files.rootOk,
+      responseFormat: 'json',
+    });
+    expect(body.pageCount).toBe(1);
+    expect(body.scope.pageCountSource).toBe('pdfjs');
+  });
+
+  it('SPEC-READER-GET-PAGE-COUNT-003 カタログを読めないファイルは INVALID_PDF', async () => {
+    const { isError, body } = await call('get_page_count', {
+      filePath: files.cutEarly,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(true);
+    expect(body.code).toBe('INVALID_PDF');
+  });
+});
+
+describe('SPEC-READER-GET-METADATA-004 pdf.js が開けないファイルは、読めた項目を返し、読んでいない項目を null にする', () => {
+  it('SPEC-READER-GET-METADATA-004 pdf.js が開けず、カタログと文書情報辞書は読める', async () => {
+    const { isError, body } = await call('get_metadata', {
+      filePath: files.startxrefZero,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(false);
+    expect(body.title).toBe('Cut contract');
+    expect(body.pageCount).toBe(1);
+    expect(body.pdfVersion).toBe('1.7');
+    expect(body.hasSignatures).toBeNull();
+    expect(body.isLinearized).toBeNull();
+    expect(body.scope.documentOpen.status).toBe('failed');
+    expect(body.scope.documentOpen.code).toBe('INVALID_PDF');
+  });
+
+  it('SPEC-READER-GET-METADATA-004 Markdown は、読んでいない項目を「いいえ」と書かない', async () => {
+    const { isError, text } = await call('get_metadata', { filePath: files.startxrefZero });
+    expect(isError).toBe(false);
+    expect(text).toContain('Cut contract');
+    expect(text).toContain('pdf.js could not open this file');
+    expect(text).not.toMatch(/Has Signatures\W+(No|false)/);
+    expect(text).not.toMatch(/Linearized\W+(No|false)/);
+  });
+
+  it('SPEC-READER-GET-METADATA-004 pdf.js が開けるファイルは今までどおり', async () => {
+    const { body } = await call('get_metadata', {
+      filePath: files.rootOk,
+      responseFormat: 'json',
+    });
+    expect(typeof body.hasSignatures).toBe('boolean');
+    expect(typeof body.isLinearized).toBe('boolean');
+    expect(body.scope?.documentOpen).toBeUndefined();
+  });
+
+  it('SPEC-READER-GET-METADATA-004 カタログを読めないファイルは INVALID_PDF', async () => {
+    const { isError, body } = await call('get_metadata', {
+      filePath: files.cutEarly,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(true);
+    expect(body.code).toBe('INVALID_PDF');
   });
 });

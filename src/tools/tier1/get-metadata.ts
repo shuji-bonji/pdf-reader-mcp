@@ -4,12 +4,18 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ResponseFormat } from '../../constants.js';
 import { type GetMetadataInput, GetMetadataSchema } from '../../schemas/tier1.js';
+import {
+  getMetadataWithoutPdfjs,
+  type MetadataWithoutPdfjs,
+} from '../../services/metadata-without-pdfjs.js';
 import { getMetadata } from '../../services/pdfjs-service.js';
+import { toOutcome } from '../../services/reading-scope.js';
 import {
   fileNotesOf,
   markdownWithFileNotes,
   withFileNotes,
 } from '../../services/recover-service.js';
+import type { PdfMetadata } from '../../types.js';
 import { handleStructuredError } from '../../utils/error-handler.js';
 import { formatMetadataMarkdown } from '../../utils/formatter.js';
 
@@ -25,6 +31,8 @@ Args:
   - responseFormat ('markdown' | 'json'): Output format (default: 'markdown')
 
 Cut or damaged files: when the cross-reference table could not be read and was rebuilt from the objects found in the file, scope.crossReference is { status: "rebuilt", reason }, and the result covers only the objects that are in the file. When non-white-space bytes follow the last %EOF marker, scope.afterEof is { bytes, objects, reason }; objects of 1 or more means an incremental update was probably cut short, and the result is the revision before it. Neither item is present for a file that was read as written. The Markdown response has one line for each.
+
+When pdf.js cannot open the file but the catalog can still be read without it, the fields are read from the document information dictionary, the catalog and the XMP stream directly, and scope.documentOpen is { status: "failed", code, reason }. isLinearized and hasSignatures are then null (not read — not "false"), and pageCount is null when the page tree could not be walked to the end. When the catalog cannot be read, the error is INVALID_PDF as before.
 
 Returns:
   Metadata including: title, author, subject, keywords, creator, producer, creation/modification dates, page count, PDF version, linearized/encrypted/tagged/signature flags, file size.
@@ -47,12 +55,31 @@ Examples:
     async (params: GetMetadataInput) => {
       try {
         const notes = await fileNotesOf(params.filePath);
-        const metadata = withFileNotes(await getMetadata(params.filePath), notes);
+        let read: PdfMetadata | MetadataWithoutPdfjs;
+        let openFailure: string | null = null;
+        try {
+          read = await getMetadata(params.filePath);
+        } catch (error) {
+          // SPEC-READER-GET-METADATA-004: pdf.js が開けなくても、カタログを読めれば読めた項目を返す
+          const structured = handleStructuredError(error);
+          if (structured.code !== 'INVALID_PDF') throw error;
+          const fallback = await getMetadataWithoutPdfjs(params.filePath, toOutcome(error));
+          if (fallback === null) throw error;
+          read = fallback;
+          openFailure = fallback.scope.documentOpen.reason;
+        }
+        const metadata = withFileNotes(read, notes);
 
         const text =
           params.responseFormat === ResponseFormat.JSON
             ? JSON.stringify(metadata, null, 2)
-            : markdownWithFileNotes(formatMetadataMarkdown(metadata), notes);
+            : markdownWithFileNotes(
+                formatMetadataMarkdown(metadata as PdfMetadata) +
+                  (openFailure !== null
+                    ? `\n\n> pdf.js could not open this file (${openFailure}). The values above were read from the rebuilt cross-reference table. Linearized and Has Signatures were not read, and Page Count is omitted when the page tree could not be walked to the end.`
+                    : ''),
+                notes,
+              );
 
         return {
           content: [{ type: 'text' as const, text }],
