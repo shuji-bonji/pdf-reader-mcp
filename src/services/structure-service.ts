@@ -50,7 +50,7 @@ import { crossReferenceOf, lockedOut, openPdf } from './recover-service.js';
  */
 const LOCKED_OUT_NOTE =
   'The document is encrypted and the key could not be derived from the empty user password ' +
-  '(ISO 32000-2 §7.6.4.3.2), so not one indirect object could be read. The counts below are ' +
+  '(ISO 32000-2 §7.6.4.3), so not one indirect object could be read. The counts below are ' +
   'what could be seen without the key, not what the file contains.';
 
 /** 目録から取る `mediaBoxSamples` の上限。先頭から数ページ見れば形は分かる。 */

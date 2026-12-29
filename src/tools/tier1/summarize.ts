@@ -56,7 +56,7 @@ export function suggestNext(
 
   if (metadata.isEncrypted) {
     // 🔴 読めたかどうかを言えるのは `isEncrypted` ではなく、観測のほうである。
-    // §7.6.4.3.2 は空の利用者パスワードを先に試すよう求めており、0.15.0 の
+    // §7.6.4.3 は空の利用者パスワードを先に試すよう求めており、0.15.0 の
     // `@normativepdf/recover` はそれで鍵が導ければ復号して読む。`isEncrypted` だけを見て
     // 「復号してから出直せ」と言うと、**全文が読めている文書に未読の顔をさせる**。
     if (textExtractability === null || textExtractability === 'not_observed') {
@@ -69,7 +69,7 @@ export function suggestNext(
     }
     next.push(
       `isEncrypted is true but textExtractability is ${textExtractability}: the file ` +
-        'encryption key was derived from the empty user password (ISO 32000-2 §7.6.4.3.2) ' +
+        'encryption key was derived from the empty user password (ISO 32000-2 §7.6.4.3) ' +
         'and the content was read. No separate decryption step is needed.',
     );
     // 🔴 ここで返さない。復号できた文書には、ほかの観測から出る勧め（isTagged・pageCount・

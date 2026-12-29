@@ -186,7 +186,8 @@ describe('15 - reading scope', () => {
   it('RS-6: 鍵が導けないことを、暗号化 PDF に対応していないと言い換えない', async () => {
     const { body } = await callTool('read_text', { filePath: paths.failOk });
     const hint: string = body.hint ?? '';
-    expect(hint).toContain('7.6.4.3.2');
+    expect(hint).toContain('7.6.4.3');
+    expect(hint).not.toContain('7.6.4.3.2');
     expect(hint).not.toContain('サポートしていません');
     // 観測が「続いている」とも書かない —— 続いていない。
     expect(hint).not.toContain('続けています');

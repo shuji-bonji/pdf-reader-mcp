@@ -158,6 +158,8 @@ export interface SearchResult {
    * searched words in `/ActualText` replacements (ISO 32000-2 §14.9.4),
    * which only `extract_structured_text` resolves.
    */
+  /** `maxResults` で切ったときの、続きの取り方（SPEC-READER-RESPONSE-LIMIT-010）。JSON だけ。 */
+  hint?: string;
   note?: string;
   /**
    * Pages searched whose text is not fully convertible to Unicode (#21).

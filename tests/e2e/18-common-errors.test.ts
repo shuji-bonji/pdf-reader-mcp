@@ -322,7 +322,8 @@ describe('18 - common-errors', () => {
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('ENCRYPTED_PDF');
     const hint: string = res.body.hint ?? '';
-    expect(hint).toContain('7.6.4.3.2');
+    expect(hint).toContain('7.6.4.3');
+    expect(hint).not.toContain('7.6.4.3.2');
     expect(hint).toMatch(/does not take a password/);
     expect(hint).toMatch(/decrypted/);
     expect(hint).not.toMatch(/Supply the user password/i);

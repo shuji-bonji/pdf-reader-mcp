@@ -183,7 +183,7 @@ export async function readXmpDeclarations(filePath: string): Promise<XmpDeclarat
   if (lockedOut(scope)) {
     throw new Error(
       'The document is encrypted and the key could not be derived from the empty user password ' +
-        '(ISO 32000-2 §7.6.4.3.2); the catalog and its /Metadata could not be read.',
+        '(ISO 32000-2 §7.6.4.3); the catalog and its /Metadata could not be read.',
     );
   }
   const catalog = asDict(await doc.getCatalog().catch(() => null));
@@ -314,7 +314,7 @@ export async function readDocumentXmp(filePath: string): Promise<DocumentXmp> {
         status: 'unreadable',
         reason:
           'the document is encrypted and the key could not be derived from the empty user ' +
-          'password (ISO 32000-2 §7.6.4.3.2), so the catalog and its /Metadata could not be read',
+          'password (ISO 32000-2 §7.6.4.3), so the catalog and its /Metadata could not be read',
       };
     }
     const catalog = asDict(await doc.getCatalog().catch(() => null));

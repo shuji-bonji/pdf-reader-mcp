@@ -14,6 +14,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { McpServer } from '@modelcontextprotocol/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerAllTools } from '../../src/tools/index.js';
+import { HALVES_SPECIMENS } from './halves-specimens.js';
 
 let client: Client;
 
@@ -63,7 +64,14 @@ const PAGES: Array<[number, string]> = [
   [3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>'],
 ];
 
-const files = { rootMissing: '', rootNotDict: '', rootOk: '', unreadable: '' };
+const files = {
+  rootMissing: '',
+  rootNotDict: '',
+  rootOk: '',
+  unreadable: '',
+  locked: '',
+  threeHits: '',
+};
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 
 beforeAll(async () => {
@@ -84,6 +92,30 @@ beforeAll(async () => {
   files.rootOk = put(
     'root-ok.pdf',
     pdf([[1, '<< /Type /Catalog /Pages 2 0 R >>'], ...PAGES], '<< /Size 4 /Root 1 0 R >>'),
+  );
+  // 空でない利用者パスワードの文書（鍵を導けない）
+  files.locked = put(
+    HALVES_SPECIMENS.failOk.name,
+    Buffer.from(HALVES_SPECIMENS.failOk.base64, 'base64'),
+  );
+  // 「needle」が 3 か所に現れる 1 ページの文書
+  const content =
+    'BT /F1 12 Tf 72 720 Td (needle one) Tj 0 -20 Td (needle two) Tj 0 -20 Td (needle three) Tj ET';
+  files.threeHits = put(
+    'three-hits.pdf',
+    pdf(
+      [
+        [1, '<< /Type /Catalog /Pages 2 0 R >>'],
+        [2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
+        [
+          3,
+          '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R ' +
+            '/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>',
+        ],
+        [4, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`],
+      ],
+      '<< /Size 5 /Root 1 0 R >>',
+    ),
   );
   // 読み取り権限の無いファイル
   files.unreadable = join(dir, 'no-permission.pdf');
@@ -185,5 +217,64 @@ describe('SPEC-READER-INSPECT-SIGNATURES-001 catalog を読めない文書では
       responseFormat: 'json',
     });
     expect(body.note).toBe('No AcroForm found in the document.');
+  });
+});
+
+describe('SPEC-READER-INSPECT-SIGNATURES-007 署名フィールドを探せなかったときは、数を null にする', () => {
+  it('SPEC-READER-INSPECT-SIGNATURES-007 鍵を導けない文書の数は null', async () => {
+    const { isError, body } = await call('inspect_signatures', {
+      filePath: files.locked,
+      responseFormat: 'json',
+    });
+    expect(isError).toBe(false);
+    expect(body.totalFields).toBeNull();
+    expect(body.signedCount).toBeNull();
+    expect(body.unsignedCount).toBeNull();
+    expect(body.fields).toBeNull();
+    expect(body.note).toMatch(/not a document without signatures/);
+  });
+
+  it('SPEC-READER-INSPECT-SIGNATURES-007 catalog を読めない文書の数は null', async () => {
+    const { body } = await call('inspect_signatures', {
+      filePath: files.rootMissing,
+      responseFormat: 'json',
+    });
+    expect(body.totalFields).toBeNull();
+    expect(body.fields).toBeNull();
+  });
+
+  it('SPEC-READER-INSPECT-SIGNATURES-007 AcroForm の無い文書の数は 0', async () => {
+    const { body } = await call('inspect_signatures', {
+      filePath: files.rootOk,
+      responseFormat: 'json',
+    });
+    expect(body.totalFields).toBe(0);
+    expect(body.fields).toEqual([]);
+  });
+});
+
+describe('SPEC-READER-RESPONSE-LIMIT-010 search_text は maxResults で切ったとき、JSON にも続きの取り方を書く', () => {
+  it('SPEC-READER-RESPONSE-LIMIT-010 maxResults を超える件数が見つかった', async () => {
+    const { body } = await call('search_text', {
+      filePath: files.threeHits,
+      query: 'needle',
+      maxResults: 1,
+      responseFormat: 'json',
+    });
+    expect(body.truncated).toBe(true);
+    expect(body.totalMatches).toBe(3);
+    expect(body.hint).toMatch(/pages/);
+    expect(body.hint).toMatch(/maxResults/);
+  });
+
+  it('SPEC-READER-RESPONSE-LIMIT-010 切らなかったときは hint が無い', async () => {
+    const { body } = await call('search_text', {
+      filePath: files.threeHits,
+      query: 'needle',
+      maxResults: 20,
+      responseFormat: 'json',
+    });
+    expect(body.truncated).toBe(false);
+    expect(body.hint).toBeUndefined();
   });
 });

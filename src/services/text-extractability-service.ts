@@ -289,7 +289,7 @@ async function observeDocument(
   if (lockedOut(scope)) {
     throw new Error(
       'the document is encrypted and the key could not be derived from the empty user ' +
-        'password (§7.6.4.3.2), so no object in it — not even the page tree — could be read',
+        'password (§7.6.4.3), so no object in it — not even the page tree — could be read',
     );
   }
   const pageCount = await pageCountOf(doc);

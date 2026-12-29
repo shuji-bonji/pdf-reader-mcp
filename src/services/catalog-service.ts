@@ -76,7 +76,7 @@ const ABSENT: Absent = { status: 'absent' };
 /** 鍵が導けなかった文書に付ける 1 文。数はすべて「見えなかった」であって「無い」ではない。 */
 const LOCKED_OUT_NOTE =
   'The document is encrypted and the key could not be derived from the empty user password ' +
-  '(ISO 32000-2 §7.6.4.3.2), so the catalog could not be read. Every entry below is reported as ' +
+  '(ISO 32000-2 §7.6.4.3), so the catalog could not be read. Every entry below is reported as ' +
   'unreadable, not as absent.';
 
 /** 読み手を壊さないための上限。`/Next` の環や巨大な名前ツリーで止まらないようにする。 */

@@ -70,7 +70,7 @@ export async function analyzeFonts(filePath: string): Promise<FontAnalysisResult
       walked: false,
       note:
         'The document is encrypted and the key could not be derived from the empty user ' +
-        'password (ISO 32000-2 §7.6.4.3.2), so no page could be read and no font could be ' +
+        'password (ISO 32000-2 §7.6.4.3), so no page could be read and no font could be ' +
         'looked at. This is not a document without fonts.',
     };
   }

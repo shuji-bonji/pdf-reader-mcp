@@ -3,7 +3,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/server';
-import { ResponseFormat } from '../../constants.js';
+import { MAX_SEARCH_RESULTS, ResponseFormat } from '../../constants.js';
 import { type SearchTextInput, SearchTextSchema } from '../../schemas/tier1.js';
 import { searchText } from '../../services/pdfjs-service.js';
 import { bothFailedError, bothHalves, formatReadingScope } from '../../services/reading-scope.js';
@@ -35,6 +35,8 @@ The search runs over the same text \`read_text\` returns, so \`/ActualText\` rep
 Returns:
   Search matches with page number, matched text, and surrounding context, plus \`scope\` — which of the two readings behind the answer were done: searching the characters on the page, and observing whether those characters have a route to Unicode (ISO 32000-2 §9.10.1). When the search itself could not run, \`totalMatches\` and \`matches\` are \`null\` rather than \`0\` and \`[]\`: "could not search" and "searched and found nothing" are different answers. \`scope.actualText\` says how structure-element /ActualText was looked up, as in read_text.
   When the cross-reference table could not be read and was rebuilt from the objects found in the file (for example the file is cut short), scope.crossReference is { status: "rebuilt", reason } and the result covers only the objects that are in the file. scope.crossReference is absent for a file read as written. When non-white-space bytes follow the last %%EOF marker, scope.afterEof gives { bytes, objects, reason } and the Markdown says so in one line: objects of 1 or more (N G obj found there) means an incremental update was probably cut short and this result is the revision before it. The item is absent when only white space follows.
+
+  When more matches were found than maxResults, \`truncated\` is \`true\` and the JSON \`hint\` says how to get the rest (narrow \`pages\`, or raise maxResults).
 
 Examples:
   - Search entire PDF: { filePath: "/path/to/doc.pdf", query: "digital signature" }
@@ -105,6 +107,12 @@ Examples:
         truncated,
         ...(unsearchable.length > 0 ? { unsearchablePages: unsearchable } : {}),
       };
+      // SPEC-READER-RESPONSE-LIMIT-010: JSON にも続きの取り方を書く（Markdown は formatter が書く）
+      if (truncated === true && allMatches !== null) {
+        result.hint =
+          `${allMatches.length} matches were found and the first ${params.maxResults} are returned. ` +
+          `Pass pages to search a narrower page range, or raise maxResults (up to ${MAX_SEARCH_RESULTS}).`;
+      }
 
       // #18 resolves /ActualText, so the blanket #15 warning no longer
       // applies — but the resolution can still be skipped. Keep saying so,

@@ -806,7 +806,7 @@ export const INSPECT_STRUCT_PARENTS_NEXT =
 
 export const STRUCT_TREE_LOCKED_NOTE =
   'The document is encrypted and the key could not be derived from the empty user password ' +
-  '(ISO 32000-2 §7.6.4.3.2), so the catalog and its structure tree could not be read. ' +
+  '(ISO 32000-2 §7.6.4.3), so the catalog and its structure tree could not be read. ' +
   'This is not a document without tags: whether it is tagged is unknown.';
 
 /** `extract_structured_text` が投げる、鍵を導けなかった失敗（#39）。 */

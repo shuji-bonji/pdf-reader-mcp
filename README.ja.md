@@ -178,7 +178,7 @@ read_images({ filePath: "/path/to/scan.pdf", pages: "1", maxWidth: 1200, format:
 
 | ツール | `null` になる項目 | 条件 |
 | --- | --- | --- |
-| `inspect_signatures` | `totalFields`・`signedCount`・`unsignedCount`・`fields` | 表を作り直して読み、`/AcroForm` の `/Fields` か `/Kids` が指すオブジェクトがファイルに無い。`scope.signatureFields` は `failed` で、`missingObjects` に番号を書く |
+| `inspect_signatures` | `totalFields`・`signedCount`・`unsignedCount`・`fields` | 表を作り直して読み、`/AcroForm` の `/Fields` か `/Kids` が指すオブジェクトがファイルに無い。`scope.signatureFields` は `failed` で、`missingObjects` に番号を書く。鍵を導けないとき・カタログを読めないときも `null` にする（0.53.x までは、この 2 つの場合に `0` と `[]` を返していた） |
 | `inspect_form` | `totalFields`・`fields` | `inspect_signatures` と同じ条件と、鍵を導けない・カタログを読めないとき。`scope.formFields` は `failed` |
 | `inspect_tags` | `rootTag`・`maxDepth`・`totalElements`・`roleCounts` | 表を作り直して読み、`/StructTreeRoot` か、そこから `/K` で辿るオブジェクトがファイルに無い。`scope.structureTree` は `failed` で、`missingObjects` に番号を書く。`isTagged` はカタログから読めた値のまま（0.49.0、#148） |
 | `extract_tables` | `tables`・`totalTables` | `inspect_tags` と同じ条件。`note` に、構造木を読み切れなかったことを書く（0.49.0） |

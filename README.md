@@ -201,7 +201,7 @@ read, and the counts that depended on the missing objects are `null`, not `0`:
 
 | Tool | Becomes `null` | When |
 | --- | --- | --- |
-| `inspect_signatures` | `totalFields`, `signedCount`, `unsignedCount`, `fields` | The table was rebuilt and `/AcroForm /Fields` or `/Kids` points to an object not in the file. `scope.signatureFields` is `failed` with `missingObjects` |
+| `inspect_signatures` | `totalFields`, `signedCount`, `unsignedCount`, `fields` | The table was rebuilt and `/AcroForm /Fields` or `/Kids` points to an object not in the file. `scope.signatureFields` is `failed` with `missingObjects`. Also when the key cannot be derived or the catalog cannot be read (until 0.53.x these two returned `0` and `[]`) |
 | `inspect_form` | `totalFields`, `fields` | Same as `inspect_signatures`, and also when the key cannot be derived or the catalog cannot be read. `scope.formFields` is `failed` |
 | `inspect_tags` | `rootTag`, `maxDepth`, `totalElements`, `roleCounts` | The table was rebuilt and `/StructTreeRoot`, or an object reached from it through `/K`, is not in the file. `scope.structureTree` is `failed` with `missingObjects`; `isTagged` stays what the catalog says (0.49.0, #148) |
 | `extract_tables` | `tables`, `totalTables` | Same condition as `inspect_tags`. The `note` says the structure tree could not be read to the end (0.49.0) |

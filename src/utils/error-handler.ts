@@ -482,7 +482,7 @@ export const INVALID_PDF_HINT =
  */
 export const ENCRYPTED_PDF_HINT =
   'The file encryption key could not be derived from the empty user password ' +
-  '(ISO 32000-2 §7.6.4.3.2), so no indirect object in the file could be read — not even ' +
+  '(ISO 32000-2 §7.6.4.3), so no indirect object in the file could be read — not even ' +
   'the page count. pdf-reader-mcp does not take a password. To read this document, ' +
   'decrypt it with a tool that has the password and pass the decrypted file. ' +
   "(pdf-verify-mcp's verify_signatures, validate_conformance and evaluate_policy accept " +

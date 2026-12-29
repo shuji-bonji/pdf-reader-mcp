@@ -283,7 +283,7 @@ export async function locateObjects(
   // その理由をここで名指ししないと、freed されたオブジェクトと同じ顔になる。
   if (lockedOut(scope)) {
     notes.push(
-      'The file encryption key could not be derived (ISO 32000-2 §7.6.4.3.2), so no indirect ' +
+      'The file encryption key could not be derived (ISO 32000-2 §7.6.4.3), so no indirect ' +
         'object could be read. Objects reported as not found were not looked at — this is not ' +
         'the same as an object freed by a later revision.',
     );
@@ -354,7 +354,7 @@ function notFoundReason(
   if (scope.encrypted) {
     return (
       'The cross-reference table names this object, but the file encryption key could not be ' +
-      'derived from the empty user password (ISO 32000-2 §7.6.4.3.2), so no indirect object ' +
+      'derived from the empty user password (ISO 32000-2 §7.6.4.3), so no indirect object ' +
       'was read. Numbers and names are not encrypted (§7.6.2), but they cannot be reached ' +
       'without opening the document. pdf-reader-mcp does not take a password; pass a ' +
       'decrypted copy of the file instead. This is not an object freed by a later revision.'

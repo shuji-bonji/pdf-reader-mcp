@@ -84,7 +84,7 @@ export async function analyzeForm(filePath: string): Promise<FormAnalysis> {
         reason: 'The document is encrypted and the key could not be derived.',
       },
       'The document is encrypted and the key could not be derived from the empty user password ' +
-        '(ISO 32000-2 §7.6.4.3.2), so the catalogue could not be read and no form field could be ' +
+        '(ISO 32000-2 §7.6.4.3), so the catalogue could not be read and no form field could be ' +
         'looked for. This is not a document without form fields.',
     );
   }

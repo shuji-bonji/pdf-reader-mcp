@@ -172,7 +172,7 @@ describe('11 - locate_objects', () => {
     expect(isEncrypted).toBe(true);
     expect(objects.every((o) => o.found === false)).toBe(true);
     for (const o of objects) {
-      expect(o.reason).toMatch(/7\.6\.4\.3\.2/);
+      expect(o.reason).toMatch(/7\.6\.4\.3\)/);
       expect(o.reason).not.toMatch(/No object with this number exists/);
     }
     expect(notes.join(' ')).toMatch(/could not be derived/);

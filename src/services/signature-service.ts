@@ -99,10 +99,11 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
   // 「署名されていない」と報告することになる。pdf-lib 版はこれを言っていた。
   if (lockedOut(scope)) {
     return {
-      totalFields: 0,
-      signedCount: 0,
-      unsignedCount: 0,
-      fields: [],
+      // SPEC-READER-INSPECT-SIGNATURES-007: 探せなかったので、0 ではなく null
+      totalFields: null,
+      signedCount: null,
+      unsignedCount: null,
+      fields: null,
       signaturesOutsideForm: [],
       scope: {
         signatureFields: {
@@ -113,7 +114,7 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
       },
       note:
         'The document is encrypted and the key could not be derived from the empty user ' +
-        'password (ISO 32000-2 §7.6.4.3.2), so the catalogue could not be read and no ' +
+        'password (ISO 32000-2 §7.6.4.3), so the catalogue could not be read and no ' +
         'signature field could be looked for. This is not a document without signatures.',
     };
   }
@@ -122,10 +123,11 @@ export async function analyzeSignatures(filePath: string): Promise<SignaturesAna
   const { catalog, unreadable } = await readCatalog(doc);
   if (unreadable) {
     return {
-      totalFields: 0,
-      signedCount: 0,
-      unsignedCount: 0,
-      fields: [],
+      // SPEC-READER-INSPECT-SIGNATURES-007: 探せなかったので、0 ではなく null
+      totalFields: null,
+      signedCount: null,
+      unsignedCount: null,
+      fields: null,
       signaturesOutsideForm: [],
       scope: {
         signatureFields: {
