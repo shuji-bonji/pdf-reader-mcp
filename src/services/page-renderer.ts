@@ -119,29 +119,22 @@ export const DEFAULT_RENDER_DPI = 150;
  */
 export const DEFAULT_PAGE_TIMEOUT_MS = 20_000;
 
-/** What `import('@hyzyla/pdfium')` returns — the one entry point this file uses. */
-export interface PdfiumModule {
-  PDFiumLibrary: { init(): Promise<unknown> };
-}
-
 /**
- * A loader for the pdfium module that remembers only success (#34).
+ * A loader that remembers only success (#34).
  *
  * A failed load used to be remembered as `null` for the life of the process, so
  * `RENDERER_MISSING_MESSAGE` ("install it … and call again") could not come
  * true without a restart — MCP hosts keep one server process for the whole
- * conversation. A failed import or init is now forgotten and tried again on the
- * next call. A successful one is kept as a promise, so concurrent first calls
- * still initialise once.
+ * conversation. A failed load is now forgotten and tried again on the next
+ * call. A successful one is kept as a promise, so concurrent first calls still
+ * load once.
  *
- * `importModule` is injectable so the tests can fail the import, then succeed.
+ * `load` is injectable so the tests can fail the load, then succeed.
  */
-export function createPdfiumLoader(
-  importModule: () => Promise<PdfiumModule>,
-): () => Promise<unknown | null> {
-  let pending: Promise<unknown> | undefined;
+export function createPdfiumLoader<T>(load: () => Promise<T>): () => Promise<T | null> {
+  let pending: Promise<T> | undefined;
   return async () => {
-    pending ??= importModule().then((module) => module.PDFiumLibrary.init());
+    pending ??= load();
     const current = pending;
     try {
       return await current;
@@ -154,16 +147,41 @@ export function createPdfiumLoader(
 }
 
 /**
- * Load `@hyzyla/pdfium` if it is installed.
+ * `@hyzyla/pdfium` を読み込んで初期化できるかを、新しい worker のスレッドで確かめる。
+ * できなければ reject する。
  *
- * The import is dynamic and by variable so that neither TypeScript nor a
- * bundler resolves it at build time: the package is optional, and the server
- * must start (and every other tool must work) without it.
+ * 🔴 本体のスレッドで `import('@hyzyla/pdfium')` しない。Node.js 24 以降は、パッケージが
+ * 無かったことをスレッドごとに覚えるので、部品を後から入れても同じスレッドの `import()` は
+ * 失敗し続ける（0.53.0 まではこれで SPEC-READER-RENDER-PAGE-001 を満たせなかった）。
+ * 新しい worker はこの記憶を持たない。実測は `pdfium-probe.worker.mjs` の冒頭にある。
+ *
+ * `workerUrl` は試験のためのもの（部品を出し入れできる場所に置いた複製を指す）。
  */
-const loadPdfium = createPdfiumLoader(async () => {
-  const specifier = '@hyzyla/pdfium';
-  return (await import(specifier)) as PdfiumModule;
-});
+export function probePdfium(
+  workerUrl: URL = new URL('./pdfium-probe.worker.mjs', import.meta.url),
+): Promise<true> {
+  return new Promise<true>((resolve, reject) => {
+    const worker = new Worker(workerUrl);
+    let ready = false;
+    worker.once('message', () => {
+      ready = true;
+      resolve(true);
+    });
+    worker.once('error', reject);
+    worker.once('exit', () => {
+      if (!ready) reject(new Error('the renderer probe exited before reporting'));
+    });
+  });
+}
+
+/**
+ * Whether `@hyzyla/pdfium` can be loaded here.
+ *
+ * The package is optional, and the server must start (and every other tool
+ * must work) without it. A failure is asked again on the next call, each time
+ * from a new worker thread; a success is kept.
+ */
+const loadPdfium = createPdfiumLoader(() => probePdfium());
 
 /** True when the renderer is available in this installation. */
 export async function rendererAvailable(): Promise<boolean> {

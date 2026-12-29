@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **`render_page` on Node.js 24 and later did not find `@hyzyla/pdfium` when it was installed
+  while the server was running.** `RENDERER_NOT_AVAILABLE` says to install the package and call
+  again without restarting, and `SPEC-READER-RENDER-PAGE-001` requires that. On Node.js 24.24.0,
+  25.9.0 and 26.15.1 the second call still answered `RENDERER_NOT_AVAILABLE` until the server was
+  restarted; on Node.js 22.24.0 it rendered.
+  - Cause: the server asked again with `import('@hyzyla/pdfium')` on the main thread. Node.js 24
+    and later remember, per thread, that a package's `package.json` was not there, so the same
+    `import()` kept failing with `Cannot find package '…/node_modules/@hyzyla/pdfium/index.js'`
+    after the package was installed. A new worker thread starts without that memory.
+  - Fix: the server now checks for the renderer in a new worker thread on each call
+    (`src/services/pdfium-probe.worker.mjs`) and keeps only a successful result. The main thread
+    no longer loads PDFium at all; rendering already ran in a worker of its own.
+  - Why it was not caught: the acceptance tests for `SPEC-READER-RENDER-PAGE-001` replaced the
+    import with a fake, so Node's own package resolution was never exercised, and the end-to-end
+    run in pdf-agent-stack used Node.js 22 only. A test now removes and restores the real package
+    under a temporary `node_modules` and goes through Node's resolution.
+
 ## [0.53.0] - 2026-12-26
 
 Added `SPEC-READER-COMMON-ERRORS-022` to `025` and `SPEC-READER-INSPECT-STRUCT-PARENTS-009`.
