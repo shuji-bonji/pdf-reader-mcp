@@ -1,5 +1,5 @@
 ---
-approved:
+approved: 2026-12-29
 pr: 158
 implementation: required
 targets: [get-page-count, get-metadata]
