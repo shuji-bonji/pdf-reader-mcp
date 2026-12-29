@@ -211,6 +211,17 @@ read, and the counts that depended on the missing objects are `null`, not `0`:
 | `inspect_fonts` | `fonts`, `totalFontCount`, `embeddedCount`, `subsetCount` | The table was rebuilt and an object the font resources refer to (`/Resources`, `/Font` and each font, `/DescendantFonts`, `/FontDescriptor`, `/FontFile*`) is not in the file. `scope.fonts` is `failed` with `missingObjects` (0.50.0, #148) |
 | `inspect_catalog` | `names.dests`, `names.javaScript` | The table was rebuilt and a node of the name tree is not in the file. An entry whose target is not in the file (`outlines`, `metadata`, `embeddedFiles`, …) is `{ status: "unreadable", reason, missingObjects }` (0.50.0) |
 
+The table above is about the tools that read the file with the rebuilt table. A tool that needs
+pdf.js to open the file does not read a file that pdf.js cannot open, even when the catalog was
+reached (#155). `get_page_count`, `get_metadata`, `read_images`, `inspect_annotations`,
+`extract_tables` and `compare_structure` can refuse such a file with `INVALID_PDF`, and
+`detail.cause` then carries the pdf.js message (for example `Invalid Root reference.`).
+`read_text`, `search_text`, `summarize` and `extract_structured_text` return a success response
+whose `scope.textExtraction` is `failed`. This was seen with files cut at 60% and at 99%, and with a
+complete file whose last `startxref` value is wrong. The exact condition under which pdf.js gives up
+has not been pinned down. `inspect_structure` on the same file tells whether the catalog was reached
+and how many pages the page tree has.
+
 Since 0.50.0, `inspect_structure`, `inspect_catalog`, `inspect_fonts`, `locate_objects`,
 `read_text`, `search_text` and `summarize` say when they read a rebuilt table:
 `scope.crossReference` is `{ status: "rebuilt", reason }` (one line in Markdown), and the result

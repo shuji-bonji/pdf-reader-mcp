@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `get_page_count`, `get_metadata` and the other tools that refuse an encrypted file whose key
+  cannot be derived answered "This PDF is password-protected, so its text could not be extracted."
+  whatever was asked for (#156). The `ENCRYPTED_PDF` sentence now says that the key could not be
+  derived and the file could not be read. `code`, `hint` and `detail` are unchanged.
+- `locate_objects` on such a file wrote two notes that contradict each other: "coordinates and
+  types are reliable" and "no indirect object could be read" (#156). The first is now written only
+  when the key was derived.
+
+### Changed
+
+- README (English and Japanese): the section "A file cut short is not reported as empty" read as
+  if every tool returns what it could read once the catalog is reached. The tools that need pdf.js
+  to open the file do not: they refuse with `INVALID_PDF`, or return `scope.textExtraction:
+  failed`. The section now names them (#155). Behaviour is unchanged.
+
 ## [0.53.1] - 2026-12-29
 
 ### Fixed

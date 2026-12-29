@@ -269,7 +269,9 @@ export async function locateObjects(
         "Rectangles read from an object's own /Rect are still reported.",
     );
   }
-  if (scope.encrypted) {
+  // 🔴 鍵を導けなかった文書には書かない。1 つも読めていないのに「座標と型は信頼できる」と
+  //    書くと、すぐ下の「1 つも読めなかった」と食い違う（#156）。
+  if (scope.encrypted && !lockedOut(scope)) {
     notes.push(
       'The document is encrypted. Numbers and names are not encrypted (ISO 32000-1 §7.6.2), so ' +
         'coordinates and types are reliable, but strings are not decrypted here — field names are ' +

@@ -191,6 +191,15 @@ describe('handleStructuredError - inference from generic Error', () => {
     expect(handleStructuredError(e).code).toBe('ENCRYPTED_PDF');
   });
 
+  // #156: get_page_count・get_metadata にも「its text could not be extracted」と返していた
+  it('the ENCRYPTED_PDF sentence does not name what the tool was reading', () => {
+    const e = new Error('No password given');
+    e.name = 'PasswordException';
+    const { error } = handleStructuredError(e);
+    expect(error).toMatch(/key could not be derived/);
+    expect(error).not.toMatch(/text could not be extracted/);
+  });
+
   it('classifies the renderer messages, which carry no name (#40)', () => {
     expect(handleStructuredError(new Error('File not in PDF format or corrupted')).code).toBe(
       'INVALID_PDF',

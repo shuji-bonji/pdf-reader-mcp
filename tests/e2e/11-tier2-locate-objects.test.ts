@@ -176,5 +176,7 @@ describe('11 - locate_objects', () => {
       expect(o.reason).not.toMatch(/No object with this number exists/);
     }
     expect(notes.join(' ')).toMatch(/could not be derived/);
+    // #156: 1 つも読めていないのに「coordinates and types are reliable」と書いていた
+    expect(notes.join(' ')).not.toMatch(/are reliable/);
   });
 });

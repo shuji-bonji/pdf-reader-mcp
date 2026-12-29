@@ -525,7 +525,7 @@ function buildInferredError(
       // 利用者パスワードが空の文書は復号して読んでいる。
       return makeError(
         code,
-        'This PDF is password-protected, so its text could not be extracted.',
+        'This PDF is encrypted and its key could not be derived, so it could not be read.',
         {
           // 🔴 2026-08-31（S3）に文面を直した。それまでは「構造の観測は、
           // 暗号化されていない範囲について続けています」と書いていたが、
