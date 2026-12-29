@@ -80,6 +80,18 @@ pdfjs に依存する。verify は意図的に pdfjs を持たない
 reader の読み方（祖先の `/Pg` を当てる・`/S` の無い辞書を読まない・深さ 200）は `readStructElements`
 が当てている。`readStructTree` の側は当てないので、ここを外すと応答が変わる。
 
+### 4. 描画の部品があるかは、本体のスレッドで `import()` して確かめない（Node.js 24 以降）
+
+Node.js 24 以降は、パッケージの `package.json` が無かったことを**スレッドごとに覚える**。
+部品（`@hyzyla/pdfium`）が無い状態で 1 度 `import()` すると、後から入れても同じスレッドの
+`import()`・`import.meta.resolve()`・`require()` は失敗し続ける（22 では起きない）。
+0.53.0 までは本体のスレッドで `import()` し直していたので、`RENDERER_NOT_AVAILABLE` の案内
+「入れて、再起動せずにもう一度呼ぶ」が Node.js 24 以降で成り立たなかった
+（SPEC-READER-RENDER-PAGE-001）。確かめるのは `probePdfium`（`pdfium-probe.worker.mjs` を
+新しい worker で起こす）。**本体のスレッドに `import('@hyzyla/pdfium')` を戻さないこと。**
+偽の読み込みを差し込むテストではこれは見えない —— `page-renderer-loader.test.ts` の最後の 1 件が、
+一時フォルダーの `node_modules` で実際の部品を出し入れして Node.js の解決を通す。
+
 ## テスト
 
 ```bash
