@@ -1,7 +1,7 @@
 # Record
 
 - 見つけた経緯: 公開版 0.53.0 の試用（2026-12-27〜29 JST）。#155 の案 B
-- 本人の承認: 620587f（2026-12-29 JST）
+- 本人の承認: 620587f・1b3b722（2026-12-29 JST）
 - pdf.js が開けなくなる条件（tasks 2.1）: pdf-lib が書いた、カタログがオブジェクトストリームの中にあるファイルで、最後の `startxref` の値を 0 にする、または `startxref` の行から後ろを切ると、pdf.js は `Invalid Root reference.` で開けず、`@normativepdf/recover` はカタログまで読めた。相互参照表が従来の形（`xref` の表）のファイルは、`startxref` を 0 にしても pdf.js が開けた。先頭に 1 行足して全部の位置をずらしたファイルも pdf.js が開けた。ほかの条件があるかは調べていない
 - **承認の後に仕様の文を直した点**: 承認時の文は「相互参照表を作り直した読みで」と書き、Scenario の THEN に `scope.crossReference.status` は `rebuilt` を入れていた。上の検体では、recover は表を作り直さず、ファイルの中の相互参照ストリームを探して読む（`DocumentScope.reconstructed` は `false`）ので、`scope.crossReference` は付かない。pdf.js が開けず、かつ recover が表を作り直すファイルは作れなかった。要求の文を「pdf.js を使わない読み（`@normativepdf/recover`）で」に、Scenario の WHEN を検体の形に直し、THEN から `scope.crossReference` を外した。`get_page_count` には「ページの木を最後までたどれない」の Scenario を足した
 - 検体: 受入テストの中で pdf-lib で組む（`tests/fixtures` にスクリプトは足していない）
